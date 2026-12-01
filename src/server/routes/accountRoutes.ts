@@ -1,4 +1,5 @@
 // Rotas extraídas do server.ts (divisão em módulos, nov/2026). Mesma lógica, sem mudança de comportamento.
+import zlib from 'node:zlib';
 import type { Express } from 'express';
 import type { RouteContext } from './routeContext.ts';
 import { flushPendingNeonWrites, markUserPasswordResetTokensUsedInNeon, persistAccessDecisionToNeon, persistAccessPolicyToNeon, persistPasswordResetTokenToNeon, persistSessionRevocationToNeon, persistUserToNeon } from '../../../neon.ts';
@@ -25,14 +26,158 @@ export function registerAccountRoutes(app: Express, ctx: RouteContext): void {
     validateStrongPasswordPolicy,
   } = ctx;
 
+  // ------------------------------------------------------------------------
+  // Colaboradores. Até EMPLOYEE_FULL_LIST_LIMIT pessoas a lista vem inteira (como sempre).
+  // Acima disso (empresas grandes, ex.: 100 mil contas) a lista inicial traz só um subconjunto
+  // prioritário e o restante é consultado por busca paginada — mandar dezenas de MB para cada
+  // pessoa que abre o app travaria o celular e o servidor.
+  // ------------------------------------------------------------------------
+  const EMPLOYEE_FULL_LIST_LIMIT = Math.max(200, Number(process.env.RODOVAR_EMPLOYEE_LIST_LIMIT) || 3000);
+  const PRIORITY_LIST_SIZE = Math.min(EMPLOYEE_FULL_LIST_LIMIT, 1500);
+  const normalizeText = (v: unknown) =>
+    String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const isVisibleTo = (u: any, isAdmin: boolean) => isAdmin || (u.approvalStatus === 'APROVADO' && u.active);
+  // Caches derivados das contas (empresas grandes): renovados a cada 20 s ou quando o total muda
+  const CACHE_MS = 20_000;
+  const searchText = new WeakMap<object, { sig: string; hay: string }>();
+  const haystackOf = (u: any) => {
+    const sig = `${u.name}|${u.login}|${u.email}|${u.roleTitle}|${u.department}`;
+    const hit = searchText.get(u);
+    if (hit && hit.sig === sig) return hit.hay;
+    const hay = normalizeText(sig.replace(/\|/g, ' '));
+    searchText.set(u, { sig, hay });
+    return hay;
+  };
+  let statsCache: { at: number; len: number; admin: boolean; value: any }[] = [];
+  const priorityCache = new Map<string, { at: number; len: number; ids: string[]; total: number; body?: string; gz?: Buffer }>();
+  // Envia a lista em cache já comprimida (gzip feito uma vez por renovação do cache)
+  const sendCachedJson = (req: any, res: any, entry: { body?: string; gz?: Buffer }) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    if (entry.gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.send(entry.gz);
+      return;
+    }
+    res.send(entry.body);
+  };
+  // Índice de busca: texto normalizado + situação de cada conta, montado no máximo a cada 20 s
+  let searchIndex: { at: number; len: number; rows: { u: any; hay: string; approvedActive: boolean }[] } | null = null;
+  const getSearchIndex = () => {
+    if (searchIndex && searchIndex.len === dbState.users.length && Date.now() - searchIndex.at < CACHE_MS) return searchIndex.rows;
+    const rows = dbState.users.map((u: any) => ({ u, hay: haystackOf(u), approvedActive: u.approvalStatus === 'APROVADO' && !!u.active }));
+    searchIndex = { at: Date.now(), len: dbState.users.length, rows };
+    return rows;
+  };
+  const isLeadership = (u: any) =>
+    u.accessLevel === 'ADMINISTRADOR' ||
+    u.accessLevel === 'DIRETORIA' ||
+    u.accessProfile === 'DIRETORIA' ||
+    u.accessProfile === 'FINANCEIRO' ||
+    /gerent|diretor|coordenad|supervis/.test(normalizeText(u.roleTitle));
+
   app.get('/api/employees', requireApprovedSession, (req: AuthenticatedRequest, res) => {
-    const isAdmin = req.sessionUser?.accessLevel === 'ADMINISTRADOR';
-    const visibleUsers = dbState.users.filter(
-      (u) => isAdmin || (u.approvalStatus === 'APROVADO' && u.active)
-    );
-    res.json({
-      employees: visibleUsers.map((u) => sanitizeUserForClient(u, dbState.systemConfig)),
+    const me = req.sessionUser!;
+    const isAdmin = me.accessLevel === 'ADMINISTRADOR';
+    res.setHeader('Cache-Control', 'private, no-store');
+    // Empresas grandes: responde do cache do setor antes de percorrer todas as contas
+    const pkey = `${isAdmin ? 'A' : 'U'}|${me.department}|${(me as any).location || ''}`;
+    const cachedP = dbState.users.length > EMPLOYEE_FULL_LIST_LIMIT ? priorityCache.get(pkey) : undefined;
+    if (cachedP && cachedP.body && cachedP.len === dbState.users.length && Date.now() - cachedP.at < CACHE_MS) {
+      sendCachedJson(req, res, cachedP);
+      return;
+    }
+    const visibleUsers = dbState.users.filter((u) => isVisibleTo(u, isAdmin));
+    if (visibleUsers.length <= EMPLOYEE_FULL_LIST_LIMIT) {
+      res.json({
+        employees: visibleUsers.map((u) => sanitizeUserForClient(u, dbState.systemConfig)),
+        total: visibleUsers.length,
+        truncated: false,
+      });
+      return;
+    }
+    // Subconjunto prioritário: a própria pessoa, a liderança e o mesmo setor/unidade (guardado em cache por setor/unidade)
+
+    const picked = new Map<string, any>();
+    const add = (u: any) => {
+      if (picked.size < PRIORITY_LIST_SIZE && !picked.has(u.id)) picked.set(u.id, u);
+    };
+    const self = visibleUsers.find((u) => u.id === me.id);
+    if (self) add(self);
+    for (const u of visibleUsers) if (isLeadership(u)) add(u);
+    for (const u of visibleUsers) if (u.department === me.department && (u as any).location === (me as any).location) add(u);
+    for (const u of visibleUsers) if (u.department === me.department) add(u);
+    const body = JSON.stringify({
+      employees: [...picked.values()].map((u) => sanitizeUserForClient(u, dbState.systemConfig)),
+      total: visibleUsers.length,
+      truncated: true,
     });
+    const entry = { at: Date.now(), len: dbState.users.length, ids: [...picked.keys()], total: visibleUsers.length, body, gz: zlib.gzipSync(body, { level: 6 }) };
+    priorityCache.set(pkey, entry);
+    sendCachedJson(req, res, entry);
+  });
+
+  // Busca paginada (nome, login, e-mail, cargo, setor) em todas as contas visíveis
+  app.get('/api/employees/search', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const isAdmin = req.sessionUser?.accessLevel === 'ADMINISTRADOR';
+    const q = normalizeText(req.query.q).trim();
+    const department = String(req.query.department || '').trim();
+    const status = String(req.query.status || '').trim().toUpperCase();
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 40));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const terms = q.split(/\s+/).filter(Boolean);
+    const out: any[] = [];
+    let total = 0;
+    for (const row of getSearchIndex()) {
+      const u = row.u;
+      if (!isAdmin && !row.approvedActive) continue;
+      if (department && department !== 'Todos' && u.department !== department) continue;
+      if (status && status !== 'TODOS' && u.approvalStatus !== status) continue;
+      if (terms.length && !terms.every((t) => row.hay.includes(t))) continue;
+      if (total >= offset && out.length < limit) out.push(u);
+      total++;
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ employees: out.map((u) => sanitizeUserForClient(u, dbState.systemConfig)), total, offset, limit });
+  });
+
+  // Números do diretório calculados sobre todas as contas (não só a lista carregada)
+  app.get('/api/employees/stats', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const isAdmin = req.sessionUser?.accessLevel === 'ADMINISTRADOR';
+    const cachedS = statsCache.find((c) => c.admin === isAdmin && c.len === dbState.users.length && Date.now() - c.at < CACHE_MS);
+    if (cachedS) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(cachedS.value);
+      return;
+    }
+    const recentLimit = Date.now() - 30 * 86400000;
+    const byDepartment: Record<string, number> = {};
+    const byStatus: Record<string, number> = {};
+    let total = 0, active = 0, pending = 0, firstAccess = 0, recent = 0, leaders = 0;
+    for (const u of dbState.users) {
+      byStatus[u.approvalStatus] = (byStatus[u.approvalStatus] || 0) + 1;
+      if (!isVisibleTo(u, isAdmin)) continue;
+      total++;
+      const isActive = u.active !== false && u.approvalStatus !== 'PENDENTE';
+      if (u.approvalStatus === 'PENDENTE') pending++;
+      if (isActive) {
+        active++;
+        if (u.mustChangePassword) firstAccess++;
+        if (isLeadership(u)) leaders++;
+        if (u.department) byDepartment[u.department] = (byDepartment[u.department] || 0) + 1;
+      }
+      const joined = Date.parse(String((u as any).approvedAt || (u as any).requestedAt || ''));
+      if (Number.isFinite(joined) && joined >= recentLimit) recent++;
+    }
+    const statsValue = {
+      total, active, pending, inactive: Math.max(0, total - active - pending), firstAccess, recent, leaders,
+      byDepartment, byStatus: isAdmin ? byStatus : undefined,
+      departments: Object.keys(byDepartment).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      fullListLimit: EMPLOYEE_FULL_LIST_LIMIT,
+    };
+    statsCache = [...statsCache.filter((c) => c.admin !== isAdmin), { at: Date.now(), len: dbState.users.length, admin: isAdmin, value: statsValue }];
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(statsValue);
   });
 
   // --------------------------------------------------------------------------
@@ -41,9 +186,35 @@ export function registerAccountRoutes(app: Express, ctx: RouteContext): void {
   app.get(
     '/api/admin/access-requests',
     requireAdminSession,
-    (_req: AuthenticatedRequest, res) => {
+    (req: AuthenticatedRequest, res) => {
       const pendingCount = dbState.users.filter((u) => u.approvalStatus === 'PENDENTE').length;
-      const accounts = dbState.users.map((u) => sanitizeUserForClient(u, dbState.systemConfig));
+      // Empresas grandes: a lista vem paginada/filtrada (q, status, limit, offset) em vez de todas as contas.
+      const q = normalizeText(req.query.q).trim();
+      const status = String(req.query.status || '').trim().toUpperCase();
+      const paginate = dbState.users.length > EMPLOYEE_FULL_LIST_LIMIT || req.query.limit !== undefined;
+      let accountSource = dbState.users;
+      let accountsTotal = dbState.users.length;
+      if (paginate) {
+        const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+        const offset = Math.max(0, Number(req.query.offset) || 0);
+        const terms = q.split(/\s+/).filter(Boolean);
+        // Pendentes primeiro: é o que a Administração precisa decidir
+        const ordered = [
+          ...dbState.users.filter((u) => u.approvalStatus === 'PENDENTE'),
+          ...dbState.users.filter((u) => u.approvalStatus !== 'PENDENTE'),
+        ];
+        const filtered = ordered.filter((u) => {
+          if (status && status !== 'TODOS' && u.approvalStatus !== status) return false;
+          if (!terms.length) return true;
+          const hay = haystackOf(u);
+          return terms.every((t) => hay.includes(t));
+        });
+        accountsTotal = filtered.length;
+        accountSource = filtered.slice(offset, offset + limit);
+      }
+      const statusCounts: Record<string, number> = {};
+      for (const u of dbState.users) statusCounts[u.approvalStatus] = (statusCounts[u.approvalStatus] || 0) + 1;
+      const accounts = accountSource.map((u) => sanitizeUserForClient(u, dbState.systemConfig));
       const formattedAuditLogs = dbState.auditLogs.slice(0, 300).map((entry: any) => ({
         ...entry,
         timestamp:
@@ -59,6 +230,10 @@ export function registerAccountRoutes(app: Express, ctx: RouteContext): void {
       res.json({
         pendingCount,
         accounts,
+        accountsTotal,
+        accountsPaginated: paginate,
+        statusCounts,
+        totalAccounts: dbState.users.length,
         decisionsHistory: dbState.accessDecisions.slice(0, 100),
         auditLogs: formattedAuditLogs,
       });

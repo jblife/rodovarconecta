@@ -1,4 +1,5 @@
 import {HomePremium, type WorkspaceNavigationTarget} from './components/HomePremium';
+import { createPollGate, getEmployeesMeta, setEmployeesMeta } from './lib/employeeDirectory';
 import { loadOperationalUnits } from './lib/operationalUnits';
 import { requestOpenConversation } from './lib/collaboratorProfileEvents';
 import {clearPrivateFreightCache} from './lib/freightQueryCache';
@@ -865,6 +866,7 @@ export default function App() {
                 .then(async (r) => {
                   if (r.ok) {
                     const data = await r.json();
+                    setEmployeesMeta(data);
                     if (Array.isArray(data?.employees) && data.employees.length > 0) {
                       mergeEmployees(data.employees);
                     }
@@ -960,8 +962,9 @@ export default function App() {
     };
     void update();
     if (!economicMode) {
+      const gate = createPollGate();
       const interval = setInterval(() => {
-        if (document.visibilityState === 'visible') void update();
+        if (document.visibilityState === 'visible' && gate()) void update();
       }, 20000);
       return () => { controller.abort(); clearInterval(interval); };
     }
@@ -977,13 +980,17 @@ export default function App() {
         const response = await fetch('/api/employees', { headers: getAuthHeaders(), signal: controller.signal });
         if (response.ok) {
           const data = await response.json();
-          if (!controller.signal.aborted) setEmployees(data.employees);
+          if (!controller.signal.aborted) { setEmployeesMeta(data); setEmployees(data.employees); }
         }
       } catch {}
     };
     load();
     if (!economicMode) {
+      // Lista de colaboradores: em empresas grandes, a cada 5 min (10 x 30 s)
+      let employeesTick = 0;
       const timer = setInterval(() => {
+        employeesTick++;
+        if (getEmployeesMeta().truncated && employeesTick % 10 !== 0) return;
         if (document.visibilityState === 'visible') void load();
       }, 30000);
       return () => { controller.abort(); clearInterval(timer); };
@@ -1029,8 +1036,9 @@ export default function App() {
     };
     void loadConfigAndNotifs();
     // Mesmo no modo econômico o sino precisa receber avisos novos (só com intervalo maior)
+    const notifGate = createPollGate();
     const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') void loadConfigAndNotifs();
+      if (document.visibilityState === 'visible' && notifGate()) void loadConfigAndNotifs();
     }, economicMode ? 60000 : 20000);
     const onFocus = () => void loadConfigAndNotifs();
     window.addEventListener('focus', onFocus);
@@ -1059,7 +1067,8 @@ export default function App() {
         /* A temporary connection failure does not revoke the server session. */
       }
     };
-    const timer = setInterval(checkSession, economicMode ? 120000 : 30000);
+    const sessionGate = createPollGate();
+    const timer = setInterval(() => { if (sessionGate()) void checkSession(); }, economicMode ? 120000 : 30000);
     return () => clearInterval(timer);
   }, [isAuthenticated, economicMode]);
 
@@ -1430,6 +1439,7 @@ export default function App() {
           .then(async (r) => {
             if (r.ok) {
               const data = await r.json();
+              setEmployeesMeta(data);
               if (Array.isArray(data?.employees) && data.employees.length > 0) {
                 mergeEmployees(data.employees);
               }
@@ -2662,8 +2672,9 @@ export default function App() {
   useEffect(() => {
     if (!currentUser) return;
     refreshDmUnread();
+    const dmGate = createPollGate();
     const t = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refreshDmUnread();
+      if (document.visibilityState === 'visible' && dmGate()) refreshDmUnread();
     }, 20000);
     return () => window.clearInterval(t);
   }, [currentUser?.id, refreshDmUnread]);

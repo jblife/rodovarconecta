@@ -1,4 +1,5 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
+import { materializeFinancialAlertsForUser } from '../unifiedFreightEngine.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { dismissNotificationInNeon, flushPendingNeonWrites, loadDismissedNotificationIdsFromNeon, loadNotificationsFromNeon, markAllNotificationsReadInNeon, markNotificationReadInNeon } from '../../../neon.ts';
@@ -94,6 +95,12 @@ export function registerFreightNotificationRoutes(app: Express, ctx: FreightRout
       syncFinancialDeadlineNotificationsThrottled();
     } catch {
       // ignore notification sync error
+    }
+    // Avisos de públicos grandes: cria só os desta pessoa, na hora em que ela abre o sino
+    try {
+      materializeFinancialAlertsForUser(user);
+    } catch {
+      // segue com o que já existe
     }
     const localNotifs = ctx.getServerNotifications().filter((n) => n.recipientId === user.id);
     const [neonNotifs, dismissedNeon] = await Promise.all([

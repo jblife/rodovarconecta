@@ -6,7 +6,7 @@ import { MONITORING_GRANT_ID, resolveAccessProfileFromSector } from '../lib/perm
 const FLAG = 'profileDefaults_2026_11_29';
 const TARGET: AccessProfile[] = ['COMERCIAL', 'EXPEDICAO', 'MONITORAMENTO'];
 
-export function applyProfileDefaultsMigration(db: any): number {
+export function applyProfileDefaultsMigration(db: any, onUserChanged?: (u: any) => void): number {
   if (!db || db.migrations?.[FLAG] || !Array.isArray(db.users)) return 0;
   let changed = 0;
   for (const u of db.users) {
@@ -19,6 +19,7 @@ export function applyProfileDefaultsMigration(db: any): number {
     if (missing.length) {
       u.permissoesPaginas = [...u.permissoesPaginas, ...missing];
       changed++;
+      onUserChanged?.(u);
     }
   }
   db.migrations = { ...(db.migrations || {}), [FLAG]: new Date().toISOString() };

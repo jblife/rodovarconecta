@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchEmployeeStats, searchEmployees, useEmployeesMeta, type EmployeeStats } from '../lib/employeeDirectory';
 import { isOfficialManager } from '../lib/permissions';
 import {
   Users, Layers, UserCheck, Search, LayoutGrid, List, Mail, Phone, MessageSquare, User, MoreVertical,
@@ -63,10 +64,47 @@ export function CollaboratorsPremium({
   const [unread, setUnread] = useState<{ total: number; porRemetente: Record<string, number> }>({ total: 0, porRemetente: {} });
   const [inboxOpen, setInboxOpen] = useState(false);
   const [conversations, setConversations] = useState<DirectConversationDto[] | null>(null);
+  // Empresas grandes: lista parcial no app, busca e números vêm do servidor
+  const meta = useEmployeesMeta();
+  const remote = meta.truncated;
+  const PAGE = 60;
+  const [visibleCount, setVisibleCount] = useState(PAGE);
+  const [remoteRows, setRemoteRows] = useState<Employee[]>([]);
+  const [remoteTotal, setRemoteTotal] = useState(0);
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteStats, setRemoteStats] = useState<EmployeeStats | null>(null);
+  useEffect(() => { setVisibleCount(PAGE); }, [search, department, mode]);
+  useEffect(() => {
+    if (!remote) return;
+    const ctrl = new AbortController();
+    void fetchEmployeeStats(ctrl.signal).then(setRemoteStats).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [remote]);
+  useEffect(() => {
+    if (!remote) return;
+    const ctrl = new AbortController();
+    setRemoteLoading(true);
+    const timer = window.setTimeout(() => {
+      searchEmployees({ q: search.trim(), department, limit: 60, offset: 0, signal: ctrl.signal })
+        .then((r) => { setRemoteRows(r.employees); setRemoteTotal(r.total); })
+        .catch(() => undefined)
+        .finally(() => setRemoteLoading(false));
+    }, 300);
+    return () => { ctrl.abort(); window.clearTimeout(timer); };
+  }, [remote, search, department]);
+  const loadMoreRemote = () => {
+    setRemoteLoading(true);
+    searchEmployees({ q: search.trim(), department, limit: 60, offset: remoteRows.length })
+      .then((r) => { setRemoteRows((prev) => [...prev, ...r.employees]); setRemoteTotal(r.total); })
+      .catch(() => undefined)
+      .finally(() => setRemoteLoading(false));
+  };
 
   const departments = useMemo(
-    () => [...new Set(employees.map((e) => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [employees]
+    () => remote && remoteStats?.departments?.length
+      ? remoteStats.departments
+      : [...new Set(employees.map((e) => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [employees, remote, remoteStats]
   );
   const rows = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('pt-BR');
@@ -88,8 +126,11 @@ export function CollaboratorsPremium({
     const leaders = active.filter((e) => e.accessLevel === 'DIRETORIA' || e.accessLevel === 'ADMINISTRADOR' || /gerente|diretor|coordenador|supervisor/i.test(e.roleTitle || '')).length;
     const bySector = new Map<string, number>();
     for (const e of active) bySector.set(e.department || 'Sem setor', (bySector.get(e.department || 'Sem setor') || 0) + 1);
+    if (remote && remoteStats) {
+      return { active: remoteStats.active, inactive: remoteStats.inactive, pending: remoteStats.pending, firstAccess: remoteStats.firstAccess, recent: remoteStats.recent, leaders: remoteStats.leaders, bySector: new Map(Object.entries(remoteStats.byDepartment)) };
+    }
     return { active: active.length, inactive: employees.length - active.length - pending, pending, firstAccess, recent, leaders, bySector };
-  }, [employees]);
+  }, [employees, remote, remoteStats]);
   const sectorBreakdown = useMemo(
     () => [...stats.bySector.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR')),
     [stats]
@@ -223,8 +264,11 @@ export function CollaboratorsPremium({
         {master && <button className="cc-primary" onClick={onAdmin}>Gerenciar contas</button>}
       </div>
 
+      {remote && (
+        <p className="cc-count" role="status">{remoteLoading ? 'Buscando…' : `Mostrando ${remoteRows.length.toLocaleString('pt-BR')} de ${remoteTotal.toLocaleString('pt-BR')} colaborador(es)`}</p>
+      )}
       <div className={'cc-grid cc-' + mode}>
-        {rows.map((e) => {
+        {(remote ? remoteRows : rows.slice(0, visibleCount)).map((e) => {
           const n = unread.porRemetente[e.id] || 0;
           const self = e.id === currentUser.id;
           return (
@@ -259,7 +303,13 @@ export function CollaboratorsPremium({
           );
         })}
       </div>
-      {!rows.length && <p role="status" className="cc-empty">Nenhum colaborador encontrado para os filtros selecionados.</p>}
+      {!remote && rows.length > visibleCount && (
+        <div className="cc-more"><button type="button" onClick={() => setVisibleCount((n) => n + PAGE)}>Mostrar mais ({(rows.length - visibleCount).toLocaleString('pt-BR')} restantes)</button></div>
+      )}
+      {remote && remoteRows.length < remoteTotal && (
+        <div className="cc-more"><button type="button" disabled={remoteLoading} onClick={loadMoreRemote}>{remoteLoading ? 'Carregando…' : `Mostrar mais (${(remoteTotal - remoteRows.length).toLocaleString('pt-BR')} restantes)`}</button></div>
+      )}
+      {!(remote ? remoteRows.length || remoteLoading : rows.length) && <p role="status" className="cc-empty">Nenhum colaborador encontrado para os filtros selecionados.</p>}
 
       {/* Caixa de entrada */}
       <CorporateModal isOpen={inboxOpen} onClose={() => setInboxOpen(false)} title="Mensagens" subtitle="Suas conversas com outros profissionais" maxWidth="xl">

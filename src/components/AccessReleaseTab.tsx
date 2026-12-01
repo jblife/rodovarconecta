@@ -88,6 +88,14 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<'TODOS' | AccountApprovalStatus>('TODOS');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // Empresas grandes: contas vêm do servidor em páginas, já filtradas por busca e situação
+  const [paginated, setPaginated] = useState(false);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [accountsTotal, setAccountsTotal] = useState(0);
+  const [totalAccounts, setTotalAccounts] = useState(0);
+  const filterRef = React.useRef({ q: '', status: 'TODOS' as string, paginated: false, loaded: 0 });
+  filterRef.current.q = searchQuery;
+  filterRef.current.status = statusFilter;
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -172,16 +180,30 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
     }
   };
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (append = false) => {
     setIsLoading(true);
     try {
-      const res = await apiFetchAdminAccessRequests();
+      const f = filterRef.current;
+      const res = await apiFetchAdminAccessRequests(
+        f.paginated ? { q: f.q.trim(), status: f.status, limit: 100, offset: append ? f.loaded : 0 } : undefined
+      );
       if (res.ok) {
-        setAccounts(res.accounts);
+        const isPaged = Boolean(res.accountsPaginated);
+        f.paginated = isPaged;
+        setPaginated(isPaged);
+        setStatusCounts(res.statusCounts || {});
+        setAccountsTotal(res.accountsTotal ?? res.accounts.length);
+        setTotalAccounts(res.totalAccounts ?? res.accounts.length);
+        setAccounts((prev) => {
+          const next = append ? [...prev, ...res.accounts] : res.accounts;
+          f.loaded = next.length;
+          return next;
+        });
         setPendingCount(res.pendingCount);
         setDecisionsHistory(res.decisionsHistory);
         onPendingCountChange?.(res.pendingCount);
-        onAccountsUpdated?.(res.accounts);
+        // Lista parcial não pode substituir a lista de colaboradores do app
+        if (!isPaged) onAccountsUpdated?.(res.accounts);
       } else {
         setFeedbackBanner({
           type: 'error',
@@ -201,6 +223,14 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Com paginação, busca e filtro de situação são aplicados no servidor
+  useEffect(() => {
+    if (!paginated) return;
+    const timer = window.setTimeout(() => void loadData(false), 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, statusFilter, paginated]);
 
   const openDecisionModal = (
     target: Employee,
@@ -279,7 +309,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
     }
   };
 
-  const filteredAccounts = accounts.filter((acc) => {
+  const filteredAccounts = paginated ? accounts : accounts.filter((acc) => {
     const status = acc.approvalStatus || 'APROVADO';
     if (statusFilter !== 'TODOS' && status !== statusFilter) return false;
     if (searchQuery.trim()) {
@@ -329,7 +359,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
 
         <button
           type="button"
-          onClick={loadData}
+          onClick={() => void loadData(false)}
           className="bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start md:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#FFD400] ${isLoading ? 'animate-spin' : ''}`} />
@@ -373,7 +403,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
           </span>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-xl font-extrabold text-emerald-700 tabular-nums">
-              {accounts.filter((a) => (a.approvalStatus || 'APROVADO') === 'APROVADO' && a.active).length}
+              {paginated ? (statusCounts.APROVADO || 0) : accounts.filter((a) => (a.approvalStatus || 'APROVADO') === 'APROVADO' && a.active).length}
             </span>
             <span className="text-[11px] text-gray-400">no Neon</span>
           </div>
@@ -404,7 +434,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
           </span>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-xl font-extrabold text-[#15191D] tabular-nums">
-              {accounts.length}
+              {paginated ? totalAccounts : accounts.length}
             </span>
             <span className="text-[11px] text-gray-400">usuários</span>
           </div>
@@ -428,7 +458,9 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {(['TODOS', 'PENDENTE', 'APROVADO', 'RECUSADO', 'SUSPENSO'] as const).map((st) => {
             const count =
-              st === 'TODOS'
+              paginated
+                ? st === 'TODOS' ? totalAccounts : statusCounts[st] || 0
+                : st === 'TODOS'
                 ? accounts.length
                 : accounts.filter((a) => (a.approvalStatus || 'APROVADO') === st).length;
             const active = statusFilter === st;
@@ -703,6 +735,24 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
             </tbody>
           </table>
         </div>
+        {paginated && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-gray-100 text-xs text-gray-600">
+            <span>
+              Mostrando {accounts.length.toLocaleString('pt-BR')} de {accountsTotal.toLocaleString('pt-BR')} conta(s)
+              {searchQuery.trim() || statusFilter !== 'TODOS' ? ' com os filtros atuais' : ''}
+            </span>
+            {accounts.length < accountsTotal && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void loadData(true)}
+                className="px-3.5 py-1.5 rounded-lg bg-[#080B0D] text-[#FFD400] font-extrabold disabled:opacity-60 cursor-pointer"
+              >
+                {isLoading ? 'Carregando…' : 'Carregar mais'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Modal: Alterar Senha de Qualquer Colaborador (Neon) */}

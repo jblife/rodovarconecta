@@ -2836,59 +2836,134 @@ export function persistNotificationToNeon(notif: {
   dedupeKey?: string;
 }): Promise<boolean> {
   if (!canUseNeonDatabase() || !sql || !notif.id || !notif.recipientId) return Promise.resolve(false);
-  const dbSql = sql;
-  return trackNeonWrite(
-    (async () => {
-      try {
-        const cleanTitle = String(notif.title || '').trim();
-        const cleanSubtitle = String(notif.subtitle || '').trim();
-        if (notif.dedupeKey) {
-          const check = await dbSql`
-            SELECT id FROM rodovar_notifications WHERE recipient_id = ${notif.recipientId} AND dedupe_key = ${notif.dedupeKey} LIMIT 1
-          `;
-          if (check.length > 0) return false;
-        }
-        const sameContent = await dbSql`
-          SELECT id FROM rodovar_notifications
-          WHERE recipient_id = ${notif.recipientId}
-            AND target_section = ${notif.targetSection}
-            AND COALESCE(target_id, '') = ${notif.targetId || ''}
-            AND TRIM(title) = ${cleanTitle}
-            AND COALESCE(TRIM(subtitle), '') = ${cleanSubtitle}
-          LIMIT 1
-        `;
-        if (sameContent.length > 0) return false;
+  // Fila em lotes: avisos para muitas pessoas (ex.: alertas financeiros para toda a equipe) viram
+  // poucos comandos com centenas de linhas, usando UMA conexão por vez. Antes eram 3 consultas por
+  // aviso, que lotavam o pool e deixavam o resto do sistema esperando minutos.
+  notificationWriteQueue.set(notif.id, notif);
+  if (notificationWriteQueue.size > NOTIFICATION_QUEUE_MAX) {
+    // Proteção de memória: descarta os mais antigos da fila (continuam na memória do servidor)
+    const drop = notificationWriteQueue.size - NOTIFICATION_QUEUE_MAX;
+    let i = 0;
+    for (const key of notificationWriteQueue.keys()) {
+      if (i++ >= drop) break;
+      notificationWriteQueue.delete(key);
+    }
+  }
+  return trackNeonWrite(scheduleNotificationFlush());
+}
 
-        await dbSql`
-          INSERT INTO rodovar_notifications (
-            id, recipient_id, type, dot_color, title, subtitle, time_label, read, dismissed, target_section, target_id, dedupe_key, created_at
-          ) VALUES (
-            ${notif.id}, ${notif.recipientId}, ${notif.type}, ${notif.dotColor || 'blue'}, ${cleanTitle},
-            ${cleanSubtitle || null}, ${notif.timeLabel || null}, ${Boolean(notif.read)}, FALSE,
-            ${notif.targetSection}, ${notif.targetId || ''}, ${notif.dedupeKey || null}, CURRENT_TIMESTAMP
-          )
-          ON CONFLICT (id) DO NOTHING
-        `;
-        return true;
-      } catch (err) {
-        handleNeonRuntimeError('persistNotificationToNeon', err);
-        return false;
+type QueuedNotification = Parameters<typeof persistNotificationToNeon>[0];
+const NOTIFICATION_BATCH_SIZE = 400;
+const NOTIFICATION_QUEUE_MAX = 200_000;
+const notificationWriteQueue = new Map<string, QueuedNotification>();
+let notificationFlushRunning: Promise<boolean> | null = null;
+
+function scheduleNotificationFlush(): Promise<boolean> {
+  if (!notificationFlushRunning) {
+    notificationFlushRunning = (async () => {
+      let wrote = false;
+      try {
+        while (notificationWriteQueue.size > 0) {
+          const batch: QueuedNotification[] = [];
+          for (const [key, value] of notificationWriteQueue) {
+            batch.push(value);
+            notificationWriteQueue.delete(key);
+            if (batch.length >= NOTIFICATION_BATCH_SIZE) break;
+          }
+          try {
+            await insertNotificationBatch(batch);
+            wrote = true;
+          } catch (err) {
+            handleNeonRuntimeError('persistNotificationToNeon', err);
+            // Banco indisponível: devolve o lote para a fila e tenta depois (sem travar o servidor)
+            for (const n of batch) if (!notificationWriteQueue.has(n.id)) notificationWriteQueue.set(n.id, n);
+            await new Promise((r) => setTimeout(r, 5000));
+            if (!canUseNeonDatabase()) break;
+          }
+        }
+      } finally {
+        notificationFlushRunning = null;
       }
-    })()
-  );
+      return wrote;
+    })();
+  }
+  return notificationFlushRunning;
+}
+
+async function insertNotificationBatch(batch: QueuedNotification[]): Promise<void> {
+  if (!batch.length || !sql) return;
+  const cols = 11;
+  const values: unknown[] = [];
+  const rowsSql: string[] = [];
+  batch.forEach((n, idx) => {
+    const b = idx * cols;
+    rowsSql.push(
+      `($${b + 1}::text,$${b + 2}::text,$${b + 3}::text,$${b + 4}::text,$${b + 5}::text,$${b + 6}::text,$${b + 7}::text,$${b + 8}::boolean,$${b + 9}::text,$${b + 10}::text,$${b + 11}::text)`
+    );
+    values.push(
+      String(n.id).slice(0, 64),
+      String(n.recipientId).slice(0, 64),
+      String(n.type || 'aviso').slice(0, 64),
+      String(n.dotColor || 'blue').slice(0, 32),
+      String(n.title || '').trim().slice(0, 255),
+      String(n.subtitle || '').trim() || null,
+      n.timeLabel ? String(n.timeLabel).slice(0, 64) : null,
+      Boolean(n.read),
+      String(n.targetSection || 'inicio').slice(0, 64),
+      String(n.targetId || '').slice(0, 64),
+      n.dedupeKey ? String(n.dedupeKey).slice(0, 128) : null
+    );
+  });
+  // Uma linha por (destinatário + chave/conteúdo): ignora o que já existe, como antes
+  const text = `
+    INSERT INTO rodovar_notifications (
+      id, recipient_id, type, dot_color, title, subtitle, time_label, read, dismissed, target_section, target_id, dedupe_key, created_at
+    )
+    SELECT DISTINCT ON (v.recipient_id, COALESCE(v.dedupe_key, v.target_section || '|' || v.target_id || '|' || v.title || '|' || COALESCE(v.subtitle, '')))
+      v.id, v.recipient_id, v.type, v.dot_color, v.title, v.subtitle, v.time_label, v.read, FALSE, v.target_section, v.target_id, v.dedupe_key, CURRENT_TIMESTAMP
+    FROM (VALUES ${rowsSql.join(',')}) AS v(id, recipient_id, type, dot_color, title, subtitle, time_label, read, target_section, target_id, dedupe_key)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM rodovar_notifications n
+      WHERE n.recipient_id = v.recipient_id
+        AND (
+          (v.dedupe_key IS NOT NULL AND n.dedupe_key = v.dedupe_key)
+          OR (n.target_section = v.target_section AND COALESCE(n.target_id, '') = v.target_id
+              AND TRIM(n.title) = v.title AND COALESCE(TRIM(n.subtitle), '') = COALESCE(v.subtitle, ''))
+        )
+    )
+    ON CONFLICT (id) DO NOTHING`;
+  if (dbDriver === 'pg') {
+    await (pool as pg.Pool).query(text, values as any[]);
+  } else {
+    await (pool as any).query(text, values);
+  }
+}
+
+// A coluna "dismissed" é criada na inicialização do esquema. Esta garantia roda no máximo uma vez
+// por processo: ALTER TABLE pede bloqueio exclusivo da tabela e não pode rodar a cada leitura
+// (com muitos usuários, cada abertura do sino ficava minutos esperando o bloqueio).
+let notificationsDismissedColumnReady: Promise<void> | null = null;
+function ensureNotificationsDismissedColumn(): Promise<void> {
+  if (!notificationsDismissedColumnReady) {
+    notificationsDismissedColumnReady = (async () => {
+      try {
+        const rows = await sql`
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'rodovar_notifications' AND column_name = 'dismissed' LIMIT 1`;
+        if (!rows.length) await sql`ALTER TABLE rodovar_notifications ADD COLUMN IF NOT EXISTS dismissed BOOLEAN DEFAULT FALSE`;
+      } catch (err) {
+        notificationsDismissedColumnReady = null;
+        if (isNeonQuotaError(err)) handleNeonRuntimeError('ensureNotificationsDismissedColumn', err);
+      }
+    })();
+  }
+  return notificationsDismissedColumnReady;
 }
 
 export async function loadNotificationsFromNeon(recipientId: string, limit = 50): Promise<any[]> {
   if (!canUseNeonDatabase() || !sql || !recipientId) return [];
   try {
-    try {
-      await sql`ALTER TABLE rodovar_notifications ADD COLUMN IF NOT EXISTS dismissed BOOLEAN DEFAULT FALSE`;
-    } catch (alterErr) {
-      if (isNeonQuotaError(alterErr)) {
-        handleNeonRuntimeError('loadNotificationsFromNeon', alterErr);
-        return [];
-      }
-    }
+    await ensureNotificationsDismissedColumn();
     const rows = await sql`
       SELECT id, recipient_id AS "recipientId", type, dot_color AS "dotColor", title, subtitle,
               time_label AS "timeLabel", read, COALESCE(dismissed, FALSE) AS dismissed,
@@ -2928,14 +3003,7 @@ export async function loadNotificationsFromNeon(recipientId: string, limit = 50)
 export async function loadDismissedNotificationIdsFromNeon(recipientId: string): Promise<{ ids: string[]; dedupeKeys: string[] }> {
   if (!canUseNeonDatabase() || !sql || !recipientId) return { ids: [], dedupeKeys: [] };
   try {
-    try {
-      await sql`ALTER TABLE rodovar_notifications ADD COLUMN IF NOT EXISTS dismissed BOOLEAN DEFAULT FALSE`;
-    } catch (alterErr) {
-      if (isNeonQuotaError(alterErr)) {
-        handleNeonRuntimeError('loadDismissedNotificationIdsFromNeon', alterErr);
-        return { ids: [], dedupeKeys: [] };
-      }
-    }
+    await ensureNotificationsDismissedColumn();
     const rows = await sql`
       SELECT id, dedupe_key AS "dedupeKey"
        FROM rodovar_notifications

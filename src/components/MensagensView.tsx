@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { searchEmployees, useEmployeesMeta } from '../lib/employeeDirectory';
 import { ArrowLeft, MessageSquarePlus, Search, MessagesSquare, Lock, X, Truck, PanelRightOpen, Trash2 } from 'lucide-react';
 import type { Employee } from '../types';
 import { ChatFreightCard, DirectMessageBox } from './DirectMessageBox';
@@ -114,7 +115,31 @@ export function MensagensView({
     setThreadProtocols([]);
   }, [activeId]);
 
-  const activeEmployee = useMemo(() => employees.find((e) => e.id === activeId) || null, [employees, activeId]);
+  // Empresas grandes: o app tem só parte da lista; quem foi escolhido pela busca no servidor fica guardado aqui
+  const meta = useEmployeesMeta();
+  const [extraPeople, setExtraPeople] = useState<Employee[]>([]);
+  const [remotePick, setRemotePick] = useState<Employee[]>([]);
+  const [remotePickLoading, setRemotePickLoading] = useState(false);
+  useEffect(() => {
+    if (!picking || !meta.truncated) return;
+    const ctrl = new AbortController();
+    setRemotePickLoading(true);
+    const timer = window.setTimeout(() => {
+      searchEmployees({ q: pickQuery.trim(), limit: 50, signal: ctrl.signal })
+        .then((r) => setRemotePick(r.employees))
+        .catch(() => undefined)
+        .finally(() => setRemotePickLoading(false));
+    }, 250);
+    return () => { ctrl.abort(); window.clearTimeout(timer); };
+  }, [picking, pickQuery, meta.truncated]);
+  const activeEmployee = useMemo(
+    () =>
+      employees.find((e) => e.id === activeId) ||
+      extraPeople.find((e) => e.id === activeId) ||
+      ((conversations || []).find((c) => c.other.id === activeId)?.other as unknown as Employee | undefined) ||
+      null,
+    [employees, extraPeople, conversations, activeId]
+  );
   const totalUnread = (conversations || []).reduce((n, c) => n + c.unread, 0);
 
   const visibleConversations = useMemo(() => {
@@ -128,6 +153,7 @@ export function MensagensView({
 
   const pickList = useMemo(() => {
     const q = norm(pickQuery.trim());
+    if (meta.truncated) return remotePick.filter((e) => e.id !== currentUser.id && e.active !== false);
     return employees
       .filter(
         (e) =>
@@ -135,10 +161,12 @@ export function MensagensView({
           e.active !== false &&
           (!q || norm(`${e.name} ${e.roleTitle} ${e.department}`).includes(q))
       )
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [employees, currentUser.id, pickQuery]);
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      .slice(0, 200);
+  }, [employees, currentUser.id, pickQuery, meta.truncated, remotePick]);
 
   const startWith = (emp: Employee) => {
+    if (!employees.some((e) => e.id === emp.id)) setExtraPeople((prev) => (prev.some((p) => p.id === emp.id) ? prev : [...prev, emp]));
     setPicking(false);
     setPickQuery('');
     setActiveId(emp.id);
@@ -467,7 +495,7 @@ export function MensagensView({
                   </span>
                 </button>
               ))}
-              {pickList.length === 0 && <p className="msg-list-empty">Nenhum colaborador encontrado.</p>}
+              {pickList.length === 0 && <p className="msg-list-empty">{remotePickLoading ? 'Buscando…' : 'Nenhum colaborador encontrado.'}</p>}
             </div>
           </div>
         </div>

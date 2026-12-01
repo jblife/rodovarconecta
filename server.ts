@@ -1332,7 +1332,8 @@ function saveDatabase(db: ServerDatabase): void {
   // Asynchronous replication of lean core operational state to Neon PostgreSQL
   // (Heavy modules like mural, drivers and customerCovers are replicated in dedicated snapshots)
   void persistStateSnapshotToNeon('rodovar-core-state', {
-    users: db.users,
+    // Usuários ficam um por linha em rodovar_users (persistUserToNeon); aqui só a contagem.
+    userCount: db.users?.length ?? 0,
     accessPolicy: db.accessPolicy,
     archivedUsers: db.archivedUsers,
     accessDecisions: db.accessDecisions,
@@ -1360,7 +1361,8 @@ async function saveDatabaseAsync(db: ServerDatabase): Promise<void> {
   }
   await Promise.allSettled([
     persistStateSnapshotToNeon('rodovar-core-state', {
-      users: db.users,
+      // Usuários ficam um por linha em rodovar_users (persistUserToNeon); aqui só a contagem.
+    userCount: db.users?.length ?? 0,
       accessPolicy: db.accessPolicy,
       archivedUsers: db.archivedUsers,
       accessDecisions: db.accessDecisions,
@@ -2183,6 +2185,31 @@ function checkIpRateLimit(ip: string, bucket: string, maxPerMinute: number): boo
 }
 
 
+// Índices para empresas grandes: antes, cada requisição montava uma lista com todas as contas
+// autorizadas e percorria todos os usuários (com 100 mil contas, ~30% do processador).
+// Refeitos quando a lista muda (referência/tamanho) e, por segurança, a cada 30 s.
+let authorizedUidIndex: { ref: unknown; len: number; admin: string; at: number; set: Set<string> } | null = null;
+function isUidAuthorized(id: string): boolean {
+  const policy = (dbState as any).accessPolicy;
+  if (!policy) return true;
+  const arr: string[] = Array.isArray(policy.authorizedUids) ? policy.authorizedUids : [];
+  const idx = authorizedUidIndex;
+  if (!idx || idx.ref !== arr || idx.len !== arr.length || idx.admin !== policy.protectedAdminUid || Date.now() - idx.at > 30_000) {
+    authorizedUidIndex = { ref: arr, len: arr.length, admin: policy.protectedAdminUid, at: Date.now(), set: new Set([policy.protectedAdminUid, ...arr]) };
+  }
+  return authorizedUidIndex!.set.has(id);
+}
+let userByIdIndex: { ref: unknown; len: number; at: number; map: Map<string, ServerUserRecord> } | null = null;
+function findUserById(id: string): ServerUserRecord | undefined {
+  const arr = dbState.users;
+  const idx = userByIdIndex;
+  if (!idx || idx.ref !== arr || idx.len !== arr.length || Date.now() - idx.at > 30_000) {
+    userByIdIndex = { ref: arr, len: arr.length, at: Date.now(), map: new Map(arr.map((u) => [u.id, u])) };
+  }
+  const hit = userByIdIndex!.map.get(id);
+  return hit && hit.id === id ? hit : arr.find((u) => u.id === id);
+}
+
 function requireApprovedSession(
   req: AuthenticatedRequest,
   res: Response,
@@ -2215,8 +2242,8 @@ function requireApprovedSession(
     return;
   }
 
-  const user = dbState.users.find((u) => u.id === sess.userId);
-  if (!user || user.approvalStatus !== 'APROVADO' || !user.active || ((dbState as any).accessPolicy && ![(dbState as any).accessPolicy.protectedAdminUid, ...((dbState as any).accessPolicy.authorizedUids || [])].includes(user.id))) {
+  const user = findUserById(sess.userId);
+  if (!user || user.approvalStatus !== 'APROVADO' || !user.active || !isUidAuthorized(user.id)) {
     delete dbState.sessions[sid];
     saveDatabase(dbState);
     clearSessionCookie(res, isRequestSecure(req));
@@ -2632,6 +2659,34 @@ export function createExpressApp(): express.Express {
     next();
   });
 
+  // Compressão gzip das respostas JSON/texto grandes da API (economiza dados no celular).
+  // A compressão roda fora da linha principal (zlib assíncrono), sem travar outras requisições.
+  app.use('/api', (req, res, next) => {
+    if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return next();
+    const origSend = res.send.bind(res);
+    (res as any).send = (body: any) => {
+      if (res.headersSent || res.getHeader('Content-Encoding') || req.method === 'HEAD') return origSend(body);
+      const contentType = String(res.getHeader('Content-Type') || '');
+      const isString = typeof body === 'string';
+      const isBuffer = Buffer.isBuffer(body);
+      if (!isString && !isBuffer) return origSend(body);
+      if (contentType && !/json|text/i.test(contentType)) return origSend(body);
+      if (isBuffer && !contentType) return origSend(body);
+      const raw = isString ? Buffer.from(body) : (body as Buffer);
+      if (raw.length < 16 * 1024) return origSend(body);
+      zlib.gzip(raw, { level: 5 }, (err, gz) => {
+        if (err || res.headersSent) return origSend(body);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.removeHeader('Content-Length');
+        if (!contentType) res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        origSend(gz);
+      });
+      return res;
+    };
+    next();
+  });
+
   app.use(
     express.json({
       limit: '25mb',
@@ -2773,7 +2828,7 @@ export function createExpressApp(): express.Express {
   registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
   // Páginas padrão por setor (29/11/2026): só adiciona, nunca remove liberações manuais
   setTimeout(() => {
-    const n = applyProfileDefaultsMigration(dbState);
+    const n = applyProfileDefaultsMigration(dbState, (u) => void persistUserToNeon(u));
     if (n >= 0 && (dbState as any).migrations?.profileDefaults_2026_11_29) { saveDatabase(dbState); if (n) console.log(`Páginas padrão aplicadas a ${n} usuário(s).`); }
   }, 15_000).unref?.();
   registerRouteWeather(app, requireApprovedSession);

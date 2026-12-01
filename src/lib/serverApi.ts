@@ -390,15 +390,24 @@ export async function apiResetPasswordWithToken(
   };
 }
 
-export async function apiFetchAdminAccessRequests(): Promise<{
+export async function apiFetchAdminAccessRequests(params?: { q?: string; status?: string; limit?: number; offset?: number }): Promise<{
   ok: boolean;
   pendingCount: number;
   accounts: Employee[];
   decisionsHistory: AccessDecisionRecord[];
   auditLogs?: any[];
+  accountsTotal?: number;
+  accountsPaginated?: boolean;
+  statusCounts?: Record<string, number>;
+  totalAccounts?: number;
   error?: string;
 }> {
-  const res = await fetch('/api/admin/access-requests', {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set('q', params.q);
+  if (params?.status && params.status !== 'TODOS') qs.set('status', params.status);
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+  if (params?.offset) qs.set('offset', String(params.offset));
+  const res = await fetch(`/api/admin/access-requests${qs.toString() ? `?${qs}` : ''}`, {
     method: 'GET',
     credentials: 'include',
     headers: getAuthHeaders(),
@@ -410,6 +419,10 @@ export async function apiFetchAdminAccessRequests(): Promise<{
     accounts: data.accounts ?? [],
     decisionsHistory: data.decisionsHistory ?? [],
     auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : undefined,
+    accountsTotal: data.accountsTotal,
+    accountsPaginated: Boolean(data.accountsPaginated),
+    statusCounts: data.statusCounts,
+    totalAccounts: data.totalAccounts,
     error: data.error,
   };
 }

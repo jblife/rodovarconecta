@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { pruneModuleNotifications } from './notificationPrune.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Express } from 'express';
@@ -41,7 +42,10 @@ export function registerRequestQueue(app: Express, guard: any, users: () => Empl
   const state: QueueState = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) :
     { requests: structuredClone(initial), notifications: [], keys: {} };
   activeQueueState = state;
+  const notifIds = new Set<string>(state.notifications.map((n: any) => n.id));
   const save = (skipNeon = false) => {
+    const pruned = pruneModuleNotifications(state.notifications as any[]);
+    if (pruned !== state.notifications) { state.notifications = pruned as any; notifIds.clear(); for (const n of state.notifications) notifIds.add(n.id); }
     try {
       scheduleJsonFileWrite(file, () => state);
     } catch (err) {
@@ -54,7 +58,9 @@ export function registerRequestQueue(app: Express, guard: any, users: () => Empl
   const visible = (u: Employee, r: InternalRequest) => r.requesterId === u.id || canHandleRequest(u, r);
   const notify = (r: InternalRequest, recipientId: string, title: string, eventId: string) => {
     const id = `${eventId}:${recipientId}`;
-    if (!state.notifications.some(n => n.id === id)) state.notifications.push({ id, recipientId, targetId: r.id, title, read: false, createdAtIso: new Date().toISOString() });
+    if (notifIds.has(id)) return;
+    notifIds.add(id);
+    state.notifications.push({ id, recipientId, targetId: r.id, title, read: false, createdAtIso: new Date().toISOString() });
   };
   const history = (r: InternalRequest, u: Employee, action: string, note?: string) => {
     const id = crypto.randomUUID();
@@ -90,14 +96,28 @@ export function registerRequestQueue(app: Express, guard: any, users: () => Empl
   const fail = (res: any, message: string, status = 400) => res.status(status).json({ error: message });
   if (!fs.existsSync(file)) save(true);
 
+  // Equipe ativa do RH/Financeiro em cache (empresas grandes: evita varrer todas as contas a cada abertura)
+  let teamCache: { at: number; len: number; rh: any[]; financeCount: number } | null = null;
+  const getTeams = () => {
+    const all = users();
+    if (teamCache && teamCache.len === all.length && Date.now() - teamCache.at < 20_000) return teamCache;
+    const active = all.filter(person => person.active && person.approvalStatus === 'APROVADO');
+    teamCache = { at: Date.now(), len: all.length, rh: active.filter(person => person.accessProfile === 'RH'), financeCount: active.filter(person => person.accessProfile === 'FINANCEIRO').length };
+    return teamCache;
+  };
   app.get('/api/requests', guard, (req: any, res) => {
     const u = req.sessionUser;
     if (!hasPagePermission(u, 'solicitacoes')) return fail(res, 'Sem acesso à fila.', 403);
     res.setHeader('Cache-Control', 'no-store');
-    const activeUsers = users().filter(person => person.active && person.approvalStatus === 'APROVADO');
-    res.json({ handlers: activeUsers.filter(person => person.accessProfile === 'RH').map(person => ({id:person.id,name:person.name})), requests: state.requests.filter(r => visible(u, r)), notifications: state.notifications.filter(n => n.recipientId === u.id && !n.dismissed && shouldUserReceiveNotification(u, { type: 'solicitacao', targetSection: 'solicitacoes', title: n.title })), routing: {
-      rhActive: activeUsers.filter(person => person.accessProfile === 'RH').length,
-      financeActive: activeUsers.filter(person => person.accessProfile === 'FINANCEIRO').length,
+    const teams = getTeams();
+    // Atendentes do RH: só quem o usuário precisa ver (RH vê a equipe até 300; os demais, só quem já atende suas solicitações)
+    const rhAll = teams.rh;
+    const assignedIds = new Set(state.requests.filter(r => visible(u, r)).map((r: any) => r.assignedToId || r.assigneeId).filter(Boolean));
+    const handlerList = (u.accessProfile === 'RH' || u.accessLevel === 'ADMINISTRADOR') ? rhAll.slice(0, 300) : rhAll.filter(p => assignedIds.has(p.id)).slice(0, 50);
+    for (const p of rhAll) if (assignedIds.has(p.id) && !handlerList.includes(p)) handlerList.push(p);
+    res.json({ handlers: handlerList.map(person => ({id:person.id,name:person.name})), requests: state.requests.filter(r => visible(u, r)), notifications: state.notifications.filter(n => n.recipientId === u.id && !n.dismissed && shouldUserReceiveNotification(u, { type: 'solicitacao', targetSection: 'solicitacoes', title: n.title })), routing: {
+      rhActive: teams.rh.length,
+      financeActive: teams.financeCount,
     } });
   });
   app.post('/api/requests', guard, async (req: any, res) => {

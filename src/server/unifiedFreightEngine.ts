@@ -958,6 +958,177 @@ export function syncFinancialDeadlineNotificationsThrottled(): void {
 
 export const unifiedFinanceFreights=()=>[...freightsIndex.values()].filter(f=>f.situacaoMonitoramento!=='NAO_LIBERADO'&&f.situacaoMonitoramento!=='DEVOLVIDO_EXPEDICAO'&&f.situacaoOperacional!=='CANCELADO');
 
+
+// ---------------------------------------------------------------------------
+// Avisos financeiros para públicos grandes
+// ---------------------------------------------------------------------------
+interface FinancialAlertTemplate {
+  key: string;
+  freightId: string;
+  instId: string;
+  protocol: string;
+  cliente: string;
+  motoristaNome?: string;
+  isSaldoInstallment: boolean;
+  isPaid: boolean;
+  needsAttention: boolean;
+  escalate: boolean;
+  monitoramentoResponsavelId: string | null;
+  title: string;
+  statusText: string;
+  valorFormatted: string;
+  responsavelNome: string;
+  meta: FinancialDeadlineNotificationMeta;
+  deadline: { paymentStatus: any; dotColor: any; vencimentoFormatted: string };
+}
+const LAZY_FINANCIAL_AUDIENCE_THRESHOLD = Math.max(50, Number(process.env.RODOVAR_LAZY_AUDIENCE) || 300);
+const financialAlertTemplates = new Map<string, FinancialAlertTemplate>();
+let financialAudienceCache: { at: number; size: number; value: any } | null = null;
+
+function getFinancialAudience(allUsers: Employee[]) {
+  const now = Date.now();
+  if (financialAudienceCache && financialAudienceCache.size === allUsers.length && now - financialAudienceCache.at < 60_000) {
+    return financialAudienceCache.value as {
+      userById: Map<string, Employee>; financeAndDirectorUsers: Employee[]; managerUsers: Employee[]; monitoringUsers: Employee[];
+    };
+  }
+  const activeApprovedUsers = allUsers.filter((u) => u.active && u.approvalStatus === 'APROVADO');
+  const userById = new Map<string, Employee>(activeApprovedUsers.map((u) => [u.id, u]));
+  const alertEligibleUsers = activeApprovedUsers.filter((u) => hasFreightAlertAudience(u));
+  const value = {
+    userById,
+    financeAndDirectorUsers: alertEligibleUsers.filter((u) => isFinanceAudience(u)),
+    managerUsers: alertEligibleUsers.filter((u) => isLogisticsManager(u)),
+    monitoringUsers: alertEligibleUsers.filter((u) => u.accessProfile === 'MONITORAMENTO' || canOperateMonitoring(u)),
+  };
+  financialAudienceCache = { at: now, size: allUsers.length, value };
+  return value;
+}
+
+function isFinanceAudience(u: Employee): boolean {
+  return canAccessFinanceiroFreights(u) || u.accessProfile === 'FINANCEIRO' || u.accessLevel === 'DIRETORIA' || u.accessProfile === 'DIRETORIA';
+}
+
+function applyFinancialAlertToRecipient(
+  tpl: FinancialAlertTemplate,
+  recipientUser: Employee,
+  notifByDedupe: Map<string, ServerNotificationRecord>,
+  sp: { formatted: string; iso: string }
+): boolean {
+  let changed = false;
+    const canSeeValue = canViewFinancialValuesAndStats(recipientUser);
+    const recipientTargetSection: CorporateNotification['targetSection'] =
+      canAccessFinanceiroFreights(recipientUser)
+        ? 'financeiro'
+        : 'fretes_ativos';
+    if (!hasPagePermission(recipientUser, recipientTargetSection)) return false;
+
+    const dueTypeLabel = tpl.isSaldoInstallment ? 'Vencimento Saldo' : 'Vencimento Adiantamento';
+    const formattedVenc = formatTextEmbeddedIsoDatesBr(tpl.deadline.vencimentoFormatted);
+    const subtitle = canSeeValue
+      ? `Valor: ${tpl.valorFormatted} • Responsável: ${tpl.responsavelNome} • Frete: ${tpl.protocol} (${tpl.cliente}) • Vencimento: ${formattedVenc} • Status: ${tpl.statusText}`
+      : `Frete: ${tpl.protocol} (${tpl.cliente}) • Motorista: ${tpl.motoristaNome || 'Não informado'} • ${dueTypeLabel}: ${formattedVenc} • Status: ${tpl.statusText}`;
+
+    const recipientMeta: FinancialDeadlineNotificationMeta = canSeeValue
+      ? tpl.meta
+      : { ...tpl.meta, valorCentavos: 0, valorFormatted: 'Sigiloso' };
+
+    const dedupeKey = `findeadline:${tpl.freightId}:${tpl.instId}:${recipientUser.id}`;
+    const existingNotif = notifByDedupe.get(recipientUser.id + '|' + dedupeKey);
+
+    const notifType: CorporateNotification['type'] =
+      tpl.deadline.paymentStatus === 'ATRASADO_CRITICO' ? 'alerta_sla' : 'prazo';
+
+    if (existingNotif) {
+      const prevStatus = existingNotif.financialDeadlineMeta?.paymentStatus;
+      const prevColor = existingNotif.dotColor;
+      const prevSubtitle = existingNotif.subtitle;
+      const prevTitle = existingNotif.title;
+
+      existingNotif.type = notifType;
+      existingNotif.dotColor = tpl.deadline.dotColor;
+      existingNotif.title = tpl.title;
+      existingNotif.subtitle = subtitle;
+      existingNotif.targetSection = recipientTargetSection;
+      existingNotif.financialDeadlineMeta = recipientMeta;
+
+      // Se mudou para atraso crítico (> 24h) ou entrou em pendência de saldo (amarelo), reativa destaque de não lida apenas na transição
+      if (
+        prevStatus !== 'ATRASADO_CRITICO' &&
+        tpl.deadline.paymentStatus === 'ATRASADO_CRITICO'
+      ) {
+        existingNotif.read = false;
+        existingNotif.dismissed = false;
+        existingNotif.timeLabel = sp.formatted;
+        existingNotif.createdAtIso = sp.iso;
+      } else if (
+        prevColor !== 'yellow' &&
+        tpl.deadline.dotColor === 'yellow' &&
+        !tpl.isPaid
+      ) {
+        existingNotif.read = false;
+        existingNotif.dismissed = false;
+        existingNotif.timeLabel = sp.formatted;
+      } else if (tpl.deadline.paymentStatus === 'PAGO') {
+        existingNotif.dotColor = 'blue';
+      }
+
+      if (
+        prevStatus !== tpl.deadline.paymentStatus ||
+        prevColor !== tpl.deadline.dotColor ||
+        prevSubtitle !== subtitle ||
+        prevTitle !== tpl.title
+      ) {
+        void persistNotificationToNeon(existingNotif).catch(() => {});
+        changed = true;
+      }
+    } else if (tpl.needsAttention) {
+      const newNotif: ServerNotificationRecord = {
+        id: `fnotif-fin-${tpl.freightId}-${tpl.instId}-${crypto.randomBytes(2).toString('hex')}`,
+        recipientId: recipientUser.id,
+        type: notifType,
+        dotColor: tpl.deadline.dotColor,
+        title: tpl.title,
+        subtitle,
+        timeLabel: sp.formatted,
+        createdAtIso: sp.iso,
+        read: tpl.isPaid,
+        dismissed: false,
+        targetSection: recipientTargetSection,
+        targetId: tpl.freightId,
+        dedupeKey,
+        financialDeadlineMeta: recipientMeta,
+      };
+      serverNotifications.unshift(newNotif);
+      notifByDedupe.set(recipientUser.id + '|' + dedupeKey, newNotif);
+      void persistNotificationToNeon(newNotif).catch(() => {});
+      changed = true;
+    }
+  return changed;
+}
+
+/** Cria/atualiza, só para esta pessoa, os avisos financeiros dos públicos grandes (chamado ao abrir o sino). */
+export function materializeFinancialAlertsForUser(user: Employee): void {
+  if (!financialAlertTemplates.size || !user || !user.active || user.approvalStatus !== 'APROVADO' || !hasFreightAlertAudience(user)) return;
+  const finance = isFinanceAudience(user);
+  const ops = isLogisticsManager(user) || user.accessProfile === 'MONITORAMENTO' || canOperateMonitoring(user);
+  const notifByDedupe = new Map<string, ServerNotificationRecord>();
+  for (const n of serverNotifications) {
+    if (n.recipientId === user.id && n.dedupeKey) notifByDedupe.set(n.recipientId + '|' + n.dedupeKey, n);
+  }
+  const sp = formatSaoPauloDateTime();
+  let changed = false;
+  for (const tpl of financialAlertTemplates.values()) {
+    const member = finance || (tpl.escalate && (ops || tpl.monitoramentoResponsavelId === user.id));
+    if (!member) continue;
+    if (applyFinancialAlertToRecipient(tpl, user, notifByDedupe, sp)) changed = true;
+  }
+  if (changed) {
+    pruneServerNotifications();
+    saveNotifications();
+  }
+}
+
 /**
  * Sincroniza as notificações de controle de prazo para obrigações financeiras e SALDO:
  * - Saldo com atraso superior a 24 horas: MENSAGEM VERMELHA (dotColor: 'red', type: 'alerta_sla')
@@ -971,28 +1142,7 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
   const allUsers = activeGetAllServerUsers();
   if (!allUsers || allUsers.length === 0) return;
 
-  const activeApprovedUsers = allUsers.filter(
-    (u) => u.active && u.approvalStatus === 'APROVADO'
-  );
-  const userById = new Map<string, Employee>(activeApprovedUsers.map((u) => [u.id, u]));
-
-  const alertEligibleUsers = activeApprovedUsers.filter((u) => hasFreightAlertAudience(u));
-
-  const financeAndDirectorUsers = alertEligibleUsers.filter(
-    (u) =>
-      canAccessFinanceiroFreights(u) ||
-      u.accessProfile === 'FINANCEIRO' ||
-      u.accessLevel === 'DIRETORIA' ||
-      u.accessProfile === 'DIRETORIA'
-  );
-
-  const managerUsers = alertEligibleUsers.filter(
-    (u) => isLogisticsManager(u)
-  );
-
-  const monitoringUsers = alertEligibleUsers.filter(
-    (u) => u.accessProfile === 'MONITORAMENTO' || canOperateMonitoring(u)
-  );
+  const { userById, financeAndDirectorUsers, managerUsers, monitoringUsers } = getFinancialAudience(allUsers);
 
   // Recálculo geral ignora fretes já quitados: a confirmação do pagamento já atualiza o aviso daquele frete.
   const freightsToEvaluate = targetFreightId
@@ -1179,101 +1329,43 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
         paid: isPaid,
       };
 
+      const tpl: FinancialAlertTemplate = {
+        key: `${freight.id}:${inst.id}`,
+        freightId: freight.id,
+        instId: inst.id,
+        protocol: freight.protocol,
+        cliente: freight.cliente,
+        motoristaNome: freight.motoristaNome,
+        isSaldoInstallment,
+        isPaid,
+        needsAttention,
+        escalate: shouldEscalateToAllOpsAndManagement,
+        monitoramentoResponsavelId: freight.monitoramentoResponsavelId || null,
+        title,
+        statusText,
+        valorFormatted,
+        responsavelNome,
+        meta,
+        deadline: {
+          paymentStatus: deadlineInfo.paymentStatus,
+          dotColor: deadlineInfo.dotColor,
+          vencimentoFormatted: deadlineInfo.vencimentoFormatted,
+        },
+      };
+      // Público grande (empresas com milhares de pessoas): guarda um único modelo e cada pessoa
+      // recebe o seu aviso quando abre o sino (materializeFinancialAlertsForUser).
+      if (recipients.size > LAZY_FINANCIAL_AUDIENCE_THRESHOLD) {
+        financialAlertTemplates.set(tpl.key, tpl);
+        continue;
+      }
+      financialAlertTemplates.delete(tpl.key);
       for (const recipientId of recipients) {
         const recipientUser = userById.get(recipientId);
         if (!recipientUser || !hasFreightAlertAudience(recipientUser)) continue;
-        const canSeeValue = canViewFinancialValuesAndStats(recipientUser);
-        const recipientTargetSection: CorporateNotification['targetSection'] =
-          canAccessFinanceiroFreights(recipientUser)
-            ? 'financeiro'
-            : 'fretes_ativos';
-        if (!hasPagePermission(recipientUser, recipientTargetSection)) continue;
-
-        const dueTypeLabel = isSaldoInstallment ? 'Vencimento Saldo' : 'Vencimento Adiantamento';
-        const formattedVenc = formatTextEmbeddedIsoDatesBr(deadlineInfo.vencimentoFormatted);
-        const subtitle = canSeeValue
-          ? `Valor: ${valorFormatted} • Responsável: ${responsavelNome} • Frete: ${freight.protocol} (${freight.cliente}) • Vencimento: ${formattedVenc} • Status: ${statusText}`
-          : `Frete: ${freight.protocol} (${freight.cliente}) • Motorista: ${freight.motoristaNome || 'Não informado'} • ${dueTypeLabel}: ${formattedVenc} • Status: ${statusText}`;
-
-        const recipientMeta: FinancialDeadlineNotificationMeta = canSeeValue
-          ? meta
-          : { ...meta, valorCentavos: 0, valorFormatted: 'Sigiloso' };
-
-        const dedupeKey = `findeadline:${freight.id}:${inst.id}:${recipientId}`;
-        const existingNotif = notifByDedupe.get(recipientId + '|' + dedupeKey);
-
-        const notifType: CorporateNotification['type'] =
-          deadlineInfo.paymentStatus === 'ATRASADO_CRITICO' ? 'alerta_sla' : 'prazo';
-
-        if (existingNotif) {
-          const prevStatus = existingNotif.financialDeadlineMeta?.paymentStatus;
-          const prevColor = existingNotif.dotColor;
-          const prevSubtitle = existingNotif.subtitle;
-          const prevTitle = existingNotif.title;
-
-          existingNotif.type = notifType;
-          existingNotif.dotColor = deadlineInfo.dotColor;
-          existingNotif.title = title;
-          existingNotif.subtitle = subtitle;
-          existingNotif.targetSection = recipientTargetSection;
-          existingNotif.financialDeadlineMeta = recipientMeta;
-
-          // Se mudou para atraso crítico (> 24h) ou entrou em pendência de saldo (amarelo), reativa destaque de não lida apenas na transição
-          if (
-            prevStatus !== 'ATRASADO_CRITICO' &&
-            deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
-          ) {
-            existingNotif.read = false;
-            existingNotif.dismissed = false;
-            existingNotif.timeLabel = sp.formatted;
-            existingNotif.createdAtIso = sp.iso;
-          } else if (
-            prevColor !== 'yellow' &&
-            deadlineInfo.dotColor === 'yellow' &&
-            !isPaid
-          ) {
-            existingNotif.read = false;
-            existingNotif.dismissed = false;
-            existingNotif.timeLabel = sp.formatted;
-          } else if (deadlineInfo.paymentStatus === 'PAGO') {
-            existingNotif.dotColor = 'blue';
-          }
-
-          if (
-            prevStatus !== deadlineInfo.paymentStatus ||
-            prevColor !== deadlineInfo.dotColor ||
-            prevSubtitle !== subtitle ||
-            prevTitle !== title
-          ) {
-            notificationsChanged = true;
-            void persistNotificationToNeon(existingNotif).catch(() => {});
-          }
-        } else if (needsAttention) {
-          const newNotif: ServerNotificationRecord = {
-            id: `fnotif-fin-${freight.id}-${inst.id}-${crypto.randomBytes(2).toString('hex')}`,
-            recipientId,
-            type: notifType,
-            dotColor: deadlineInfo.dotColor,
-            title,
-            subtitle,
-            timeLabel: sp.formatted,
-            createdAtIso: sp.iso,
-            read: isPaid,
-            dismissed: false,
-            targetSection: recipientTargetSection,
-            targetId: freight.id,
-            dedupeKey,
-            financialDeadlineMeta: recipientMeta,
-          };
-          serverNotifications.unshift(newNotif);
-          notifByDedupe.set(recipientId + '|' + dedupeKey, newNotif);
-          notificationsChanged = true;
-          void persistNotificationToNeon(newNotif).catch(() => {});
-        }
+        if (applyFinancialAlertToRecipient(tpl, recipientUser, notifByDedupe, sp)) notificationsChanged = true;
       }
     }
   }
-
   if (notificationsChanged) {
     pruneServerNotifications();
     saveNotifications();
