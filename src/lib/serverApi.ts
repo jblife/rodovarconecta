@@ -819,6 +819,7 @@ export async function apiFetchFreightsList(params: {
     NOVO_PARA_CARREGAR: number;
     EM_DESLOCAMENTO_COLETA: number;
     NO_LOCAL_COLETA: number;
+    AGUARDANDO_EMISSAO?: number;
     CARREGADO_EM_TRANSPORTE: number;
     NO_LOCAL_ENTREGA: number;
     ENTREGUE: number;
@@ -1293,6 +1294,7 @@ export async function apiMonitoramentoAction(
     janelaEntregaInicio?: string;
     janelaEntregaFim?: string;
     motivo?: string;
+    notasFiscais?: string;
     idempotencyKey?: string;
   }
 ): Promise<{

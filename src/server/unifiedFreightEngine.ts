@@ -105,6 +105,7 @@ import { registerFreightNotificationRoutes } from './routes/freightNotificationR
 import { registerFreightQueryRoutes } from './routes/freightQueryRoutes.ts';
 import { registerFreightCommercialRoutes } from './routes/freightCommercialRoutes.ts';
 import { registerFreightOperationRoutes } from './routes/freightOperationRoutes.ts';
+import { registerEmissionRoutes } from './routes/emissionRoutes.ts';
 import { registerFreightRecordRoutes } from './routes/freightRecordRoutes.ts';
 import { registerFreightImportRoutes } from './routes/freightImportRoutes.ts';
 import { registerFreightChatRoutes } from './routes/freightChatRoutes.ts';
@@ -1783,7 +1784,7 @@ export function pushFreightNotification(params: {
   title: string;
   subtitle: string;
   dotColor?: 'red' | 'yellow' | 'blue';
-  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro';
+  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro' | 'emissao_documentos';
   targetId: string;
   dedupeKey?: string;
 }): void {
@@ -3105,6 +3106,7 @@ export function registerUnifiedFreightRoutes(
   registerFreightQueryRoutes(app, freightCtx);
   registerFreightCommercialRoutes(app, freightCtx);
   registerFreightOperationRoutes(app, freightCtx);
+  registerEmissionRoutes(app, freightCtx);
   registerFreightRecordRoutes(app, freightCtx);
   registerFreightImportRoutes(app, freightCtx);
   registerFreightChatRoutes(app, freightCtx);

@@ -1,4 +1,6 @@
 import {CustomerCover} from './CustomerCover';
+import { EmissionStatusBox } from './EmissionStatusBox';
+import { isEmissionComplete } from '../lib/documentEmission';
 import { ShareTrackingButton } from './ShareTrackingButton';
 import { buildLocationMapUrl } from '../lib/locationMap';
 import {CarrierBrandLogo,CARRIER_BRANDS} from '../lib/carrierLogos';
@@ -179,8 +181,14 @@ const MONITORING_STAGES_ORDER: {
     badgeStyle: 'bg-indigo-100 text-indigo-900 border-indigo-300',
   },
   {
+    id: 'AGUARDANDO_EMISSAO',
+    label: 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)',
+    shortLabel: 'Aguard. emissão',
+    badgeStyle: 'bg-orange-100 text-orange-900 border-orange-300',
+  },
+  {
     id: 'CARREGADO_EM_TRANSPORTE',
-    label: 'Carregado / Em transporte',
+    label: 'Em transporte (viagem liberada)',
     shortLabel: 'Em transporte',
     badgeStyle: 'bg-amber-100 text-amber-900 border-amber-300',
   },
@@ -220,6 +228,8 @@ function getNextMonitoringStage(
     case 'EM_DESLOCAMENTO_COLETA':
       return 'NO_LOCAL_COLETA';
     case 'NO_LOCAL_COLETA':
+      return 'AGUARDANDO_EMISSAO';
+    case 'AGUARDANDO_EMISSAO':
       return 'CARREGADO_EM_TRANSPORTE';
     case 'CARREGADO_EM_TRANSPORTE':
       return 'NO_LOCAL_ENTREGA';
@@ -255,6 +265,7 @@ function getFreightTone(status?: MonitoringFreightStatus): string {
     case 'NOVO_PARA_CARREGAR': return 'blue';
     case 'EM_DESLOCAMENTO_COLETA': return 'sky';
     case 'NO_LOCAL_COLETA': return 'indigo';
+    case 'AGUARDANDO_EMISSAO': return 'yellow';
     case 'CARREGADO_EM_TRANSPORTE': return 'yellow';
     case 'NO_LOCAL_ENTREGA':
     case 'ENTREGUE': return 'teal';
@@ -943,6 +954,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
     useState<MonitoringFreightStatus>('NOVO_PARA_CARREGAR');
   const [realEventTimeInput, setRealEventTimeInput] = useState<string>('');
   const [stageObservationInput, setStageObservationInput] = useState<string>('');
+  const [notasFiscaisInput, setNotasFiscaisInput] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [informedLocationInput, setInformedLocationInput] = useState<string>('');
   const [driverInstructionsInput, setDriverInstructionsInput] = useState<string>('');
@@ -1238,7 +1250,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
     () => ({
       novosParaCarregar: mc?.NOVO_PARA_CARREGAR ?? 0,
       emColetaDeslocamento:
-        (mc?.EM_DESLOCAMENTO_COLETA ?? 0) + (mc?.NO_LOCAL_COLETA ?? 0),
+        (mc?.EM_DESLOCAMENTO_COLETA ?? 0) + (mc?.NO_LOCAL_COLETA ?? 0) + (mc?.AGUARDANDO_EMISSAO ?? 0),
       emTransporteEntrega:
         (mc?.CARREGADO_EM_TRANSPORTE ?? 0) + (mc?.NO_LOCAL_ENTREGA ?? 0),
       finalizados: mc?.completedCount ?? ((mc?.ENTREGUE ?? 0) + (mc?.FINALIZADO ?? 0)),
@@ -1301,6 +1313,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
         orientacoesMotorista: driverInstructionsInput.trim() || undefined,
         dataEntregaPrevistaIso: previsaoEntregaInput || undefined,
         observacoes: stageObservationInput.trim() || undefined,
+        notasFiscais: stageToApply === 'AGUARDANDO_EMISSAO' ? notasFiscaisInput.trim() || undefined : undefined,
         baseRevision: selectedFreight.revision,
       });
 
@@ -3049,6 +3062,29 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       </div>
                     </div>
 
+                    {/* Emissão de documentos: Monitoramento ➔ Emissão ➔ Monitoramento */}
+                    {targetNextStage === 'AGUARDANDO_EMISSAO' && !selectedFreight.emissaoDocumentos && (
+                      <div className="rounded-xl border-2 border-orange-300 bg-orange-50 p-3 text-xs space-y-2">
+                        <p className="font-black text-orange-900">
+                          Caminhão carregado? Ao registrar, o frete entra na fila da Emissão (CT-e, MDF-e e CIOT) e o setor é avisado na hora.
+                        </p>
+                        <label className="block text-[11px] font-bold text-gray-700">
+                          Notas fiscais da carga (NF-e) — ajuda a Emissão a fazer o CT-e
+                          <input
+                            className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-2.5 py-2 text-xs"
+                            value={notasFiscaisInput}
+                            onChange={(e) => setNotasFiscaisInput(e.target.value)}
+                            maxLength={300}
+                            placeholder="Ex.: NF 12345, 12346 — chave ou número"
+                          />
+                        </label>
+                      </div>
+                    )}
+                    <EmissionStatusBox
+                      emissao={selectedFreight.emissaoDocumentos}
+                      blocking={targetNextStage === 'CARREGADO_EM_TRANSPORTE'}
+                    />
+
                     {/* Aviso e status em tempo real dos requisitos para Finalizar */}
                     {targetNextStage === 'FINALIZADO' && (() => {
                       const proofCandidate = detailAnexos.find(
@@ -3122,8 +3158,13 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="submit"
-                        disabled={actionBusy}
-                        className="flex-1 bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-black py-2.5 px-4 rounded-xl shadow-sm transition cursor-pointer text-xs"
+                        disabled={
+                          actionBusy ||
+                          (targetNextStage === 'CARREGADO_EM_TRANSPORTE' &&
+                            selectedFreight.situacaoMonitoramento === 'AGUARDANDO_EMISSAO' &&
+                            !isEmissionComplete(selectedFreight.emissaoDocumentos))
+                        }
+                        className="flex-1 bg-[#080B0D] hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed text-[#FFD400] font-black py-2.5 px-4 rounded-xl shadow-sm transition cursor-pointer text-xs"
                       >
                         {actionBusy
                           ? 'Salvando...'

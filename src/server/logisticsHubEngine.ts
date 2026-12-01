@@ -572,7 +572,7 @@ export function computeOperationalDatesSummaryForEntity(
     (f) =>
       Boolean(f.coletaConfirmadaEm) ||
       completedFreights.includes(f) ||
-      ['NO_LOCAL_COLETA', 'CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO'].includes(
+      ['NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO', 'CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO'].includes(
         String(f.situacaoMonitoramento || '')
       )
   );
@@ -581,6 +581,7 @@ export function computeOperationalDatesSummaryForEntity(
       'NOVO_PARA_CARREGAR',
       'EM_DESLOCAMENTO_COLETA',
       'NO_LOCAL_COLETA',
+      'AGUARDANDO_EMISSAO',
       'CARREGADO_EM_TRANSPORTE',
       'NO_LOCAL_ENTREGA',
     ].includes(String(f.situacaoMonitoramento || ''))

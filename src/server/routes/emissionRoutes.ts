@@ -1,0 +1,218 @@
+// Emissão de Documentos: fila de fretes carregados aguardando CT-e, MDF-e e CIOT.
+// Fluxo: Expedição ➔ Monitoramento (carregou) ➔ Emissão ➔ Monitoramento (viagem) ➔ Financeiro.
+import type { Express } from 'express';
+import type { FreightRouteContext } from './freightRouteContext.ts';
+import type { AuthenticatedRequest } from '../serverTypes.ts';
+import type { EmissionDocType, Employee, UnifiedFreightRecord } from '../../types/index.ts';
+import { canOperateEmission } from '../../lib/permissions.ts';
+import {
+  EMISSION_DOC_LABEL,
+  EMISSION_DOC_TYPES,
+  emissionPendingDocs,
+  emissionWaitMinutes,
+  validateEmissionInput,
+} from '../../lib/documentEmission.ts';
+import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
+
+function emissionRow(f: UnifiedFreightRecord) {
+  const e = f.emissaoDocumentos!;
+  return {
+    id: f.id,
+    protocol: f.protocol,
+    empresaMarca: f.empresaMarca,
+    cliente: f.clienteNomeFantasia || f.cliente,
+    clienteCnpj: f.clienteCnpj || '',
+    origem: f.origemCidadeUf,
+    destino: f.destinoCidadeUf,
+    enderecoColeta: f.enderecoColeta || '',
+    enderecoEntrega: f.enderecoEntrega || '',
+    tipoCarga: f.tipoCarga || '',
+    pesoKg: Number(f.pesoKg || 0),
+    motorista: f.motoristaNome || '',
+    motoristaCpf: f.motoristaCpf || '',
+    motoristaTelefone: f.motoristaTelefone || '',
+    placa: f.placaVeiculo || '',
+    placaCarreta: f.placaCarreta || '',
+    modalidade: f.modalidadeExecucao || '',
+    transportador: (f as any).transportadorNome || (f as any).proprietarioNome || '',
+    monitoramento: f.situacaoMonitoramento || '',
+    monitoramentoResponsavel: f.monitoramentoResponsavelNome || '',
+    entregaPrevistaIso: f.dataEntregaPrevistaIso || '',
+    emissao: e,
+    pendentes: emissionPendingDocs(e),
+    esperaMin: emissionWaitMinutes(e),
+  };
+}
+
+export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): void {
+  const { requireApprovedSession, freightsIndex, getOrCreateSubDoc, appendHistoryEntry, persistFreightAndSubDoc, pushFreightNotification, getAllServerUsers } = ctx;
+
+  // Fila: pendentes (mais antigo primeiro) e concluídos nas últimas 48 h
+  app.get('/api/emissao/fila', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canOperateEmission(user)) {
+      res.status(403).json({ error: 'Sem permissão para a Emissão de Documentos.' });
+      return;
+    }
+    const cutoff = Date.now() - 48 * 3600_000;
+    const rows = Array.from(freightsIndex.values() as Iterable<UnifiedFreightRecord>)
+      .filter((f) => f.emissaoDocumentos && f.situacaoOperacional !== 'CANCELADO')
+      .filter((f) => !f.emissaoDocumentos!.concluidaEmIso || Date.parse(f.emissaoDocumentos!.concluidaEmIso) >= cutoff)
+      .map(emissionRow)
+      .sort((a, b) => (a.pendentes.length ? 0 : 1) - (b.pendentes.length ? 0 : 1) || a.emissao.solicitadaEmIso.localeCompare(b.emissao.solicitadaEmIso));
+    res.json({ ok: true, rows, geradoEmIso: new Date().toISOString() });
+  });
+
+  // Assumir o frete (fica com o nome de quem está emitindo)
+  app.post('/api/emissao/:id/assumir', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canOperateEmission(user)) {
+      res.status(403).json({ error: 'Sem permissão para a Emissão de Documentos.' });
+      return;
+    }
+    const freight = freightsIndex.get(String(req.params.id)) as UnifiedFreightRecord | undefined;
+    if (!freight?.emissaoDocumentos) {
+      res.status(404).json({ error: 'Frete não está na fila da Emissão.' });
+      return;
+    }
+    const sp = formatSaoPauloDateTime();
+    freight.emissaoDocumentos.responsavelId = user.id;
+    freight.emissaoDocumentos.responsavelNome = user.name;
+    freight.updatedAtIso = sp.iso;
+    freight.updatedAtFormatted = sp.formatted;
+    freight.revision += 1;
+    const sub = getOrCreateSubDoc(freight.id);
+    appendHistoryEntry(sub, {
+      actorId: user.id,
+      actorName: user.name,
+      actorSector: 'Emissão',
+      eventType: 'EMISSAO_DOCUMENTO',
+      summary: `${user.name} assumiu a emissão dos documentos do frete ${freight.protocol}.`,
+    });
+    persistFreightAndSubDoc(freight, sub);
+    res.json({ ok: true, row: emissionRow(freight) });
+  });
+
+  // Emitir, dispensar ou reabrir um documento
+  app.post('/api/emissao/:id/documento', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canOperateEmission(user)) {
+      res.status(403).json({ error: 'Sem permissão para a Emissão de Documentos.' });
+      return;
+    }
+    const freight = freightsIndex.get(String(req.params.id)) as UnifiedFreightRecord | undefined;
+    const e = freight?.emissaoDocumentos;
+    if (!freight || !e) {
+      res.status(404).json({ error: 'Frete não está na fila da Emissão.' });
+      return;
+    }
+    if (freight.situacaoOperacional === 'CANCELADO' || freight.situacaoOperacional === 'CONCLUIDO') {
+      res.status(409).json({ error: 'Frete encerrado: documentos não podem mais ser alterados aqui.' });
+      return;
+    }
+    const doc = String(req.body?.doc || '') as EmissionDocType;
+    const acao = String(req.body?.acao || '');
+    if (!EMISSION_DOC_TYPES.includes(doc) || !['EMITIR', 'DISPENSAR', 'REABRIR'].includes(acao)) {
+      res.status(400).json({ error: 'Documento ou ação inválida.' });
+      return;
+    }
+    const label = EMISSION_DOC_LABEL[doc];
+    const sp = formatSaoPauloDateTime();
+    let summary = '';
+    if (acao === 'EMITIR') {
+      const numero = String(req.body?.numero || '').trim();
+      const serie = String(req.body?.serie || '').trim();
+      const chave = String(req.body?.chave || '').replace(/\D/g, '');
+      const err = validateEmissionInput(doc, { numero, serie, chave });
+      if (err) {
+        res.status(400).json({ error: err });
+        return;
+      }
+      e.docs[doc] = {
+        status: 'EMITIDO',
+        numero,
+        serie: serie || undefined,
+        chave: chave || undefined,
+        emitidoEmIso: sp.iso,
+        emitidoEmFormatado: sp.formatted,
+        emitidoPorId: user.id,
+        emitidoPorNome: user.name,
+      };
+      // O CT-e também alimenta o controle fiscal que o Financeiro e os filtros já usam
+      if (doc === 'CTE') {
+        freight.cteControle = {
+          ...(freight.cteControle || { statusFiscal: 'PENDENTE' }),
+          numero,
+          serie: serie || freight.cteControle?.serie,
+          chaveAcesso44: chave || freight.cteControle?.chaveAcesso44,
+          dataEmissaoIso: sp.iso.slice(0, 10),
+          statusFiscal: freight.cteControle?.statusFiscal && freight.cteControle.statusFiscal !== 'PENDENTE' ? freight.cteControle.statusFiscal : 'VINCULADO',
+          ultimaAtualizacaoEm: sp.formatted,
+          atualizadoPorId: user.id,
+          atualizadoPorNome: user.name,
+        };
+      }
+      summary = `${label} nº ${numero}${serie ? ` série ${serie}` : ''} emitido por ${user.name}.`;
+    } else if (acao === 'DISPENSAR') {
+      const motivo = String(req.body?.motivo || '').trim().slice(0, 300);
+      if (motivo.length < 5) {
+        res.status(400).json({ error: 'Informe o motivo da dispensa (mínimo 5 caracteres).' });
+        return;
+      }
+      e.docs[doc] = { status: 'DISPENSADO', motivo, emitidoEmIso: sp.iso, emitidoEmFormatado: sp.formatted, emitidoPorId: user.id, emitidoPorNome: user.name };
+      summary = `${label} dispensado por ${user.name}. Motivo: ${motivo}.`;
+    } else {
+      if (freight.situacaoMonitoramento !== 'AGUARDANDO_EMISSAO') {
+        res.status(409).json({ error: 'A viagem já foi liberada: não é possível reabrir o documento.' });
+        return;
+      }
+      e.docs[doc] = { status: 'PENDENTE' };
+      e.concluidaEmIso = undefined;
+      e.concluidaEmFormatado = undefined;
+      e.concluidaPorNome = undefined;
+      summary = `${label} reaberto para nova emissão por ${user.name}.`;
+    }
+    if (!e.responsavelId) {
+      e.responsavelId = user.id;
+      e.responsavelNome = user.name;
+    }
+    const pendentes = emissionPendingDocs(e);
+    const justCompleted = pendentes.length === 0 && !e.concluidaEmIso;
+    if (justCompleted) {
+      e.concluidaEmIso = sp.iso;
+      e.concluidaEmFormatado = sp.formatted;
+      e.concluidaPorNome = user.name;
+    }
+    freight.updatedAtIso = sp.iso;
+    freight.updatedAtFormatted = sp.formatted;
+    freight.revision += 1;
+    const sub = getOrCreateSubDoc(freight.id);
+    appendHistoryEntry(sub, {
+      actorId: user.id,
+      actorName: user.name,
+      actorSector: 'Emissão',
+      eventType: 'EMISSAO_DOCUMENTO',
+      summary: justCompleted ? `${summary} Todos os documentos prontos: viagem pode ser liberada pelo Monitoramento.` : summary,
+    });
+    persistFreightAndSubDoc(freight, sub);
+
+    if (justCompleted) {
+      // Devolve para o Monitoramento liberar a viagem
+      const recipients = new Set<string>([freight.monitoramentoResponsavelId || '', e.solicitadaPorId || ''].filter(Boolean));
+      for (const id of recipients) {
+        if (!getAllServerUsers().some((u) => u.id === id && u.active)) continue;
+        pushFreightNotification({
+          recipientId: id,
+          title: `Documentos emitidos — liberar viagem ${freight.protocol}`,
+          subtitle: `CT-e ${e.docs.CTE.numero || '(dispensado)'} • MDF-e ${e.docs.MDFE.numero || '(dispensado)'} • CIOT ${e.docs.CIOT.numero || '(dispensado)'}. Avance para "Em transporte".`,
+          dotColor: 'blue',
+          targetSection: 'fretes_ativos',
+          targetId: freight.id,
+          dedupeKey: `emissao-ok:${freight.id}:${e.concluidaEmIso}`,
+        });
+      }
+    }
+    res.json({ ok: true, row: emissionRow(freight) });
+  });
+}

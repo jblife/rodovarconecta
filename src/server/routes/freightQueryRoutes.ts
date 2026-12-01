@@ -391,6 +391,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
       'NOVO_PARA_CARREGAR',
       'EM_DESLOCAMENTO_COLETA',
       'NO_LOCAL_COLETA',
+      'AGUARDANDO_EMISSAO',
       'CARREGADO_EM_TRANSPORTE',
       'NO_LOCAL_ENTREGA',
     ];
@@ -405,6 +406,9 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
     ).length;
     const monScopeNoLocalColeta = nonCanceledMonScope.filter(
       (f) => f.situacaoMonitoramento === 'NO_LOCAL_COLETA'
+    ).length;
+    const monScopeEmissao = nonCanceledMonScope.filter(
+      (f) => f.situacaoMonitoramento === 'AGUARDANDO_EMISSAO'
     ).length;
     const monScopeTransporte = nonCanceledMonScope.filter(
       (f) => f.situacaoMonitoramento === 'CARREGADO_EM_TRANSPORTE'
@@ -423,6 +427,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
       NOVO_PARA_CARREGAR: monScopeNovo,
       EM_DESLOCAMENTO_COLETA: monScopeDesloc,
       NO_LOCAL_COLETA: monScopeNoLocalColeta,
+      AGUARDANDO_EMISSAO: monScopeEmissao,
       CARREGADO_EM_TRANSPORTE: monScopeTransporte,
       NO_LOCAL_ENTREGA: monScopeNoLocalEntrega,
       ENTREGUE: monScopeEntregue,
@@ -437,6 +442,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
       TOTAL_ATIVOS:
         monScopeNovo +
         monScopeDesloc +
+        monScopeEmissao +
         monScopeNoLocalColeta +
         monScopeTransporte +
         monScopeNoLocalEntrega,
@@ -691,6 +697,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
           'NOVO_PARA_CARREGAR',
           'EM_DESLOCAMENTO_COLETA',
           'NO_LOCAL_COLETA',
+          'AGUARDANDO_EMISSAO',
           'CARREGADO_EM_TRANSPORTE',
           'NO_LOCAL_ENTREGA',
           'ENTREGUE',

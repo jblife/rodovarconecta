@@ -168,6 +168,7 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
       const stageOrder = [
         'EM_DESLOCAMENTO_COLETA',
         'NO_LOCAL_COLETA',
+        'AGUARDANDO_EMISSAO',
         'CARREGADO_EM_TRANSPORTE',
         'NO_LOCAL_ENTREGA',
         'ENTREGUE',
@@ -176,6 +177,17 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
 
       for (const st of stageOrder) {
         if (targetStage === 'NOVO_PARA_CARREGAR') break;
+        if (st === 'CARREGADO_EM_TRANSPORTE') {
+          // Emissão (CT-e, MDF-e, CIOT) antes de liberar a viagem
+          for (const doc of ['CTE', 'MDFE', 'CIOT']) {
+            const r = await fetch(`${base}/api/emissao/${id}/documento`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-test-user': 'adm1' },
+              body: JSON.stringify({ doc, acao: 'EMITIR', numero: doc === 'CIOT' ? '123456789012' : String(100 + idx) }),
+            });
+            assert.equal(r.status, 200);
+          }
+        }
         if (st === 'FINALIZADO') {
           const att = await call(monOwner, `/${id}/attachments`, {
             category: 'COMPROVANTE_ENTREGA',

@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ciotRequired, emissionPendingDocs, isEmissionComplete, newEmissionRecord, validateEmissionInput, formatWait } from '../src/lib/documentEmission';
+import { hasPagePermission, resolveAccessProfileFromSector } from '../src/lib/permissions';
+import { boardStatus } from '../src/lib/tvBoardStatus';
+
+const u = (over: any) => ({ id: 'x', name: 'x', email: '', avatar: '', active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', ...over });
+const base = { iso: '2026-12-01T13:00:00.000Z', formatted: '01/12/2026 10:00', byId: 'm1', byName: 'Monitor' };
+
+test('Emissão: terceiro exige CT-e, MDF-e e CIOT; frota própria dispensa o CIOT', () => {
+  const terceiro = newEmissionRecord({ ...base, modalidade: 'TRANSPORTADOR_TERCEIRIZADO' });
+  assert.deepEqual(emissionPendingDocs(terceiro), ['CTE', 'MDFE', 'CIOT']);
+  const propria = newEmissionRecord({ ...base, modalidade: 'FROTA_PROPRIA' });
+  assert.deepEqual(emissionPendingDocs(propria), ['CTE', 'MDFE']);
+  assert.equal(propria.docs.CIOT.status, 'DISPENSADO');
+  assert.equal(ciotRequired('MOTORISTA_AUTONOMO'), true);
+  assert.equal(isEmissionComplete(null), false);
+  propria.docs.CTE = { status: 'EMITIDO', numero: '123' };
+  propria.docs.MDFE = { status: 'DISPENSADO', motivo: 'Viagem municipal' };
+  assert.equal(isEmissionComplete(propria), true);
+});
+
+test('Emissão: validação de número, série, chave e CIOT', () => {
+  assert.equal(validateEmissionInput('CTE', { numero: '5649', serie: '1' }), null);
+  assert.match(validateEmissionInput('CTE', { numero: 'abc' }) || '', /número/);
+  assert.match(validateEmissionInput('MDFE', { numero: '10', chave: '123' }) || '', /44 dígitos/);
+  assert.equal(validateEmissionInput('MDFE', { numero: '10', chave: '1'.repeat(44) }), null);
+  assert.match(validateEmissionInput('CIOT', { numero: '12' }) || '', /CIOT/);
+  assert.equal(validateEmissionInput('CIOT', { numero: '123456789012/1234' }), null);
+  assert.equal(formatWait(45), '45 min');
+  assert.equal(formatWait(95), '1h35');
+});
+
+test('Emissão: setor e permissão da página', () => {
+  assert.equal(resolveAccessProfileFromSector('Emissão de Documentos'), 'EMISSAO');
+  assert.equal(hasPagePermission(u({ department: 'Emissão de Documentos', accessProfile: 'EMISSAO' }) as any, 'emissao_documentos'), true);
+  assert.equal(hasPagePermission(u({ department: 'Emissão de Documentos', accessProfile: 'EMISSAO' }) as any, 'fretes_ativos'), true);
+  assert.equal(hasPagePermission(u({ department: 'Comercial', accessProfile: 'COMERCIAL' }) as any, 'emissao_documentos'), false);
+  assert.equal(hasPagePermission(u({ department: 'Monitoramento', accessProfile: 'MONITORAMENTO' }) as any, 'emissao_documentos'), false);
+  assert.equal(hasPagePermission(u({ accessProfile: 'MONITORAMENTO', permissoesPaginas: ['emissao_documentos'] }) as any, 'emissao_documentos'), true);
+});
+
+test('Painel TV: frete carregado aguardando documentos', () => {
+  const s = boardStatus({ situacao: 'LIBERADO_MONITORAMENTO', monitoramento: 'AGUARDANDO_EMISSAO', ocorrenciasAbertas: 0 });
+  assert.equal(s.label, 'Aguardando documentos');
+  assert.equal(s.tone, 'pickup');
+});

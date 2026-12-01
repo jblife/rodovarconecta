@@ -250,8 +250,10 @@ export function formatSituacaoMonitoramentoLabel(status?: string): string {
       return 'Em deslocamento para coleta';
     case 'NO_LOCAL_COLETA':
       return 'No local de coleta';
+    case 'AGUARDANDO_EMISSAO':
+      return 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)';
     case 'CARREGADO_EM_TRANSPORTE':
-      return 'Carregado / Em transporte';
+      return 'Em transporte (viagem liberada)';
     case 'NO_LOCAL_ENTREGA':
       return 'No local de entrega';
     case 'ENTREGUE':

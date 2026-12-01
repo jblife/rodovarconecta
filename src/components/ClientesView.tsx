@@ -136,6 +136,7 @@ const STEPS = [
   { key: 'NOVO_PARA_CARREGAR', label: 'Liberado' },
   { key: 'EM_DESLOCAMENTO_COLETA', label: 'Indo coletar' },
   { key: 'NO_LOCAL_COLETA', label: 'Na coleta' },
+  { key: 'AGUARDANDO_EMISSAO', label: 'Documentos' },
   { key: 'CARREGADO_EM_TRANSPORTE', label: 'Em viagem' },
   { key: 'NO_LOCAL_ENTREGA', label: 'No destino' },
   { key: 'ENTREGUE', label: 'Entregue' },

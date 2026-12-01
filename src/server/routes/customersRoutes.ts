@@ -42,6 +42,7 @@ export const MONITORING_LABEL: Record<string, string> = {
   NOVO_PARA_CARREGAR: 'Novo para carregar',
   EM_DESLOCAMENTO_COLETA: 'Indo para a coleta',
   NO_LOCAL_COLETA: 'No local da coleta',
+  AGUARDANDO_EMISSAO: 'Carregado, aguardando documentos',
   CARREGADO_EM_TRANSPORTE: 'Carregado, em viagem',
   NO_LOCAL_ENTREGA: 'No local da entrega',
   ENTREGUE: 'Entregue',

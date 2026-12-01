@@ -46,7 +46,7 @@ export function trackingStepIndex(f: Pick<UnifiedFreightRecord, 'situacaoOperaci
   if (op === 'CONCLUIDO' || mon === 'ENTREGUE' || mon === 'FINALIZADO' || f.entregaComprovadaEm) return 5;
   if (mon === 'NO_LOCAL_ENTREGA') return 4;
   if (op === 'EM_TRANSPORTE' || mon === 'CARREGADO_EM_TRANSPORTE') return 3;
-  if (mon === 'EM_DESLOCAMENTO_COLETA' || mon === 'NO_LOCAL_COLETA') return 2;
+  if (mon === 'EM_DESLOCAMENTO_COLETA' || mon === 'NO_LOCAL_COLETA' || mon === 'AGUARDANDO_EMISSAO') return 2;
   if (op === 'AGUARDANDO_COLETA' || op === 'LIBERADO_MONITORAMENTO' || op === 'FECHADO' || mon === 'NOVO_PARA_CARREGAR') return 1;
   return 0;
 }

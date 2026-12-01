@@ -213,7 +213,7 @@ export function buildWorkspaceHomePayload(
 
   // Classify freight buckets
   const isCollectionFreight = (f: UnifiedFreightRecord) =>
-    ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA'].includes(
+    ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO'].includes(
       f.situacaoMonitoramento || ''
     ) ||
     (!canMonitoramento &&
@@ -479,7 +479,7 @@ export function buildWorkspaceHomePayload(
 
     // Category 2: Coletas pendentes
     if (
-      ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA'].includes(
+      ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO'].includes(
         f.situacaoMonitoramento || ''
       )
     ) {
@@ -552,7 +552,7 @@ export function buildWorkspaceHomePayload(
     // Category 5: Atualização de monitoramento
     if (
       canMonitoramento &&
-      ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA'].includes(
+      ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO', 'CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA'].includes(
         f.situacaoMonitoramento || ''
       )
     ) {
@@ -1076,7 +1076,7 @@ export function buildWorkspaceHomePayload(
       label: 'Em preparação',
       match: (f) => !f.situacaoMonitoramento || ['NAO_LIBERADO', 'DEVOLVIDO_EXPEDICAO'].includes(f.situacaoMonitoramento),
     },
-    { key: 'coleta', label: 'Coleta', match: (f) => ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA'].includes(f.situacaoMonitoramento || '') },
+    { key: 'coleta', label: 'Coleta', match: (f) => ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO'].includes(f.situacaoMonitoramento || '') },
     { key: 'transito', label: 'Em trânsito', match: (f) => f.situacaoMonitoramento === 'CARREGADO_EM_TRANSPORTE' },
     { key: 'local_entrega', label: 'No local de entrega', match: (f) => f.situacaoMonitoramento === 'NO_LOCAL_ENTREGA' },
     { key: 'entregue', label: 'Entregue', match: (f) => f.situacaoMonitoramento === 'ENTREGUE' },

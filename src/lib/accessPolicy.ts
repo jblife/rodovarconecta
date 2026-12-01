@@ -1,4 +1,4 @@
-export type AccessProfile = 'RH' | 'DIRETORIA' | 'MONITORAMENTO' | 'COMERCIAL' | 'EXPEDICAO' | 'FINANCEIRO' | 'PAINEL_TV';
+export type AccessProfile = 'RH' | 'DIRETORIA' | 'MONITORAMENTO' | 'COMERCIAL' | 'EXPEDICAO' | 'EMISSAO' | 'FINANCEIRO' | 'PAINEL_TV';
 export const BUSINESS_MODULES = ['inicio', 'comunicados', 'fretes_ativos', 'solicitacoes', 'financeiro', 'agenda', 'documentos', 'diretorio'];
 /**
  * Páginas padrão de cada setor (definição da RODOVAR em 29/11/2026).
@@ -15,6 +15,8 @@ export const PROFILE_MODULES: Record<AccessProfile, readonly string[]> = {
   MONITORAMENTO: [...COMMON, 'estatisticas', 'fretes_ativos', 'roteirizacao', 'frota_rodovar', 'autorizacoes_coleta', 'financeiro'],
   COMERCIAL: [...COMMON, 'fretes_comercial', 'fretes_ativos', 'roteirizacao'],
   EXPEDICAO: [...COMMON, 'fretes_expedicao', 'fretes_ativos', 'roteirizacao'],
+  // Emissão de Documentos: emite CT-e, MDF-e e CIOT depois que o caminhão carrega
+  EMISSAO: [...COMMON, 'emissao_documentos', 'fretes_ativos'],
   FINANCEIRO: ['financeiro', 'financeiro_confirmar', 'solicitacoes', 'fretes_ativos'],
   PAINEL_TV: ['painel_tv'],
 };

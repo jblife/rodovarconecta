@@ -64,7 +64,7 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'rodovar-freight-test-'));
   process.env.RODOVAR_DATA_ROOT=root;
   const {registerUnifiedFreightRoutes}=await import('../src/server/unifiedFreightEngine');
-  const users=[user('com1','COMERCIAL'),user('com2','COMERCIAL'),user('exp','EXPEDICAO'),user('mon','MONITORAMENTO'),user('dir','DIRETORIA'),user('fin','FINANCEIRO')];
+  const users=[user('com1','COMERCIAL'),user('com2','COMERCIAL'),user('exp','EXPEDICAO'),user('mon','MONITORAMENTO'),user('dir','DIRETORIA'),user('fin','FINANCEIRO'),user('emi','EMISSAO')];
   const app=express();app.use(express.json());
   registerUnifiedFreightRoutes(app,(req:any,res:any,next:any)=>{req.sessionUser=users.find(u=>u.id===req.headers['x-test-user']);next();},()=>users,()=>{});
   const {registerPaymentReceiptRoutes}=await import('../src/server/paymentReceiptsEngine');
@@ -110,7 +110,20 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.deepEqual(repeated.historico,released.historico);
     assert.equal((await call('exp','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'EM_DESLOCAMENTO_COLETA'})).status,403);
     ok(await call('mon','/'+id+'/monitoramento-action',{action:'REGISTRAR_LOCALIZACAO_ORIENTACAO',enderecoEntrega:'Rua da entrega, 456, Centro, São Paulo'}));
-    for(const targetStage of ['EM_DESLOCAMENTO_COLETA','NO_LOCAL_COLETA','CARREGADO_EM_TRANSPORTE','NO_LOCAL_ENTREGA','ENTREGUE']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage}));
+    for(const targetStage of ['EM_DESLOCAMENTO_COLETA','NO_LOCAL_COLETA','AGUARDANDO_EMISSAO']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage,notasFiscais:'NF 123'}));
+    // Monitoramento ➔ Emissão ➔ Monitoramento: sem CT-e, MDF-e e CIOT a viagem não sai
+    const blocked=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'CARREGADO_EM_TRANSPORTE'});
+    assert.equal(blocked.status,409);assert.equal(blocked.body.code,'EMISSION_PENDING');
+    const emit=async(uid:string,body:any)=>{const r=await fetch(base+'/api/emissao/'+id+'/documento',{method:'POST',headers:{'Content-Type':'application/json','x-test-user':uid},body:JSON.stringify(body)});return {status:r.status,body:await r.json()};};
+    assert.equal((await emit('mon',{doc:'CTE',acao:'EMITIR',numero:'1'})).status,403);
+    const fila=await (await fetch(base+'/api/emissao/fila',{headers:{'x-test-user':'emi'}})).json();
+    assert.equal(fila.rows[0].emissao.notasFiscais,'NF 123');
+    ok(await emit('emi',{doc:'CTE',acao:'EMITIR',numero:'5649',serie:'1'}));
+    ok(await emit('emi',{doc:'MDFE',acao:'EMITIR',numero:'321'}));
+    const last=ok(await emit('emi',{doc:'CIOT',acao:'DISPENSAR',motivo:'Contratação sem CIOT exigido'}));
+    assert.deepEqual(last.row.pendentes,[]);
+    assert.equal(ok(await call('mon','/'+id)).freight.cteControle.numero,'5649');
+    for(const targetStage of ['CARREGADO_EM_TRANSPORTE','NO_LOCAL_ENTREGA','ENTREGUE']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage}));
     const attachment=ok(await call('mon','/'+id+'/attachments',{category:'COMPROVANTE_ENTREGA',label:'Entrega',fileName:'entrega.pdf',dataUrl:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\nDocumento de teste para comprovante de entrega\n%%EOF').toString('base64')}));
     const attId=attachment.attachment.id;
     ok(await call('mon','/'+id+'/attachments/'+attId+'/verify',{}));

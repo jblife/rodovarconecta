@@ -88,6 +88,12 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
     badgeCategory: 'Logística 2027',
   },
   {
+    id: 'emissao_documentos',
+    label: 'Emissão de Documentos (CT-e, MDF-e, CIOT)',
+    description: 'Fila de fretes carregados aguardando CT-e, MDF-e e CIOT para liberar a viagem.',
+    badgeCategory: 'Operação',
+  },
+  {
     id: 'solicitacoes',
     label: 'Minhas Solicitações (Chamados)',
     description: 'Central de solicitações internas, prazos e chamados auditáveis.',
@@ -190,7 +196,7 @@ export function resolveAccessProfileFromSector(
 ): AccessProfile | undefined {
   if (accessLevel === 'ADMINISTRADOR') return undefined;
   if (accessLevel === 'DIRETORIA') return 'DIRETORIA';
-  const validProfiles: AccessProfile[] = ['RH', 'DIRETORIA', 'MONITORAMENTO', 'COMERCIAL', 'EXPEDICAO', 'FINANCEIRO', 'PAINEL_TV'];
+  const validProfiles: AccessProfile[] = ['RH', 'DIRETORIA', 'MONITORAMENTO', 'COMERCIAL', 'EXPEDICAO', 'EMISSAO', 'FINANCEIRO', 'PAINEL_TV'];
   if (explicitProfile && validProfiles.includes(explicitProfile as AccessProfile)) {
     return explicitProfile as AccessProfile;
   }
@@ -200,6 +206,7 @@ export function resolveAccessProfileFromSector(
   if (d === 'painel tv' || d === 'painel_tv' || r === 'painel tv') return 'PAINEL_TV';
   if (d === 'comercial' || r.includes('comercial')) return 'COMERCIAL';
   if (d === 'expedicao' || r.includes('expedicao')) return 'EXPEDICAO';
+  if (d === 'emissao de documentos' || d === 'emissao' || r.includes('emissao') || r.includes('fiscal')) return 'EMISSAO';
   if (d === 'monitoramento' || r.includes('monitoramento')) return 'MONITORAMENTO';
   if (d === 'financeiro' || r.includes('financeir')) return 'FINANCEIRO';
   if (d === 'recursos humanos' || d === 'rh' || r.includes('recursos humanos') || r === 'rh') return 'RH';
@@ -328,6 +335,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
 
   // Autorizar frota da casa: somente Diretoria e Gerentes
   if (moduleId === 'autorizacoes_coleta_aprovar') return canApproveAutorizacaoColeta(employee);
+  // Emissão de Documentos: setor Emissão, Diretoria, Gerentes ou liberação manual
+  if (moduleId === 'emissao_documentos') return prof === 'EMISSAO' || prof === 'DIRETORIA' || employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || manualGrant(employee, moduleId);
 
 
   // A habilitação de Monitoramento não é uma página: não conta como lista explícita de páginas.
@@ -348,6 +357,7 @@ export const canAccessFinanceiroFreights = (u?: Employee | null) => hasPagePermi
 export const canAccessRoteirizacao = (u?: Employee | null) => hasPagePermission(u, 'roteirizacao');
 export const canAccessFrotaRodovar = (u?: Employee | null) => hasPagePermission(u, 'frota_rodovar');
 export const canAccessAutorizacoesColeta = (u?: Employee | null) => hasPagePermission(u, 'autorizacoes_coleta');
+export const canOperateEmission = (u?: Employee | null) => hasPagePermission(u, 'emissao_documentos');
 /**
  * Publicar no Mural (comunicados e enquetes): somente Monitoramento, Diretoria e Financeiro
  * (e o Administrador). Comercial, Expedição e Logística não publicam.

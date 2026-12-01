@@ -18,6 +18,7 @@ import React, { Suspense, lazy, useEffect, useState, useRef } from 'react';
 import { FirstAccessPassword } from './components/FirstAccessPassword';
 import {
   Activity,
+  FileCheck2,
   Bell,
   BarChart3,
   Building2,
@@ -111,6 +112,11 @@ const RhServiceDesk = lazy(() =>
 const EstatisticasView = lazy(() =>
   import('./components/EstatisticasView').then((m) => ({
     default: m.EstatisticasView,
+  }))
+);
+const EmissaoDocumentosView = lazy(() =>
+  import('./components/EmissaoDocumentosView').then((m) => ({
+    default: m.EmissaoDocumentosView,
   }))
 );
 const AutorizacoesColetaView = lazy(() =>
@@ -225,6 +231,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   roteirizacao: '/roteirizacao',
   frota_rodovar: '/frota',
   autorizacoes_coleta: '/autorizacoes-coleta',
+  emissao_documentos: '/emissao-documentos',
   solicitacoes: '/solicitacoes',
   financeiro: '/financeiro',
   agenda: '/agenda',
@@ -253,6 +260,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/roteirizacao') return 'roteirizacao';
   if (clean === '/frota' || clean === '/frota-rodovar') return 'frota_rodovar';
   if (clean === '/autorizacoes-coleta' || clean === '/coletas') return 'autorizacoes_coleta';
+  if (clean === '/emissao-documentos' || clean === '/emissao') return 'emissao_documentos';
   if (clean === '/solicitacoes') return 'solicitacoes';
   if (clean === '/financeiro' || clean === '/receber-comprovante') return 'financeiro';
   if (clean === '/agenda') return 'agenda';
@@ -2738,6 +2746,7 @@ export default function App() {
     { id: 'fretes_comercial', label: 'Fretes Comercial', icon: Truck },
     { id: 'fretes_expedicao', label: 'Fretes Expedição', icon: Truck },
     { id: 'fretes_ativos', label: 'Fretes Ativos', icon: Truck },
+    { id: 'emissao_documentos', label: 'Emissão de Documentos', icon: FileCheck2 },
     { id: 'clientes', label: 'Clientes', icon: Building2 },
     { id: 'painel_tv', label: 'Painel TV', icon: Monitor },
     { id: 'escritorio_gerente', label: 'Escritório do Gerente', icon: Briefcase },
@@ -3102,6 +3111,8 @@ export default function App() {
           currentUser={currentUser}
           onNavigate={(section) => setActiveSection(section)}
         />
+      ) : activeSection === 'emissao_documentos' ? (
+        <EmissaoDocumentosView currentUser={currentUser} />
       ) : activeSection === 'autorizacoes_coleta' ? (
         <AutorizacoesColetaView
           currentUser={currentUser}

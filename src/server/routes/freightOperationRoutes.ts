@@ -6,6 +6,7 @@ import { formatIsoDateBr } from '../../lib/freightClassificationLabels.ts';
 import { canAccessComercialFreights, canAccessExpedicaoFreights, canAccessMonitoramentoFreights, canOperateMonitoring, canViewFreightTeam, hasPagePermission } from '../../lib/permissions.ts';
 import type { Employee, FreightCommercialOrigin, FreightExecutionModality, FreightPaymentConditionsConfig, MandatoryDocDispensation, MandatoryFreightDocType, MonitoringFreightStatus, VideochamadaStageDispensation } from '../../types/index.ts';
 import { getOrLoadLogisticsHubState } from '../logisticsHubEngine.ts';
+import { EMISSION_DOC_LABEL, emissionPendingDocs, newEmissionRecord } from '../../lib/documentEmission.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
 import type { Response } from 'express';
 
@@ -1804,6 +1805,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           'NOVO_PARA_CARREGAR',
           'EM_DESLOCAMENTO_COLETA',
           'NO_LOCAL_COLETA',
+          'AGUARDANDO_EMISSAO',
           'CARREGADO_EM_TRANSPORTE',
           'NO_LOCAL_ENTREGA',
           'ENTREGUE',
@@ -1823,7 +1825,8 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           NOVO_PARA_CARREGAR: 'Novo para carregar',
           EM_DESLOCAMENTO_COLETA: 'Em deslocamento para coleta',
           NO_LOCAL_COLETA: 'No local de coleta',
-          CARREGADO_EM_TRANSPORTE: 'Carregado / Em transporte',
+          AGUARDANDO_EMISSAO: 'Carregado — aguardando emissão de documentos',
+          CARREGADO_EM_TRANSPORTE: 'Em transporte (viagem liberada)',
           NO_LOCAL_ENTREGA: 'No local de entrega',
           ENTREGUE: 'Entregue',
           FINALIZADO: 'Finalizado',
@@ -1846,6 +1849,19 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         if (nextIndex >= 3 && (!freight.enderecoEntrega || freight.enderecoEntrega.trim().length < 10)) {
           res.status(400).json({ error: 'Confirme o endereço detalhado de entrega antes de avançar.' });
           return;
+        }
+        // Fluxo: Monitoramento (carregou) ➔ Emissão (CT-e, MDF-e, CIOT) ➔ Monitoramento (viagem).
+        // Só sai para "Em transporte" com todos os documentos emitidos ou dispensados.
+        if (targetStage === 'CARREGADO_EM_TRANSPORTE') {
+          const pendentes = emissionPendingDocs(freight.emissaoDocumentos);
+          if (pendentes.length > 0) {
+            res.status(409).json({
+              error: `Viagem bloqueada: aguardando a Emissão de ${pendentes.map((d) => EMISSION_DOC_LABEL[d]).join(', ')}.`,
+              code: 'EMISSION_PENDING',
+              pendentes,
+            });
+            return;
+          }
         }
         // Special validation for FINALIZADO:
         // "Para finalizar o monitoramento, exigir confirmação de entrega, comprovante conferido e ausência de pendências impeditivas abertas. Finalizar o monitoramento não altera automaticamente o status de pagamento do Financeiro."
@@ -1893,8 +1909,37 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           freight.situacaoComercial = 'EM_MONITORAMENTO';
           freight.situacaoOperacional = 'LIBERADO_MONITORAMENTO';
 
-          if (targetStage === 'CARREGADO_EM_TRANSPORTE' && !freight.coletaConfirmadaEm) {
+          if ((targetStage === 'AGUARDANDO_EMISSAO' || targetStage === 'CARREGADO_EM_TRANSPORTE') && !freight.coletaConfirmadaEm) {
             freight.coletaConfirmadaEm = cleanRealTime;
+          }
+          if (targetStage === 'AGUARDANDO_EMISSAO') {
+            const nfs = String(req.body?.notasFiscais || '').trim().slice(0, 300);
+            if (!freight.emissaoDocumentos) {
+              freight.emissaoDocumentos = newEmissionRecord({
+                iso: sp.iso,
+                formatted: sp.formatted,
+                byId: user.id,
+                byName: user.name,
+                modalidade: freight.modalidadeExecucao,
+                notasFiscais: nfs,
+              });
+            } else if (nfs) {
+              freight.emissaoDocumentos.notasFiscais = nfs;
+            }
+            // Avisa o setor Emissão: frete carregado entrou na fila
+            for (const person of getAllServerUsers().filter(
+              (u) => u.active && u.approvalStatus === 'APROVADO' && u.accessLevel !== 'ADMINISTRADOR' && hasPagePermission(u, 'emissao_documentos')
+            )) {
+              pushFreightNotification({
+                recipientId: person.id,
+                title: `Emitir documentos — ${freight.protocol}`,
+                subtitle: `${freight.cliente} • ${freight.origemCidadeUf} → ${freight.destinoCidadeUf} • Placa ${freight.placaVeiculo || '—'}. Caminhão carregado aguardando CT-e, MDF-e e CIOT.`,
+                dotColor: 'red',
+                targetSection: 'emissao_documentos',
+                targetId: freight.id,
+                dedupeKey: `emissao-fila:${freight.id}`,
+              });
+            }
           }
           if (targetStage === 'ENTREGUE') {
             freight.entregaComprovadaEm = cleanRealTime;

@@ -1040,6 +1040,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
                       <option value="Comercial">Comercial</option>
                       <option value="Expedição">Expedição</option>
                       <option value="Monitoramento">Monitoramento</option>
+                      <option value="Emissão de Documentos">Emissão de Documentos (CT-e, MDF-e, CIOT)</option>
                       <option value="Painel TV">Painel TV (TV do galpão)</option>
                       <option value="Financeiro">Financeiro</option>
                       <option value="Recursos Humanos">Recursos Humanos</option>

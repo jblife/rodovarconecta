@@ -13,6 +13,7 @@ export type Department =
   | 'Comercial'
   | 'Expedição'
   | 'Monitoramento'
+  | 'Emissão de Documentos'
   | 'Painel TV';
 
 export type MenuSection =
@@ -30,6 +31,7 @@ export type MenuSection =
   | 'roteirizacao'
   | 'frota_rodovar'
   | 'autorizacoes_coleta'
+  | 'emissao_documentos'
   | 'solicitacoes'
   | 'financeiro'
   | 'agenda'
@@ -707,6 +709,8 @@ export type MonitoringFreightStatus =
   | 'NOVO_PARA_CARREGAR'
   | 'EM_DESLOCAMENTO_COLETA'
   | 'NO_LOCAL_COLETA'
+  /** Carregado: aguardando a Emissão (CT-e, MDF-e e CIOT) para sair em viagem. */
+  | 'AGUARDANDO_EMISSAO'
   | 'CARREGADO_EM_TRANSPORTE'
   | 'NO_LOCAL_ENTREGA'
   | 'ENTREGUE'
@@ -818,6 +822,39 @@ export interface UnifiedFreightOccurrence {
 
 export type MandatoryFreightDocType = 'CTE' | 'MDFE' | 'RPA';
 
+/** Documentos que o setor Emissão emite depois do carregamento. */
+export type EmissionDocType = 'CTE' | 'MDFE' | 'CIOT';
+export type EmissionDocStatus = 'PENDENTE' | 'EMITIDO' | 'DISPENSADO';
+
+export interface EmissionDocRecord {
+  status: EmissionDocStatus;
+  numero?: string;
+  serie?: string;
+  /** Chave de acesso (44 dígitos) do CT-e ou MDF-e. */
+  chave?: string;
+  /** Motivo da dispensa. */
+  motivo?: string;
+  emitidoEmIso?: string;
+  emitidoEmFormatado?: string;
+  emitidoPorId?: string;
+  emitidoPorNome?: string;
+}
+
+export interface FreightDocumentEmission {
+  solicitadaEmIso: string;
+  solicitadaEmFormatado: string;
+  solicitadaPorId: string;
+  solicitadaPorNome: string;
+  /** Notas fiscais da carga informadas no carregamento. */
+  notasFiscais?: string;
+  responsavelId?: string;
+  responsavelNome?: string;
+  docs: Record<EmissionDocType, EmissionDocRecord>;
+  concluidaEmIso?: string;
+  concluidaEmFormatado?: string;
+  concluidaPorNome?: string;
+}
+
 export type MandatoryFreightDocStatus = 'PENDENTE' | 'ANEXADO' | 'VALIDADO' | 'IGNORADO';
 
 export interface MandatoryDocDispensation {
@@ -893,6 +930,7 @@ export type FreightHistoryEventType =
   | 'ALTERACAO_RELEVANTE_POS_FECHAMENTO'
   | 'ORDEM_COLETA_PENDENTE'
   | 'ATUALIZACAO_CTE'
+  | 'EMISSAO_DOCUMENTO'
   | 'VINCULO_FROTA_PROPRIA'
   | 'VINCULO_ROTA'
   | 'AUTORIZACAO_COLETA'
@@ -1394,6 +1432,8 @@ export interface UnifiedFreightRecord {
   ultimaLocalizacaoInformada?: string;
   ultimaLocalizacaoAtualizadaEm?: string;
   ultimaLocalizacaoAtualizadaPor?: string;
+  /** Emissão de documentos (CT-e, MDF-e, CIOT) feita pelo setor Emissão depois do carregamento. */
+  emissaoDocumentos?: FreightDocumentEmission;
   /** Situação do veículo marcada no Painel TV (quebrado, em manutenção ou parado → oficina). */
   veiculoSituacao?: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
   veiculoSituacaoEm?: string;
