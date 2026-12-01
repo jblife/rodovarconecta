@@ -130,3 +130,14 @@
 @keyframes rs-flash{0%,91%,95%,100%{opacity:0}92%{opacity:.85}93%{opacity:.1}94%{opacity:.6}}
 
 @media(prefers-reduced-motion:reduce){.rs *{animation:none!important}}
+
+/* Caminhão selecionado: vem pela estrada, sobe a rampa e estaciona na oficina */
+.rs-shop-slot.is-arriving{z-index:3;animation:rs-shop-arrive 4.2s cubic-bezier(.25,.6,.3,1) both}
+@keyframes rs-shop-arrive{0%{transform:translate(-420%,95%);opacity:0}8%{opacity:1}55%{transform:translate(-60%,95%)}80%{transform:translate(-8%,8%)}100%{transform:none;opacity:1}}
+.rs-shop .rs-shop-slot.is-arriving .rt-spin{animation:rt-spin .45s linear 9 both}
+.rs-shop-slot.is-arriving .rs-shop-tag{animation:rs-tag-in 4.2s ease both}
+@keyframes rs-tag-in{0%,75%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
+.rs-shop.is-opening .rs-shop-door{animation:rs-door-open 4.2s ease both}
+@keyframes rs-door-open{0%{transform:scaleY(1)}15%,80%{transform:scaleY(.25)}100%{transform:scaleY(1)}}
+.rs-shop-door{transform-origin:top}
+.rs-shop.is-opening{z-index:4}

@@ -125,6 +125,8 @@ export function TvBoardView() {
   const sceneMinutes = useSceneClock(dayCycle);
   const [selectedId, setSelectedId] = useState('');
   const [oficina, setOficina] = useState<WorkshopItem[]>([]);
+  const [vehBusy, setVehBusy] = useState(false);
+  const [vehError, setVehError] = useState('');
   const closeTimer = useRef<number | null>(null);
 
   const selectFreight = useCallback((id: string) => {
@@ -174,6 +176,22 @@ export function TvBoardView() {
       setError(e instanceof Error ? e.message : 'Falha ao atualizar.');
     }
   }, []);
+
+  // Marca o veículo do frete como quebrado / em manutenção / parado (entra na oficina) ou rodando
+  const setVehicleStatus = useCallback(async (id: string, status: WorkshopStatus | '') => {
+    setVehBusy(true);
+    setVehError('');
+    try {
+      const r = await fetch(`/api/painel-fretes/${encodeURIComponent(id)}/veiculo`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ status }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Não foi possível alterar a situação do veículo.');
+      await load(true);
+    } catch (e) {
+      setVehError(e instanceof Error ? e.message : 'Falha ao salvar.');
+    } finally {
+      setVehBusy(false);
+    }
+  }, [load]);
 
   useEffect(() => {
     void load(true);
@@ -358,6 +376,25 @@ export function TvBoardView() {
               <div className="tvb-track"><div className="tvb-track-fill" style={{ width: `${selectedRow.st.progress}%` }} /></div>
             </div>
             {selectedShop && <p className="tvb-info-shop"><Wrench size={14} /> Veículo na oficina · {selectedShop.label}</p>}
+            {selectedRow.st.tone !== 'done' && (
+              <div className="tvb-info-veh">
+                <small><Wrench size={12} /> Situação do veículo</small>
+                <div className="tvb-veh-btns">
+                  {([['', 'Rodando'], ['PARADO', 'Parado'], ['MANUTENCAO', 'Manutenção'], ['QUEBRADO', 'Quebrado']] as const).map(([v, label]) => (
+                    <button
+                      key={v || 'ok'}
+                      type="button"
+                      disabled={vehBusy}
+                      className={`tvb-veh-btn is-${(v || 'ok').toLowerCase()} ${(selectedRow.veiculoStatus || '') === v ? 'is-on' : ''}`}
+                      onClick={() => void setVehicleStatus(selectedRow.id, v)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {vehError && <span className="tvb-veh-err">{vehError}</span>}
+              </div>
+            )}
             <div className="tvb-info-block">
               <small><CalendarClock size={13} /> {selectedRow.st.tone === 'done' ? 'Entregue em' : 'Previsão de entrega'}</small>
               <b>{dateBr(selectedRow.st.tone === 'done' ? selectedRow.entregaComprovadaEm || selectedRow.entregaPrevistaIso : selectedRow.entregaPrevistaIso)}</b>

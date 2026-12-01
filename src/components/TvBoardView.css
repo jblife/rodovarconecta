@@ -138,3 +138,16 @@
 .tvb-row.is-selected{background:rgba(255,212,0,.12)!important;box-shadow:inset 0 0 0 2px rgba(255,212,0,.7)}
 .tvb-actions button.is-on{background:rgba(255,212,0,.2);border-color:#FFD400;color:#FFD400}
 .tvb-wx{overflow-y:auto;scrollbar-width:thin}
+
+/* Situação do veículo (manda para a oficina da animação) */
+.tvb-info-veh{display:flex;flex-direction:column;gap:6px}
+.tvb-info-veh>small{display:flex;align-items:center;gap:5px;color:#94a3b8;font-size:calc(var(--fs) * .6);font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.tvb-veh-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.tvb-veh-btn{--c:#34d399;padding:.45em .2em;border-radius:9px;border:1.5px solid rgba(148,163,184,.3);background:rgba(15,23,42,.7);color:#cbd5e1;font:800 calc(var(--fs) * .62)/1.1 Inter,Arial,sans-serif;cursor:pointer;transition:all .2s}
+.tvb-veh-btn.is-parado{--c:#94a3b8}
+.tvb-veh-btn.is-manutencao{--c:#fbbf24}
+.tvb-veh-btn.is-quebrado{--c:#f87171}
+.tvb-veh-btn:hover{border-color:var(--c);color:#fff}
+.tvb-veh-btn.is-on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent);color:#fff;box-shadow:0 0 12px -3px var(--c)}
+.tvb-veh-btn:disabled{opacity:.6;cursor:wait}
+.tvb-veh-err{color:#fca5a5;font-size:calc(var(--fs) * .62);font-weight:700}

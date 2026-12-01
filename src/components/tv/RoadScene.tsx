@@ -59,7 +59,7 @@ function Workshop({ vehicles, focusKey, night }: { vehicles: SceneWorkshopVehicl
   const shown = sorted.slice(0, 2);
   const extra = vehicles.length - shown.length;
   return (
-    <div className={`rs-shop ${vehicles.length ? 'is-busy' : ''}`}>
+    <div className={`rs-shop ${vehicles.length ? 'is-busy' : ''} ${focusKey ? 'is-opening' : ''}`}>
       <div className="rs-shop-roof">
         <span className="rs-shop-sign">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" fill="currentColor" /></svg>
@@ -73,9 +73,9 @@ function Workshop({ vehicles, focusKey, night }: { vehicles: SceneWorkshopVehicl
         <div className="rs-shop-slots">
           {shown.map((v, i) => (
             <div
-              key={v.key}
-              className={`rs-shop-slot is-${v.status.toLowerCase()} ${v.key === focusKey ? 'is-focus' : ''}`}
-              style={{ animationDelay: `${i * 0.6}s` }}
+              key={v.key === focusKey ? `${v.key}-chegando` : v.key}
+              className={`rs-shop-slot is-${v.status.toLowerCase()} ${v.key === focusKey ? 'is-focus is-arriving' : ''}`}
+              style={v.key === focusKey ? undefined : { animationDelay: `${i * 0.6}s` }}
             >
               <span className="rs-shop-tag">
                 <b>{v.placa || v.protocol}</b> {v.label}

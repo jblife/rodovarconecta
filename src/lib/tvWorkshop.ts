@@ -18,6 +18,8 @@ export interface WorkshopItem {
   protocol: string;
 }
 
+export const isWorkshopStatus = (s: unknown): s is WorkshopStatus => s === 'QUEBRADO' || s === 'MANUTENCAO' || s === 'PARADO';
+
 export const normalizePlate = (s?: string) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Situação da Frota → oficina (Disponível, Em trânsito etc. continuam na estrada). */

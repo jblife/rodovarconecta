@@ -14,10 +14,13 @@ import {
   getFreightSubDocSnapshot,
   getUnifiedFreightsSnapshot,
   isFreightDeliveryProof,
+  persistFreightAndSubDoc,
 } from '../unifiedFreightEngine.ts';
 import { customerCoverKey } from '../customerCovers.ts';
 import { getOrLoadLogisticsHubState } from '../logisticsHubEngine.ts';
-import { WORKSHOP_LABEL, fleetWorkshopStatus, normalizePlate, occurrenceWorkshopStatus, type WorkshopItem } from '../../lib/tvWorkshop.ts';
+import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
+import crypto from 'node:crypto';
+import { WORKSHOP_LABEL, fleetWorkshopStatus, isWorkshopStatus, normalizePlate, occurrenceWorkshopStatus, type WorkshopItem } from '../../lib/tvWorkshop.ts';
 import { getSystemAssetFromNeon } from '../../../neon.ts';
 
 export const OPERATIONAL_LABEL: Record<string, string> = {
@@ -206,9 +209,12 @@ function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
     });
   }
   for (const f of active) {
-    if (!f.ocorrenciasAbertasCount) continue;
-    const open = (getFreightSubDocSnapshot(f.id)?.ocorrencias || []).filter((o) => !o.resolved);
-    const status = occurrenceWorkshopStatus(open.map((o) => `${o.title || ''} ${o.description || ''}`));
+    // Marcado no Painel TV vale mais; senão, ocorrência aberta de quebra/manutenção
+    let status = isWorkshopStatus(f.veiculoSituacao) ? f.veiculoSituacao : null;
+    if (!status && f.ocorrenciasAbertasCount) {
+      const open = (getFreightSubDocSnapshot(f.id)?.ocorrencias || []).filter((o) => !o.resolved);
+      status = occurrenceWorkshopStatus(open.map((o) => `${o.title || ''} ${o.description || ''}`));
+    }
     if (!status) continue;
     const key = normalizePlate(f.placaVeiculo) || `FRETE-${f.protocol}`;
     const known = shop.get(key);
@@ -217,8 +223,8 @@ function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
       placa: f.placaVeiculo || known?.placa || '',
       modelo: known?.modelo || '',
       motorista: f.motoristaNome || known?.motorista || '',
-      status: known?.status || status,
-      label: WORKSHOP_LABEL[known?.status || status],
+      status: f.veiculoSituacao ? status : known?.status || status,
+      label: WORKSHOP_LABEL[f.veiculoSituacao ? status : known?.status || status],
       protocol: f.protocol,
     });
   }
@@ -412,6 +418,56 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
         };
       });
     res.json({ ok: true, version, rows, oficina, geradoEmIso: new Date().toISOString() });
+  });
+
+  // Painel TV: marca o veículo do frete como quebrado, em manutenção, parado (vai para a oficina) ou rodando
+  app.post('/api/painel-fretes/:id/veiculo', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!hasPagePermission(user, 'painel_tv') || !hasPagePermission(user, 'fretes_ativos')) {
+      res.status(403).json({ error: 'Sem permissão para alterar a situação do veículo.' });
+      return;
+    }
+    const raw = String(req.body?.status || '');
+    if (raw && !isWorkshopStatus(raw)) {
+      res.status(400).json({ error: 'Situação inválida.' });
+      return;
+    }
+    const freight = getUnifiedFreightsSnapshot().find((f) => f.id === String(req.params.id));
+    if (!freight || freight.situacaoOperacional === 'CANCELADO' || freight.situacaoOperacional === 'CONCLUIDO') {
+      res.status(404).json({ error: 'Frete não encontrado ou já encerrado.' });
+      return;
+    }
+    const next = isWorkshopStatus(raw) ? raw : undefined;
+    if ((freight.veiculoSituacao || undefined) === next) {
+      res.json({ ok: true, veiculoSituacao: next || '' });
+      return;
+    }
+    const sub = getFreightSubDocSnapshot(freight.id);
+    const sp = formatSaoPauloDateTime();
+    freight.veiculoSituacao = next;
+    freight.veiculoSituacaoEm = sp.formatted;
+    freight.veiculoSituacaoPor = user.name;
+    freight.updatedAtIso = sp.iso;
+    freight.updatedAtFormatted = sp.formatted;
+    freight.revision = Number(freight.revision || 0) + 1;
+    if (sub) {
+      sub.historico.unshift({
+        id: `fhist-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        freightId: freight.id,
+        timestampIso: sp.iso,
+        timestampFormatted: sp.formatted,
+        timeShort: sp.timeShort,
+        actorId: user.id,
+        actorName: user.name,
+        actorSector: 'Monitoramento',
+        eventType: 'REGISTRO_LOCALIZACAO',
+        summary: next
+          ? `Veículo ${freight.placaVeiculo || ''} marcado como "${WORKSHOP_LABEL[next]}" no Painel TV por ${user.name}.`
+          : `Veículo ${freight.placaVeiculo || ''} liberado da oficina (voltou a rodar) no Painel TV por ${user.name}.`,
+      });
+    }
+    persistFreightAndSubDoc(freight, sub);
+    res.json({ ok: true, veiculoSituacao: next || '' });
   });
 
   // Capa do cliente (a mesma usada em Fretes Ativos)

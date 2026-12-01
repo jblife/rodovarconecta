@@ -1394,6 +1394,10 @@ export interface UnifiedFreightRecord {
   ultimaLocalizacaoInformada?: string;
   ultimaLocalizacaoAtualizadaEm?: string;
   ultimaLocalizacaoAtualizadaPor?: string;
+  /** Situação do veículo marcada no Painel TV (quebrado, em manutenção ou parado → oficina). */
+  veiculoSituacao?: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
+  veiculoSituacaoEm?: string;
+  veiculoSituacaoPor?: string;
   camposPendentesExpedicao?: string[];
   pendenciaPrincipal?: string;
   devolvidoParaCorrecao: boolean;
