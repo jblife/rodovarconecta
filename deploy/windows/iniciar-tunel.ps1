@@ -35,7 +35,7 @@ RODOVAR CONECTA — link para acessar de fora da empresa
 $url
 
 Atualizado em $(Get-Date -Format 'dd/MM/yyyy HH:mm'). O link muda se o computador ou o túnel reiniciar.
-Na rede da empresa também funciona: http://$((Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254*' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress):$port
+Na rede da empresa também funciona: http://$((Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1).IPv4Address.IPAddress):$port
 "@
     Set-Content -Path $linkFile -Value $texto -Encoding UTF8
   }
