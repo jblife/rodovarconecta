@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, Loader2, Maximize2, Minimize2, Moon, Pause, Play, Sun, Sunrise, Truck as TruckIcon, Wind, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, MapPin, Maximize2, Minimize2, Moon, Pause, Phone, Play, Sun, Sunrise, Truck as TruckIcon, User, Wrench, X } from 'lucide-react';
 import { getAuthHeaders } from '../lib/serverApi';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
@@ -7,23 +7,24 @@ import { RodovarLogo } from './RodovarLogo';
 import './TvBoardView.css';
 import { boardStatus, type Tone } from '../lib/tvBoardStatus';
 import { RoadScene, useSceneClock } from './tv/RoadScene';
-import { sceneWeatherFrom, skyAt } from '../lib/tvScene';
+import { skyAt } from '../lib/tvScene';
+import { normalizePlate, type WorkshopItem, type WorkshopStatus } from '../lib/tvWorkshop';
 
-interface WxHour { codigo: number | null; tempC: number | null; chuvaMm: number | null; chanceChuva: number | null; rajadaKmh: number | null; ventoKmh: number | null; visibilidadeM: number | null }
-interface WxPoint { rotulo: string; local: string; horarioPrevistoIso: string; previsao: WxHour | null; descricao: string; risco: 'BAIXO' | 'MEDIO' | 'ALTO'; motivos: string[] }
-interface FreightWx { origem: string; destino: string; distanciaKm: number; horasTotais: number; chegadaIso: string; riscoGeral: 'BAIXO' | 'MEDIO' | 'ALTO'; pontos: WxPoint[]; pontoAtual: number; recomendacoes: string[] }
-
-function WxIcon({ code, size = 22 }: { code: number | null; size?: number }) {
-  const c = code ?? -1;
-  if (c >= 95) return <CloudLightning size={size} />;
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return <CloudRain size={size} />;
-  if (c >= 51 && c <= 57) return <CloudDrizzle size={size} />;
-  if (c === 45 || c === 48) return <CloudFog size={size} />;
-  if (c === 3) return <Cloud size={size} />;
-  if (c === 1 || c === 2) return <CloudSun size={size} />;
-  return <Sun size={size} />;
+/** "Entrega hoje", "Entrega amanhã", "Faltam 3 dias" ou "Atrasado 2 dias" (horário da Bahia). */
+function deliveryCountdown(iso: string): { text: string; late: boolean } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return null;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date());
+  const days = Math.round((Date.parse(`${m[1]}-${m[2]}-${m[3]}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  if (days === 0) return { text: 'Entrega hoje', late: false };
+  if (days === 1) return { text: 'Entrega amanhã', late: false };
+  if (days > 1) return { text: `Faltam ${days} dias`, late: false };
+  return { text: `Atrasado ${-days} dia${days === -1 ? '' : 's'}`, late: true };
 }
-const hhmm = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const weekdayBr = (iso?: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' }) : '';
+};
 const hashIndex = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 interface Row {
@@ -41,7 +42,9 @@ interface Row {
   entregaPrevistaIso: string;
   entregaComprovadaEm: string;
   motorista: string;
+  motoristaTelefone?: string;
   placa: string;
+  veiculoStatus?: WorkshopStatus | '';
   ultimaLocalizacao: string;
   ocorrenciasAbertas: number;
   atualizadoEm: string;
@@ -121,37 +124,18 @@ export function TvBoardView() {
   const [dayCycle, setDayCycle] = useState(false);
   const sceneMinutes = useSceneClock(dayCycle);
   const [selectedId, setSelectedId] = useState('');
-  const [wx, setWx] = useState<FreightWx | null>(null);
-  const [wxLoading, setWxLoading] = useState(false);
-  const [wxError, setWxError] = useState('');
+  const [oficina, setOficina] = useState<WorkshopItem[]>([]);
   const closeTimer = useRef<number | null>(null);
 
-  const selectFreight = useCallback(async (id: string) => {
+  const selectFreight = useCallback((id: string) => {
     if (closeTimer.current) window.clearTimeout(closeTimer.current);
     if (id === selectedId) {
       setSelectedId('');
-      setWx(null);
       return;
     }
     setSelectedId(id);
-    setWx(null);
-    setWxError('');
-    setWxLoading(true);
-    try {
-      const r = await fetch('/api/painel-fretes/clima/' + encodeURIComponent(id), { headers: getAuthHeaders() });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Previsão indisponível.');
-      setWx(j.clima);
-    } catch (e) {
-      setWxError(e instanceof Error ? e.message : 'Previsão indisponível.');
-    } finally {
-      setWxLoading(false);
-    }
     // Na TV, volta sozinho para a visão geral depois de 60 s
-    closeTimer.current = window.setTimeout(() => {
-      setSelectedId('');
-      setWx(null);
-    }, 60_000);
+    closeTimer.current = window.setTimeout(() => setSelectedId(''), 60_000);
   }, [selectedId]);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -185,6 +169,7 @@ export function TvBoardView() {
       prev.current = new Map(list.map((x) => [x.id, `${x.situacao}|${x.monitoramento}|${x.ocorrenciasAbertas}`]));
       versionRef.current = j.version;
       setRows(list);
+      setOficina(Array.isArray(j.oficina) ? j.oficina : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao atualizar.');
     }
@@ -259,7 +244,7 @@ export function TvBoardView() {
   };
 
   const renderRow = (r: (typeof visible)[number], dup = false) => (
-    <div key={(dup ? 'd-' : '') + r.id} className={`tvb-row tvb-row--${r.st.tone} ${changed.has(r.id) ? 'is-changed' : ''} ${selectedId === r.id ? 'is-selected' : ''} is-clickable`} aria-hidden={dup || undefined} role="button" tabIndex={dup ? -1 : 0} onClick={() => void selectFreight(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') void selectFreight(r.id); }} title="Toque para ver o clima da rota deste frete">
+    <div key={(dup ? 'd-' : '') + r.id} className={`tvb-row tvb-row--${r.st.tone} ${changed.has(r.id) ? 'is-changed' : ''} ${selectedId === r.id ? 'is-selected' : ''} is-clickable`} aria-hidden={dup || undefined} role="button" tabIndex={dup ? -1 : 0} onClick={() => selectFreight(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') selectFreight(r.id); }} title="Toque para ver a previsão de entrega e o motorista">
       <div className="tvb-c tvb-c--logo">
         <span className="tvb-logo"><CarrierBrandLogo brand={(r.empresaMarca as any) || 'RODOVAR'} size="sm" /></span>
       </div>
@@ -286,7 +271,7 @@ export function TvBoardView() {
           {r.st.tone === 'alert' && <AlertTriangle size={14} />}
           {r.st.label}
         </span>
-        {r.ultimaLocalizacao && <small className="tvb-where">{r.ultimaLocalizacao}</small>}
+        {r.veiculoStatus ? <small className="tvb-where"><Wrench size={11} /> Na oficina</small> : r.ultimaLocalizacao && <small className="tvb-where">{r.ultimaLocalizacao}</small>}
       </div>
     </div>
   );
@@ -294,6 +279,10 @@ export function TvBoardView() {
   const duration = Math.max(20, visible.length * 3.2);
   const sky = skyAt(sceneMinutes);
   const selectedRow = decorated.find((r) => r.id === selectedId) || null;
+  const selectedShop = selectedRow && selectedRow.veiculoStatus
+    ? oficina.find((o) => o.protocol === selectedRow.protocol) || oficina.find((o) => normalizePlate(o.placa) !== '' && normalizePlate(o.placa) === normalizePlate(selectedRow.placa)) || null
+    : null;
+  const countdown = selectedRow && selectedRow.st.tone !== 'done' ? deliveryCountdown(selectedRow.entregaPrevistaIso) : null;
   const ticker = decorated.filter((r) => r.st.tone !== 'prep' && r.st.tone !== 'deal').slice(0, 14);
 
   return (
@@ -343,10 +332,11 @@ export function TvBoardView() {
       <div className="tvb-scene">
         <RoadScene
           minutes={sceneMinutes}
-          weather={wx ? sceneWeatherFrom(wx.pontos[wx.pontoAtual]?.previsao || null) : null}
+          weather={null}
+          workshop={oficina}
           highlight={
             selectedRow
-              ? { protocol: selectedRow.protocol, label: selectedRow.st.label, tone: selectedRow.st.tone, kindIndex: hashIndex(selectedRow.id) }
+              ? { protocol: selectedRow.protocol, label: selectedRow.st.label, tone: selectedRow.st.tone, kindIndex: hashIndex(selectedRow.id), workshopKey: selectedShop?.key }
               : null
           }
         />
@@ -354,51 +344,36 @@ export function TvBoardView() {
           {sky.phase === 'noite' ? <Moon size={14} /> : sky.phase === 'amanhecer' ? <Sunrise size={14} /> : <Sun size={14} />}
           <span>{dayCycle ? 'Ciclo do dia' : 'Agora'} · {String(Math.floor(sceneMinutes / 60)).padStart(2, '0')}:{String(Math.floor(sceneMinutes % 60)).padStart(2, '0')} · {sky.phase}</span>
         </div>
-        {!selectedId && <div className="tvb-scene-hint">Toque em um frete para ver o clima da rota</div>}
+        {!selectedId && <div className="tvb-scene-hint">Toque em um frete para ver a entrega e o motorista</div>}
         {selectedId && selectedRow && (
-          <aside className={`tvb-wx tvb-wx--${(wx?.riscoGeral || 'BAIXO').toLowerCase()}`}>
-            <button type="button" className="tvb-wx-close" onClick={() => void selectFreight(selectedId)} aria-label="Fechar clima"><X size={16} /></button>
+          <aside className={`tvb-wx tvb-info tvb-info--${selectedRow.st.tone}`}>
+            <button type="button" className="tvb-wx-close" onClick={() => selectFreight(selectedId)} aria-label="Fechar detalhes"><X size={16} /></button>
             <div className="tvb-wx-head">
               <span className="tvb-wx-proto">{selectedRow.protocol}</span>
               <strong>{selectedRow.cliente}</strong>
               <small>{city(selectedRow.origem)} → {city(selectedRow.destino)}</small>
             </div>
-            {wxLoading && <p className="tvb-wx-msg"><Loader2 size={16} className="tvb-spin" /> Lendo a previsão da rota…</p>}
-            {wxError && <p className="tvb-wx-msg">{wxError}</p>}
-            {wx && (() => {
-              const now = wx.pontos[wx.pontoAtual];
-              return (
-                <>
-                  <div className="tvb-wx-now">
-                    <span className="tvb-wx-icon"><WxIcon code={now?.previsao?.codigo ?? null} size={40} /></span>
-                    <div>
-                      <small>{wx.pontoAtual === 0 ? 'Na saída' : wx.pontoAtual === wx.pontos.length - 1 ? 'Na chegada' : 'No caminho agora'} · {now?.local}</small>
-                      <b>{now?.previsao?.tempC != null ? Math.round(now.previsao.tempC) + '°' : '—'}</b>
-                      <span>{now?.descricao}</span>
-                    </div>
-                    <div className="tvb-wx-meta">
-                      <span><Droplets size={13} /> {now?.previsao?.chanceChuva ?? 0}%</span>
-                      <span><Wind size={13} /> {Math.round(now?.previsao?.rajadaKmh ?? now?.previsao?.ventoKmh ?? 0)} km/h</span>
-                    </div>
-                  </div>
-                  <ol className="tvb-wx-points">
-                    {wx.pontos.map((p, i) => (
-                      <li key={i} className={`risk-${p.risco.toLowerCase()} ${i === wx.pontoAtual ? 'is-now' : ''}`}>
-                        <small>{p.rotulo}</small>
-                        <WxIcon code={p.previsao?.codigo ?? null} size={20} />
-                        <b>{p.previsao?.tempC != null ? Math.round(p.previsao.tempC) + '°' : '—'}</b>
-                        <em>{hhmm(p.horarioPrevistoIso)}</em>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="tvb-wx-foot">
-                    <span className={`tvb-wx-risk risk-${wx.riscoGeral.toLowerCase()}`}>{wx.riscoGeral === 'ALTO' ? 'Risco alto' : wx.riscoGeral === 'MEDIO' ? 'Atenção' : 'Viagem tranquila'}</span>
-                    ~{wx.distanciaKm} km · chegada {hhmm(wx.chegadaIso)}
-                  </p>
-                  {wx.pontos.some((p) => p.motivos.length) && <p className="tvb-wx-alert"><AlertTriangle size={13} /> {wx.pontos.flatMap((p) => p.motivos).slice(0, 3).join(' · ')}</p>}
-                </>
-              );
-            })()}
+            <div className="tvb-info-status">
+              <span className="tvb-status">{selectedRow.st.tone === 'alert' && <AlertTriangle size={13} />}{selectedRow.st.label}</span>
+              <div className="tvb-track"><div className="tvb-track-fill" style={{ width: `${selectedRow.st.progress}%` }} /></div>
+            </div>
+            {selectedShop && <p className="tvb-info-shop"><Wrench size={14} /> Veículo na oficina · {selectedShop.label}</p>}
+            <div className="tvb-info-block">
+              <small><CalendarClock size={13} /> {selectedRow.st.tone === 'done' ? 'Entregue em' : 'Previsão de entrega'}</small>
+              <b>{dateBr(selectedRow.st.tone === 'done' ? selectedRow.entregaComprovadaEm || selectedRow.entregaPrevistaIso : selectedRow.entregaPrevistaIso)}</b>
+              <span>
+                {selectedRow.st.tone === 'done' ? 'Concluída' : weekdayBr(selectedRow.entregaPrevistaIso)}
+                {countdown && <em className={countdown.late ? 'is-late' : ''}>{countdown.text}</em>}
+              </span>
+              <span className="tvb-info-sub">Coleta {dateBr(selectedRow.dataColetaIso)}</span>
+            </div>
+            <div className="tvb-info-block">
+              <small><User size={13} /> Motorista</small>
+              <b className="tvb-info-name">{selectedRow.motorista || 'A definir'}</b>
+              <span><TruckIcon size={13} /> {selectedRow.placa || 'Placa não informada'}</span>
+              {selectedRow.motoristaTelefone && <span><Phone size={13} /> {selectedRow.motoristaTelefone}</span>}
+              {selectedRow.ultimaLocalizacao && <span className="tvb-info-sub"><MapPin size={12} /> {selectedRow.ultimaLocalizacao}</span>}
+            </div>
           </aside>
         )}
       </div>

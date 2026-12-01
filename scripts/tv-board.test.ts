@@ -25,3 +25,23 @@ test('Painel TV: mesmas pessoas da página Clientes', () => {
   assert.equal(hasPagePermission(u({ accessLevel: 'DIRETORIA', permissoesPaginas: ['inicio', 'painel_tv'] }) as any, 'painel_tv'), true, 'liberação manual');
   assert.equal(hasPagePermission(u({ accessProfile: 'RH', department: 'Recursos Humanos' }) as any, 'painel_tv'), false);
 });
+
+test('Painel TV: oficina MANUTENÇÃO para veículo quebrado, em manutenção ou parado', async () => {
+  const { fleetWorkshopStatus, occurrenceWorkshopStatus, normalizePlate } = await import('../src/lib/tvWorkshop');
+  assert.equal(fleetWorkshopStatus('QUEBRADO'), 'QUEBRADO');
+  assert.equal(fleetWorkshopStatus('MANUTENCAO'), 'MANUTENCAO');
+  assert.equal(fleetWorkshopStatus('INDISPONIVEL'), 'PARADO');
+  assert.equal(fleetWorkshopStatus('EM_TRANSITO'), null, 'quem está rodando continua na estrada');
+  assert.equal(fleetWorkshopStatus('DISPONIVEL'), null);
+  assert.equal(occurrenceWorkshopStatus(['Caminhão quebrou na BR-116']), 'QUEBRADO');
+  assert.equal(occurrenceWorkshopStatus(['Pane elétrica, aguardando guincho']), 'QUEBRADO');
+  assert.equal(occurrenceWorkshopStatus(['Veículo em manutenção preventiva']), 'MANUTENCAO');
+  assert.equal(occurrenceWorkshopStatus(['Veículo parado no posto fiscal']), 'PARADO');
+  assert.equal(occurrenceWorkshopStatus(['Cliente não recebeu a mercadoria', 'Motorista atrasado']), null);
+  assert.equal(normalizePlate('abc-1d23'), 'ABC1D23');
+  const quebrado = boardStatus({ situacao: 'EM_TRANSPORTE', monitoramento: 'CARREGADO_EM_TRANSPORTE', ocorrenciasAbertas: 1, veiculoStatus: 'QUEBRADO' });
+  assert.equal(quebrado.tone, 'alert');
+  assert.equal(quebrado.label, 'Veículo quebrado');
+  assert.equal(boardStatus({ situacao: 'EM_TRANSPORTE', monitoramento: 'CARREGADO_EM_TRANSPORTE', ocorrenciasAbertas: 0, veiculoStatus: 'MANUTENCAO' }).label, 'Em manutenção');
+  assert.equal(boardStatus({ situacao: 'CONCLUIDO', monitoramento: 'FINALIZADO', ocorrenciasAbertas: 0, veiculoStatus: 'QUEBRADO' }).label, 'Entregue', 'frete entregue não volta para a oficina');
+});

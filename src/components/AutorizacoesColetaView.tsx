@@ -686,7 +686,7 @@ export const AutorizacoesColetaView: React.FC<AutorizacoesColetaViewProps> = ({
                   >
                     <option value="">Selecione um veículo próprio...</option>
                     {vehicles.map((v) => {
-                      const blocked = v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'INDISPONIVEL';
+                      const blocked = v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'QUEBRADO' || v.statusOperacional === 'INDISPONIVEL';
                       return (
                         <option key={v.id} value={v.id} disabled={blocked}>
                           {v.codigoInterno} — {v.placa} ({v.modelo} • {(v.capacidadeKg / 1000).toFixed(1)}t) —{' '}

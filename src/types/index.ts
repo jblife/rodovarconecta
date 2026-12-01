@@ -986,6 +986,7 @@ export type FleetVehicleStatus =
   | 'EM_COLETA'
   | 'EM_TRANSITO'
   | 'MANUTENCAO'
+  | 'QUEBRADO'
   | 'INDISPONIVEL';
 
 export interface FleetDocumentRecord {

@@ -3257,6 +3257,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           {rodovarFleet.map((v) => {
                             const blocked =
                               v.statusOperacional === 'MANUTENCAO' ||
+                              v.statusOperacional === 'QUEBRADO' ||
                               v.statusOperacional === 'INDISPONIVEL';
                             return (
                               <option key={v.id} value={v.id} disabled={blocked}>

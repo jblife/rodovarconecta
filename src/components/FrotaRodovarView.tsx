@@ -477,6 +477,7 @@ export const FrotaRodovarView: React.FC<FrotaRodovarViewProps> = ({
             <option value="EM_COLETA">Em Coleta</option>
             <option value="EM_TRANSITO">Em Trânsito</option>
             <option value="MANUTENCAO">Manutenção</option>
+            <option value="QUEBRADO">Veículo quebrado</option>
             <option value="INDISPONIVEL">Indisponível</option>
           </select>
           <select
@@ -668,6 +669,7 @@ export const FrotaRodovarView: React.FC<FrotaRodovarViewProps> = ({
                     <option value="EM_COLETA">Em Coleta</option>
                     <option value="EM_TRANSITO">Em Trânsito</option>
                     <option value="MANUTENCAO">Manutenção</option>
+                    <option value="QUEBRADO">Veículo quebrado</option>
                     <option value="INDISPONIVEL">Indisponível</option>
                   </select>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1114,6 +1116,7 @@ export const FrotaRodovarView: React.FC<FrotaRodovarViewProps> = ({
                       <option value="EM_COLETA">Em Coleta</option>
                       <option value="EM_TRANSITO">Em Trânsito</option>
                       <option value="MANUTENCAO">Manutenção</option>
+                      <option value="QUEBRADO">Veículo quebrado</option>
                       <option value="INDISPONIVEL">Indisponível</option>
                     </select>
                   </label>

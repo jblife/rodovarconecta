@@ -16,6 +16,8 @@ import {
   isFreightDeliveryProof,
 } from '../unifiedFreightEngine.ts';
 import { customerCoverKey } from '../customerCovers.ts';
+import { getOrLoadLogisticsHubState } from '../logisticsHubEngine.ts';
+import { WORKSHOP_LABEL, fleetWorkshopStatus, normalizePlate, occurrenceWorkshopStatus, type WorkshopItem } from '../../lib/tvWorkshop.ts';
 import { getSystemAssetFromNeon } from '../../../neon.ts';
 
 export const OPERATIONAL_LABEL: Record<string, string> = {
@@ -180,6 +182,49 @@ export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], sho
   };
 }
 
+/**
+ * Oficina do Painel TV: veículos da Frota quebrados, em manutenção ou indisponíveis (parados)
+ * e fretes ativos com ocorrência aberta de quebra/manutenção.
+ */
+function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
+  const shop = new Map<string, WorkshopItem>();
+  const active = freights.filter((f) => f.situacaoOperacional !== 'CANCELADO' && f.situacaoOperacional !== 'CONCLUIDO');
+  const freightByPlate = new Map(active.filter((f) => normalizePlate(f.placaVeiculo)).map((f) => [normalizePlate(f.placaVeiculo), f]));
+  for (const v of getOrLoadLogisticsHubState().fleetVehicles) {
+    const status = fleetWorkshopStatus(v.statusOperacional);
+    const plate = normalizePlate(v.placa);
+    if (!status || !plate || v.exemplo) continue;
+    const f = freightByPlate.get(plate);
+    shop.set(plate, {
+      key: plate,
+      placa: v.placa,
+      modelo: v.modelo || v.tipoVeiculo || '',
+      motorista: v.motoristaResponsavelNome || f?.motoristaNome || '',
+      status,
+      label: WORKSHOP_LABEL[status],
+      protocol: f?.protocol || '',
+    });
+  }
+  for (const f of active) {
+    if (!f.ocorrenciasAbertasCount) continue;
+    const open = (getFreightSubDocSnapshot(f.id)?.ocorrencias || []).filter((o) => !o.resolved);
+    const status = occurrenceWorkshopStatus(open.map((o) => `${o.title || ''} ${o.description || ''}`));
+    if (!status) continue;
+    const key = normalizePlate(f.placaVeiculo) || `FRETE-${f.protocol}`;
+    const known = shop.get(key);
+    shop.set(key, {
+      key,
+      placa: f.placaVeiculo || known?.placa || '',
+      modelo: known?.modelo || '',
+      motorista: f.motoristaNome || known?.motorista || '',
+      status: known?.status || status,
+      label: WORKSHOP_LABEL[known?.status || status],
+      protocol: f.protocol,
+    });
+  }
+  return [...shop.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
 function versionOf(freights: UnifiedFreightRecord[]): string {
   let latest = '';
   for (const f of freights) if (String(f.updatedAtIso || '') > latest) latest = String(f.updatedAtIso || '');
@@ -341,11 +386,14 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
       return;
     }
     const freights = getUnifiedFreightsSnapshot();
-    const version = versionOf(freights);
+    const oficina = buildWorkshop(freights);
+    const version = `${versionOf(freights)}|${oficina.map((o) => `${o.key}:${o.status}:${o.protocol}`).join(',')}`;
     if (String(req.query?.versao || '') === version) {
       res.json({ ok: true, unchanged: true, version });
       return;
     }
+    const byPlate = new Map(oficina.map((o) => [normalizePlate(o.placa), o]));
+    const byProtocol = new Map(oficina.filter((o) => o.protocol).map((o) => [o.protocol, o]));
     const cutoff = new Date(Date.now() - 48 * 3600_000).toISOString().slice(0, 10);
     const rows = freights
       .filter((f) => {
@@ -353,8 +401,17 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
         if (f.situacaoOperacional === 'CONCLUIDO') return String(f.entregaComprovadaEm || f.updatedAtIso || '').slice(0, 10) >= cutoff;
         return true;
       })
-      .map((f) => ({ ...freightSummary(f, false), cliente: f.clienteNomeFantasia || f.cliente }));
-    res.json({ ok: true, version, rows, geradoEmIso: new Date().toISOString() });
+      .map((f) => {
+        const active = f.situacaoOperacional !== 'CONCLUIDO';
+        const shop = active ? byProtocol.get(f.protocol) || (normalizePlate(f.placaVeiculo) ? byPlate.get(normalizePlate(f.placaVeiculo)) : undefined) : undefined;
+        return {
+          ...freightSummary(f, false),
+          cliente: f.clienteNomeFantasia || f.cliente,
+          motoristaTelefone: f.motoristaTelefone || '',
+          veiculoStatus: shop?.status || '',
+        };
+      });
+    res.json({ ok: true, version, rows, oficina, geradoEmIso: new Date().toISOString() });
   });
 
   // Capa do cliente (a mesma usada em Fretes Ativos)

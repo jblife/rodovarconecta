@@ -172,6 +172,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           }
           if (
             fleetVehicle.statusOperacional === 'MANUTENCAO' ||
+            fleetVehicle.statusOperacional === 'QUEBRADO' ||
             fleetVehicle.statusOperacional === 'INDISPONIVEL'
           ) {
             res.status(409).json({

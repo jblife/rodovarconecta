@@ -45,14 +45,65 @@ export function useSceneClock(accelerated: boolean) {
   return minutes;
 }
 
+export interface SceneWorkshopVehicle {
+  key: string;
+  placa: string;
+  label: string;
+  status: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
+  protocol: string;
+}
+
+/** Oficina na beira da estrada: veículos quebrados, em manutenção ou parados ficam aqui. */
+function Workshop({ vehicles, focusKey, night }: { vehicles: SceneWorkshopVehicle[]; focusKey: string; night: boolean }) {
+  const sorted = [...vehicles].sort((a, b) => Number(b.key === focusKey) - Number(a.key === focusKey));
+  const shown = sorted.slice(0, 2);
+  const extra = vehicles.length - shown.length;
+  return (
+    <div className={`rs-shop ${vehicles.length ? 'is-busy' : ''}`}>
+      <div className="rs-shop-roof">
+        <span className="rs-shop-sign">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" fill="currentColor" /></svg>
+          MANUTENÇÃO
+        </span>
+        {vehicles.length > 0 && <i className="rs-shop-beacon" />}
+      </div>
+      <div className="rs-shop-bay">
+        <div className="rs-shop-door" />
+        {shown.length === 0 && <span className="rs-shop-free">Oficina livre</span>}
+        <div className="rs-shop-slots">
+          {shown.map((v, i) => (
+            <div
+              key={v.key}
+              className={`rs-shop-slot is-${v.status.toLowerCase()} ${v.key === focusKey ? 'is-focus' : ''}`}
+              style={{ animationDelay: `${i * 0.6}s` }}
+            >
+              <span className="rs-shop-tag">
+                <b>{v.placa || v.protocol}</b> {v.label}
+              </span>
+              <div className="rs-shop-truck">
+                <RodovarTruck kind={TRUCK_KINDS[(v.key.length + i) % TRUCK_KINDS.length]} colorIndex={i} night={night} />
+                {v.status === 'QUEBRADO' && <i className="rs-shop-smoke" />}
+                <i className="rs-shop-hazard" />
+              </div>
+            </div>
+          ))}
+        </div>
+        {extra > 0 && <span className="rs-shop-more">+{extra} na oficina</span>}
+      </div>
+    </div>
+  );
+}
+
 export function RoadScene({
   minutes,
   weather,
   highlight,
+  workshop = [],
 }: {
   minutes: number;
   weather: SceneWeather | null;
-  highlight?: { protocol: string; label: string; tone: string; kindIndex: number } | null;
+  highlight?: { protocol: string; label: string; tone: string; kindIndex: number; workshopKey?: string } | null;
+  workshop?: SceneWorkshopVehicle[];
 }) {
   const sky = useMemo(() => skyAt(minutes), [minutes]);
   const w = weather || { kind: 'clear' as const, intensity: 0, windKmh: 8 };
@@ -107,6 +158,7 @@ export function RoadScene({
           </span>
         ))}
       </div>
+      <Workshop vehicles={workshop} focusKey={highlight?.workshopKey || ''} night={night} />
       <div className="rs-road">
         <div className="rs-guard" />
         <div className="rs-lane rs-lane--edge-top" />
@@ -132,7 +184,7 @@ export function RoadScene({
               </div>
             </div>
           ))}
-          {highlight && (
+          {highlight && !highlight.workshopKey && (
             <div className={`rs-vehicle rs-vehicle--hero tone-${highlight.tone}`}>
               <div className="rs-body">
                 <span className="rs-hero-tag">

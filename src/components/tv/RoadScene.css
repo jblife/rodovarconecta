@@ -86,6 +86,37 @@
 .rs-hero-tag::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:7px solid transparent;border-top-color:var(--tone,#FFD400)}
 .tone-route{--tone:#34d399}.tone-pickup{--tone:#fbbf24}.tone-prep{--tone:#60a5fa}.tone-done{--tone:#2dd4bf}.tone-alert{--tone:#f87171}.tone-deal{--tone:#94a3b8}
 
+/* Oficina MANUTENÇÃO: veículos quebrados, em manutenção ou parados saem da estrada */
+.rs-shop{position:absolute;right:2%;bottom:35%;z-index:1;width:clamp(250px,28vw,560px);height:62%;display:flex;flex-direction:column;filter:brightness(calc(1 - var(--dark) * .35))}
+.rs-shop-roof{position:relative;flex:0 0 26%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#3a4150,#262b35);clip-path:polygon(4% 100%,0 38%,50% 0,100% 38%,96% 100%);border-bottom:4px solid #FFD400}
+.rs-shop-sign{display:inline-flex;align-items:center;gap:.4em;margin-top:6%;padding:.18em .7em;border-radius:6px;background:#0b0f17;border:2px solid #FFD400;color:#FFD400;font:900 clamp(10px,1.05vw,21px)/1 Inter,Arial,sans-serif;letter-spacing:.14em;box-shadow:0 0 18px -4px rgba(255,212,0,.8)}
+.rs-shop-sign svg{width:1.15em;height:1.15em}
+.is-night .rs-shop-sign{text-shadow:0 0 8px rgba(255,212,0,.9)}
+.rs-shop-beacon{position:absolute;right:16%;top:30%;width:clamp(8px,.8vw,15px);aspect-ratio:1;border-radius:50%;background:#ff8a00;box-shadow:0 0 12px 5px rgba(255,138,0,.7);animation:rs-beacon 1s steps(2,end) infinite}
+@keyframes rs-beacon{50%{opacity:.15;box-shadow:none}}
+.rs-shop-bay{position:relative;flex:1;margin:0 4%;background:linear-gradient(180deg,#141922,#0b0e14);border:3px solid #4b5563;border-top:0;overflow:hidden;box-shadow:inset 0 10px 24px rgba(0,0,0,.6)}
+.rs-shop-bay::before{content:'';position:absolute;left:0;right:0;top:0;height:22%;background:radial-gradient(ellipse at 50% 0,rgba(255,240,200,.28),transparent 70%)}
+.rs-shop-door{position:absolute;left:0;right:0;top:0;height:16%;background:repeating-linear-gradient(180deg,#6b7280 0 5px,#4b5563 5px 7px);border-bottom:3px solid #FFD400}
+.rs-shop-bay::after{content:'';position:absolute;left:0;right:0;bottom:0;height:7px;background:repeating-linear-gradient(135deg,#FFD400 0 10px,#111 10px 20px);opacity:.85}
+.rs-shop-free{position:absolute;inset:auto 0 30% 0;text-align:center;color:#64748b;font:800 clamp(10px,.8vw,15px)/1 Inter,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.rs-shop-slots{position:absolute;left:3%;right:3%;bottom:8px;top:18%;display:flex;align-items:flex-end;justify-content:space-around;gap:4%}
+.rs-shop-slot{position:relative;flex:0 1 48%;display:flex;flex-direction:column;align-items:center;animation:rs-shop-enter 2.6s cubic-bezier(.2,.7,.3,1) both}
+@keyframes rs-shop-enter{from{transform:translateX(-140%);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}
+.rs-shop-truck{position:relative;width:100%}
+.rs-shop-truck .rt-truck{filter:saturate(.75) brightness(.9)}
+.rs-shop .rt-spin{animation:none}
+.rs-shop-tag{margin-bottom:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.2em .55em;border-radius:99px;background:rgba(5,7,13,.9);border:1.5px solid var(--shop,#f59e0b);color:#fff;font:800 clamp(8px,.68vw,14px)/1.2 Inter,Arial,sans-serif}
+.rs-shop-tag b{color:var(--shop,#f59e0b);margin-right:.3em;font-family:'JetBrains Mono',Consolas,monospace}
+.rs-shop-slot.is-quebrado{--shop:#f87171}
+.rs-shop-slot.is-manutencao{--shop:#fbbf24}
+.rs-shop-slot.is-parado{--shop:#94a3b8}
+.rs-shop-slot.is-focus .rs-shop-tag{box-shadow:0 0 16px -2px var(--shop);transform:scale(1.08)}
+.rs-shop-hazard{position:absolute;right:4%;bottom:38%;width:6px;height:6px;border-radius:50%;background:var(--shop,#f59e0b);box-shadow:0 0 8px 3px var(--shop,#f59e0b);animation:rs-beacon .8s steps(2,end) infinite}
+.rs-shop-smoke{position:absolute;right:10%;bottom:70%;width:18%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(200,205,215,.75),rgba(160,165,175,.15) 65%,transparent 70%);animation:rs-smoke 2.4s ease-out infinite}
+.rs-shop-smoke::after{content:'';position:absolute;inset:0;border-radius:50%;background:inherit;animation:rs-smoke 2.4s ease-out 1.2s infinite}
+@keyframes rs-smoke{from{transform:translate(0,0) scale(.4);opacity:.9}to{transform:translate(-30%,-140%) scale(1.6);opacity:0}}
+.rs-shop-more{position:absolute;right:6px;top:20%;padding:.2em .55em;border-radius:99px;background:#FFD400;color:#111;font:900 clamp(8px,.66vw,13px)/1.2 Inter,Arial,sans-serif}
+
 /* Escuridão e clima */
 .rs-night-tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,.15),rgba(2,6,23,.5));opacity:calc(var(--dark) * .9);pointer-events:none;transition:opacity 2s}
 .rs-fog{position:absolute;inset:0;pointer-events:none;opacity:var(--fog-opacity);background:linear-gradient(180deg,rgba(220,226,235,.25),rgba(220,226,235,.75) 55%,rgba(220,226,235,.45));filter:blur(6px);transition:opacity 1.5s;animation:rs-fog 14s ease-in-out infinite alternate}

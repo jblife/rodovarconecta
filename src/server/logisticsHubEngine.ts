@@ -1111,7 +1111,7 @@ export function evaluateIntelligentRoute(params: {
     (v) => v.id === params.veiculoFrotaId || normalizePlate(v.placa) === cleanPlate
   );
   if (fleetVehicle) {
-    if (fleetVehicle.statusOperacional === 'MANUTENCAO' || fleetVehicle.statusOperacional === 'INDISPONIVEL') {
+    if (fleetVehicle.statusOperacional === 'MANUTENCAO' || fleetVehicle.statusOperacional === 'QUEBRADO' || fleetVehicle.statusOperacional === 'INDISPONIVEL') {
       alertasConflito.push({
         id: 'conf-frota-indisponivel',
         severidade: 'BLOQUEIO',
@@ -1317,7 +1317,7 @@ export function registerLogisticsHubRoutes(params: {
       ['RESERVADO', 'EM_COLETA', 'EM_TRANSITO'].includes(v.statusOperacional)
     ).length;
     const emManutencao = enrichedVehicles.filter((v) =>
-      ['MANUTENCAO', 'INDISPONIVEL'].includes(v.statusOperacional)
+      ['MANUTENCAO', 'QUEBRADO', 'INDISPONIVEL'].includes(v.statusOperacional)
     ).length;
     const viagensConcluidasTotal = enrichedVehicles.reduce(
       (acc, v) => acc + (v.totalViagensRealizadas || 0),
@@ -1400,7 +1400,7 @@ export function registerLogisticsHubRoutes(params: {
         String(body.motoristaResponsavelCpf || '').trim().slice(0, 20) || undefined,
       motoristaResponsavelTelefone:
         String(body.motoristaResponsavelTelefone || '').trim().slice(0, 30) || undefined,
-      statusOperacional: (['DISPONIVEL', 'RESERVADO', 'EM_COLETA', 'EM_TRANSITO', 'MANUTENCAO', 'INDISPONIVEL'].includes(
+      statusOperacional: (['DISPONIVEL', 'RESERVADO', 'EM_COLETA', 'EM_TRANSITO', 'MANUTENCAO', 'QUEBRADO', 'INDISPONIVEL'].includes(
         body.statusOperacional
       )
         ? body.statusOperacional
@@ -1507,7 +1507,7 @@ export function registerLogisticsHubRoutes(params: {
     }
     if (
       body.statusOperacional &&
-      ['DISPONIVEL', 'RESERVADO', 'EM_COLETA', 'EM_TRANSITO', 'MANUTENCAO', 'INDISPONIVEL'].includes(
+      ['DISPONIVEL', 'RESERVADO', 'EM_COLETA', 'EM_TRANSITO', 'MANUTENCAO', 'QUEBRADO', 'INDISPONIVEL'].includes(
         body.statusOperacional
       )
     ) {
@@ -1784,7 +1784,7 @@ export function registerLogisticsHubRoutes(params: {
     }
 
     // Regra de bloqueio: não permitir solicitar coleta para veículo em manutenção ou indisponível
-    if (vehicle.statusOperacional === 'MANUTENCAO' || vehicle.statusOperacional === 'INDISPONIVEL') {
+    if (vehicle.statusOperacional === 'MANUTENCAO' || vehicle.statusOperacional === 'QUEBRADO' || vehicle.statusOperacional === 'INDISPONIVEL') {
       res.status(409).json({
         error: `O veículo ${vehicle.codigoInterno} (${vehicle.placa}) está com status "${vehicle.statusOperacional}" e não pode receber novas coletas.`,
         code: 'VEHICLE_UNAVAILABLE',
@@ -1965,6 +1965,7 @@ export function registerLogisticsHubRoutes(params: {
         }
         if (
           vehicle.statusOperacional === 'MANUTENCAO' ||
+          vehicle.statusOperacional === 'QUEBRADO' ||
           vehicle.statusOperacional === 'INDISPONIVEL'
         ) {
           res.status(409).json({

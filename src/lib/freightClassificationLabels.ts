@@ -110,6 +110,11 @@ export const FLEET_STATUS_META: Record<
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
     dotClass: 'bg-rose-500',
   },
+  QUEBRADO: {
+    label: 'Veículo quebrado',
+    badgeClass: 'bg-red-50 text-red-800 border-red-200',
+    dotClass: 'bg-red-600',
+  },
   INDISPONIVEL: {
     label: 'Indisponível',
     badgeClass: 'bg-zinc-200 text-zinc-700 border-zinc-300',

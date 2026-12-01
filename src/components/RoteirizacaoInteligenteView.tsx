@@ -1158,7 +1158,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
                 const st = FLEET_STATUS_META[v.statusOperacional];
                 const isSelected = veiculoFrotaId === v.id;
                 const unavailable =
-                  v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'INDISPONIVEL';
+                  v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'QUEBRADO' || v.statusOperacional === 'INDISPONIVEL';
                 return (
                   <button
                     key={v.id}
