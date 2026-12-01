@@ -1,0 +1,6 @@
+# Nunca enviar para a Vercel
+.env*
+!.env.example
+/data/
+/_dados_sensiveis_fora_do_public/
+/_backup_antes_correcoes_P0/
