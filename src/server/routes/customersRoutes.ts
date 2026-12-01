@@ -1,0 +1,380 @@
+// Página Clientes: carteira de clientes montada automaticamente a partir dos fretes.
+// - Lista: um cartão por cliente (agrupa por CNPJ; sem CNPJ, pelo nome), com a última entrega.
+// - Ficha: dados cadastrais, histórico completo de fretes e o que o Monitoramento registrou.
+// - Canhotos: só comprovantes de entrega, servidos com a permissão da página.
+// - "Tempo real": a lista traz uma versão; o navegador pergunta a cada poucos segundos se mudou.
+import type { Express } from 'express';
+import fs from 'node:fs';
+import type { RouteContext } from './routeContext.ts';
+import type { AuthenticatedRequest } from '../serverTypes.ts';
+import type { Employee, UnifiedFreightRecord } from '../../types/index.ts';
+import { canViewFinancialValuesAndStats, hasPagePermission } from '../../lib/permissions.ts';
+import {
+  freightAttachmentDiskPath,
+  getFreightSubDocSnapshot,
+  getUnifiedFreightsSnapshot,
+  isFreightDeliveryProof,
+} from '../unifiedFreightEngine.ts';
+import { customerCoverKey } from '../customerCovers.ts';
+import { getSystemAssetFromNeon } from '../../../neon.ts';
+
+export const OPERATIONAL_LABEL: Record<string, string> = {
+  NAO_ENVIADO: 'Em negociação',
+  DISPONIVEL_FILA: 'Na fila da Expedição',
+  RECEBIDO: 'Recebido pela Expedição',
+  EM_PREPARACAO: 'Em preparação',
+  AGUARDANDO_FECHAMENTO: 'Aguardando fechamento',
+  DEVOLVIDO_CORRECAO: 'Devolvido para correção',
+  FECHADO: 'Fechado',
+  LIBERADO_MONITORAMENTO: 'Liberado ao Monitoramento',
+  AGUARDANDO_COLETA: 'Aguardando coleta',
+  EM_TRANSPORTE: 'Em transporte',
+  CONCLUIDO: 'Entregue',
+  CANCELADO: 'Cancelado',
+};
+
+export const MONITORING_LABEL: Record<string, string> = {
+  NOVO_PARA_CARREGAR: 'Novo para carregar',
+  EM_DESLOCAMENTO_COLETA: 'Indo para a coleta',
+  NO_LOCAL_COLETA: 'No local da coleta',
+  CARREGADO_EM_TRANSPORTE: 'Carregado, em viagem',
+  NO_LOCAL_ENTREGA: 'No local da entrega',
+  ENTREGUE: 'Entregue',
+  FINALIZADO: 'Finalizado',
+  DEVOLVIDO_EXPEDICAO: 'Devolvido à Expedição',
+  NAO_LIBERADO: 'Ainda na Expedição',
+  CANCELADO: 'Cancelado',
+};
+
+const ACTIVE = new Set(['LIBERADO_MONITORAMENTO', 'AGUARDANDO_COLETA', 'EM_TRANSPORTE']);
+const IN_PREP = new Set(['NAO_ENVIADO', 'DISPONIVEL_FILA', 'RECEBIDO', 'EM_PREPARACAO', 'AGUARDANDO_FECHAMENTO', 'DEVOLVIDO_CORRECAO', 'FECHADO']);
+
+/** Quem vê a página Clientes: Comercial, Expedição, Monitoramento, Financeiro, Diretoria, Gerentes e Admin. */
+export function canViewCustomers(u: Employee | null | undefined): boolean {
+  return hasPagePermission(u, 'clientes');
+}
+
+function normName(v?: string) {
+  return String(v || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+}
+const digits = (v?: string) => String(v || '').replace(/\D/g, '');
+const docOf = (f: Partial<UnifiedFreightRecord>) => {
+  const d = digits(f.clienteCnpj || (f as any).remetenteCnpjCpf);
+  return d.length >= 11 ? d : '';
+};
+const dayOf = (f: Partial<UnifiedFreightRecord>) =>
+  String(f.entregaComprovadaEm || f.dataColetaIso || f.createdAtIso || '').slice(0, 10);
+
+/** Agrupa os fretes por cliente: mesmo CNPJ = mesmo cliente; sem CNPJ, o nome liga ao CNPJ já conhecido. */
+export function groupFreightsByCustomer(freights: UnifiedFreightRecord[]): Map<string, UnifiedFreightRecord[]> {
+  const docByName = new Map<string, string>();
+  for (const f of freights) {
+    const d = docOf(f);
+    const n = normName(f.cliente);
+    if (d && n && !docByName.has(n)) docByName.set(n, d);
+  }
+  const groups = new Map<string, UnifiedFreightRecord[]>();
+  for (const f of freights) {
+    const n = normName(f.cliente);
+    if (!n && !docOf(f)) continue;
+    const d = docOf(f) || docByName.get(n) || '';
+    const key = d ? `doc-${d}` : `nm-${n.toLowerCase().replace(/\s+/g, '-').slice(0, 80)}`;
+    const list = groups.get(key);
+    if (list) list.push(f);
+    else groups.set(key, [f]);
+  }
+  return groups;
+}
+
+const newestFirst = (a: UnifiedFreightRecord, b: UnifiedFreightRecord) =>
+  dayOf(b).localeCompare(dayOf(a)) || String(b.updatedAtIso || '').localeCompare(String(a.updatedAtIso || ''));
+
+function pickProfile(list: UnifiedFreightRecord[]) {
+  const sorted = [...list].sort((a, b) => String(b.updatedAtIso || '').localeCompare(String(a.updatedAtIso || '')));
+  const pick = (fn: (f: UnifiedFreightRecord) => unknown) => {
+    for (const f of sorted) {
+      const v = fn(f);
+      if (v) return String(v);
+    }
+    return '';
+  };
+  return {
+    nome: pick((f) => f.cliente),
+    nomeFantasia: pick((f) => f.clienteNomeFantasia),
+    cnpj: pick((f) => f.clienteCnpj || (f as any).remetenteCnpjCpf),
+    contato: pick((f) => f.clienteResponsavel || f.clienteContato),
+    telefone: pick((f) => f.clienteTelefone || (f as any).remetenteTelefone),
+    email: pick((f) => f.clienteEmail),
+    endereco: pick((f) => f.clienteEndereco || (f as any).remetenteEndereco || f.enderecoColeta),
+    observacoes: pick((f) => f.clienteObservacoes),
+  };
+}
+
+function topValue(values: string[]): string {
+  const count = new Map<string, number>();
+  for (const v of values) if (v) count.set(v, (count.get(v) || 0) + 1);
+  let best = '';
+  let n = 0;
+  for (const [v, c] of count) if (c > n) (best = v), (n = c);
+  return best;
+}
+
+export function freightSummary(f: UnifiedFreightRecord, showValues: boolean) {
+  return {
+    id: f.id,
+    protocol: f.protocol,
+    empresaMarca: f.empresaMarca,
+    situacao: f.situacaoOperacional,
+    situacaoLabel: OPERATIONAL_LABEL[f.situacaoOperacional] || f.situacaoOperacional,
+    monitoramento: f.situacaoMonitoramento || '',
+    monitoramentoLabel: f.situacaoMonitoramento ? MONITORING_LABEL[f.situacaoMonitoramento] || f.situacaoMonitoramento : '',
+    origem: f.origemCidadeUf,
+    destino: f.destinoCidadeUf,
+    dataColetaIso: f.dataColetaIso,
+    entregaPrevistaIso: f.dataEntregaPrevistaIso,
+    entregaComprovadaEm: f.entregaComprovadaEm || '',
+    motorista: f.motoristaNome || '',
+    placa: f.placaVeiculo || '',
+    tipoCarga: f.tipoCarga || '',
+    pesoKg: Number(f.pesoKg || 0),
+    cte: f.cteControle?.numero || '',
+    ultimaLocalizacao: (f as any).ultimaLocalizacaoInformada || '',
+    ultimaLocalizacaoEm: (f as any).ultimaLocalizacaoAtualizadaEm || '',
+    ocorrenciasAbertas: Number(f.ocorrenciasAbertasCount || 0),
+    atualizadoEm: f.updatedAtIso || '',
+    valorCentavos: showValues ? Number(f.valorCobradoClienteCentavos || 0) : null,
+  };
+}
+
+export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], showValues: boolean, coverKeys: Set<string>) {
+  const valid = list.filter((f) => f.situacaoOperacional !== 'CANCELADO');
+  const sorted = [...valid].sort(newestFirst);
+  const profile = pickProfile(list);
+  const delivered = sorted.filter((f) => f.situacaoOperacional === 'CONCLUIDO');
+  const active = sorted.filter((f) => ACTIVE.has(f.situacaoOperacional));
+  const lastActivity = list.reduce((m, f) => (String(f.updatedAtIso || '') > m ? String(f.updatedAtIso || '') : m), '');
+  const lastDay = sorted[0] ? dayOf(sorted[0]) : '';
+  const daysSince = lastDay ? Math.floor((Date.now() - Date.parse(lastDay + 'T12:00:00Z')) / 86_400_000) : 9999;
+  return {
+    key,
+    ...profile,
+    cidadeBase: topValue(valid.map((f) => f.origemCidadeUf)),
+    destinoFrequente: topValue(valid.map((f) => f.destinoCidadeUf)),
+    totalFretes: valid.length,
+    emAndamento: active.length,
+    emPreparacao: sorted.filter((f) => IN_PREP.has(f.situacaoOperacional)).length,
+    entregues: delivered.length,
+    ocorrenciasAbertas: active.reduce((s, f) => s + Number(f.ocorrenciasAbertasCount || 0), 0),
+    primeiroFreteIso: sorted.length ? dayOf(sorted[sorted.length - 1]) : '',
+    ultimaAtividadeIso: lastActivity,
+    status: active.length > 0 ? 'EM_ROTA' : daysSince <= 90 ? 'ATIVO' : 'INATIVO',
+    temCapa: coverKeys.has(customerCoverKey(profile.nome)),
+    ultimoFrete: sorted[0] ? freightSummary(sorted[0], showValues) : null,
+    ultimaEntrega: delivered[0] ? freightSummary(delivered[0], showValues) : null,
+    faturamentoCentavos: showValues ? valid.reduce((s, f) => s + Number(f.valorCobradoClienteCentavos || 0), 0) : null,
+  };
+}
+
+function versionOf(freights: UnifiedFreightRecord[]): string {
+  let latest = '';
+  for (const f of freights) if (String(f.updatedAtIso || '') > latest) latest = String(f.updatedAtIso || '');
+  return `${freights.length}:${latest}`;
+}
+
+function canhotosOf(freightId: string) {
+  const sub = getFreightSubDocSnapshot(freightId);
+  return (sub?.anexos || [])
+    .filter((a) => isFreightDeliveryProof(a))
+    .map((a) => ({
+      id: a.id,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      isImage: /^image\//.test(a.mimeType || ''),
+      enviadoEm: a.uploadedAtFormatted || '',
+      enviadoPor: a.uploadedByName || '',
+      conferido: Boolean(a.conferido),
+      conferidoPor: a.conferidoPorNome || '',
+    }));
+}
+
+export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
+  const { dbState, requireApprovedSession } = ctx;
+  const covers = (): { key: string; dataUrl: string }[] => (Array.isArray((dbState as any).customerCovers) ? (dbState as any).customerCovers : []);
+
+  app.get('/api/clientes', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) {
+      res.status(403).json({ error: 'Sem permissão para a página Clientes.' });
+      return;
+    }
+    const freights = getUnifiedFreightsSnapshot();
+    const version = versionOf(freights);
+    if (String(req.query?.versao || '') === version) {
+      res.json({ ok: true, unchanged: true, version });
+      return;
+    }
+    const showValues = canViewFinancialValuesAndStats(user);
+    const coverKeys = new Set(covers().map((c) => c.key));
+    const customers = [...groupFreightsByCustomer(freights)].map(([key, list]) => buildCustomerCard(key, list, showValues, coverKeys));
+    customers.sort((a, b) => b.ultimaAtividadeIso.localeCompare(a.ultimaAtividadeIso));
+    res.json({ ok: true, version, showValues, customers, geradoEmIso: new Date().toISOString() });
+  });
+
+  // Ficha do cliente: histórico completo + canhotos da última entrega
+  app.get('/api/clientes/:key', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) {
+      res.status(403).json({ error: 'Sem permissão para a página Clientes.' });
+      return;
+    }
+    const key = String(req.params.key || '');
+    const list = groupFreightsByCustomer(getUnifiedFreightsSnapshot()).get(key);
+    if (!list) {
+      res.status(404).json({ error: 'Cliente não encontrado.' });
+      return;
+    }
+    const showValues = canViewFinancialValuesAndStats(user);
+    const card = buildCustomerCard(key, list, showValues, new Set(covers().map((c) => c.key)));
+    const freights = [...list].sort(newestFirst).slice(0, 500).map((f) => freightSummary(f, showValues));
+    const lastDelivered = card.ultimaEntrega;
+    res.json({
+      ok: true,
+      showValues,
+      cliente: card,
+      fretes: freights,
+      canhotosUltimaEntrega: lastDelivered ? canhotosOf(lastDelivered.id) : [],
+    });
+  });
+
+  // Tudo o que foi registrado em um frete do cliente (linha do tempo, ocorrências, canhotos)
+  app.get('/api/clientes/frete/:freightId', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) {
+      res.status(403).json({ error: 'Sem permissão para a página Clientes.' });
+      return;
+    }
+    const freight = getUnifiedFreightsSnapshot().find((f) => f.id === String(req.params.freightId || ''));
+    if (!freight) {
+      res.status(404).json({ error: 'Frete não encontrado.' });
+      return;
+    }
+    const sub = getFreightSubDocSnapshot(freight.id);
+    res.json({
+      ok: true,
+      frete: freightSummary(freight, canViewFinancialValuesAndStats(user)),
+      linhaDoTempo: [...(sub?.historico || [])]
+        .sort((a, b) => String(b.timestampIso).localeCompare(String(a.timestampIso)))
+        .slice(0, 120)
+        .map((h) => ({
+          id: h.id,
+          quando: h.timestampFormatted,
+          quandoIso: h.timestampIso,
+          quem: h.actorName,
+          setor: h.actorSector,
+          tipo: h.eventType,
+          resumo: h.summary,
+          motivo: h.reason || '',
+        })),
+      ocorrencias: (sub?.ocorrencias || []).map((o) => ({
+        id: o.id,
+        titulo: o.title,
+        descricao: o.description,
+        gravidade: o.severity,
+        resolvida: o.resolved,
+        criadaEm: o.createdAtFormatted,
+        criadaPor: o.createdByName,
+        resolvidaEm: o.resolvedAtFormatted || '',
+      })),
+      canhotos: canhotosOf(freight.id),
+    });
+  });
+
+  // Arquivo do canhoto (só comprovantes de entrega)
+  app.get('/api/clientes/canhoto/:freightId/:attId', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) {
+      res.status(403).json({ error: 'Sem permissão.' });
+      return;
+    }
+    const sub = getFreightSubDocSnapshot(String(req.params.freightId || ''));
+    const att = sub?.anexos.find((a) => a.id === String(req.params.attId || ''));
+    if (!att || !isFreightDeliveryProof(att)) {
+      res.status(404).json({ error: 'Canhoto não encontrado.' });
+      return;
+    }
+    let buffer: Buffer | null = null;
+    const disk = freightAttachmentDiskPath(att.storageName);
+    try {
+      if (fs.existsSync(disk)) buffer = fs.readFileSync(disk);
+    } catch {
+      buffer = null;
+    }
+    if (!buffer) {
+      const asset = await getSystemAssetFromNeon(att.storageName.split(/[\\/]/).pop() || '').catch(() => null);
+      buffer = asset?.buffer || null;
+    }
+    if (!buffer) {
+      res.status(404).json({ error: 'Arquivo do canhoto indisponível.' });
+      return;
+    }
+    res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(att.fileName)}`);
+    res.send(buffer);
+  });
+
+  // Painel TV (estilo aeroporto): fretes em andamento, em preparação e entregues nas últimas 48h
+  app.get('/api/painel-fretes', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!hasPagePermission(user, 'painel_tv')) {
+      res.status(403).json({ error: 'Sem permissão para o Painel de Fretes.' });
+      return;
+    }
+    const freights = getUnifiedFreightsSnapshot();
+    const version = versionOf(freights);
+    if (String(req.query?.versao || '') === version) {
+      res.json({ ok: true, unchanged: true, version });
+      return;
+    }
+    const cutoff = new Date(Date.now() - 48 * 3600_000).toISOString().slice(0, 10);
+    const rows = freights
+      .filter((f) => {
+        if (f.situacaoOperacional === 'CANCELADO') return false;
+        if (f.situacaoOperacional === 'CONCLUIDO') return String(f.entregaComprovadaEm || f.updatedAtIso || '').slice(0, 10) >= cutoff;
+        return true;
+      })
+      .map((f) => ({ ...freightSummary(f, false), cliente: f.clienteNomeFantasia || f.cliente }));
+    res.json({ ok: true, version, rows, geradoEmIso: new Date().toISOString() });
+  });
+
+  // Capa do cliente (a mesma usada em Fretes Ativos)
+  app.get('/api/clientes/:key/capa', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) {
+      res.sendStatus(403);
+      return;
+    }
+    const list = groupFreightsByCustomer(getUnifiedFreightsSnapshot()).get(String(req.params.key || ''));
+    const nome = list ? pickProfile(list).nome : '';
+    const cover = covers().find((c) => c.key === customerCoverKey(nome));
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(cover?.dataUrl || ''));
+    if (!m) {
+      res.sendStatus(404);
+      return;
+    }
+    res.setHeader('Content-Type', m[1]);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.send(Buffer.from(m[2], 'base64'));
+  });
+}

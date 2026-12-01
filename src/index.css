@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', Arial, sans-serif;
+    --font-display: 'Inter', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #080B0D;
+    color: #15191D;
+  }
+}
+
+.font-brand {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
+}
+
+.font-condensed {
+  font-family: 'Barlow Condensed', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}
+
+@keyframes rvMenuEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rv-menu-enter {
+  animation: rvMenuEnter 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-menu-enter {
+    animation: none !important;
+  }
+}
+
+/* iPhone/iPad: campos com letra menor que 16px fazem o Safari dar zoom ao tocar.
+   Fixamos 16px só no iOS para manter o layout do computador e do Android. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ===== Celular (Android e iOS): nada pode passar da largura da tela ===== */
+@media (max-width: 767px) {
+  /* Seletores com opções longas não alargam a linha: encolhem e mostram reticências */
+  select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .inline-flex:has(> select), .flex:has(> select) { max-width: 100%; min-width: 0; }
+  /* Itens flexíveis podem encolher até caber (evita linhas de filtros mais largas que a tela) */
+  .flex-1:not([class*="min-w-"]) { min-width: 0; }
+  /* Grupo com largura mínima definida ocupa a linha inteira no celular */
+  .flex-wrap > .flex-1[class*="min-w-"] { flex-basis: 100%; min-width: 0; }
+  .flex-wrap > * { max-width: 100%; }
+  /* Mídia e tabelas nunca estouram a tela */
+  img, video, canvas, iframe { max-width: 100%; }
+  /* Textos longos (e-mails, protocolos, links) quebram em vez de empurrar a página */
+  h1, h2, h3, h4, p, td, th, dd, li, label { overflow-wrap: anywhere; }
+  /* Toque mais confortável e sem atraso de 300 ms */
+  button, a, [role='button'], select, input, textarea { touch-action: manipulation; }
+}
+/* Telas com recorte (iPhone com notch / Android com barra de gestos) */
+@supports (padding: max(0px)) {
+  .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+}
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

@@ -1,0 +1,42 @@
+node_modules/
+/build/
+/dist/
+/coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.aistudio/
+.vercel/
+/data/
+!src/data/
+!src/data/**
+!api/
+!api/index.js
+!src/server/embeddedDataSeed.ts
+
+# Dados sensíveis e backups locais (nunca versionar nem publicar)
+/_dados_sensiveis_fora_do_public/
+/_backup_antes_correcoes_P0/
+
+# Backups do portal e pastas de restauração
+/backups/
+/data-antes-restauracao-*/
+/data-restaurando-*/
+/_backup*/
+
+# Ferramentas locais
+/graphify-out/
+.claude/settings.local.json
+*.bak
+*.tmp.ts
+
+# Arquivos enviados pelos usuários (fotos de perfil etc.) — ficam só no servidor
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# Sistema operacional / editores
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
