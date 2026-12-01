@@ -1015,6 +1015,29 @@ async function syncLocalDataToNeon(client: any): Promise<void> {
       ).catch(() => {});
     }
 
+    // Histórico de auditoria (quem fez o quê): leva o registro completo para o banco novo
+    const auditLogs = Array.isArray(dbRaw.auditLogs) ? dbRaw.auditLogs : [];
+    for (const log of auditLogs) {
+      if (!log || !log.id || !log.action) continue;
+      await client.query(
+        `INSERT INTO rodovar_audit_logs (
+           id, actor_id, actor_name, actor_role, action, details, ip_address, timestamp_iso, timestamp_formatted
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          String(log.id).slice(0, 64),
+          log.actorId ? String(log.actorId).slice(0, 64) : null,
+          log.actorName || log.actor ? String(log.actorName || log.actor).slice(0, 255) : null,
+          log.actorRole ? String(log.actorRole).slice(0, 64) : 'FUNCIONARIO',
+          String(log.action).slice(0, 100),
+          log.details ? String(log.details) : null,
+          log.ip ? String(log.ip).slice(0, 64) : null,
+          String(log.timestampIso || new Date().toISOString()),
+          String(log.timestampFormatted || log.timestamp || ''),
+        ]
+      ).catch(() => {});
+    }
+
     await client.query(
       `INSERT INTO rodovar_state_store (key, payload, updated_at)
        VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)

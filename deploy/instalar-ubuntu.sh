@@ -68,6 +68,8 @@ if [[ -n "$DATA_ARCHIVE" ]]; then
     RH_KEY_HEX="$(od -An -tx1 -v "$APP_DIR/data/rh-external/encryption.key" | tr -d ' \n')"
   fi
   rm -f "$APP_DIR/data/.session-secret"
+  # Nunca deixar no servidor listas de senhas iniciais em texto nem cópias .bak
+  rm -f "$APP_DIR"/data/senhas-iniciais-*.json "$APP_DIR"/data/*.bak
   echo "Dados restaurados em $APP_DIR/data"
 else
   echo "Sem arquivo de dados: o portal começa vazio (administrador inicial criado na 1ª inicialização)."
