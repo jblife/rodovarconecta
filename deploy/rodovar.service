@@ -1,0 +1,21 @@
+[Unit]
+Description=RODOVAR CONECTA
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rodovar
+WorkingDirectory=/opt/rodovar/app
+EnvironmentFile=/opt/rodovar/app/.env
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+# Dá tempo de gravar o que está pendente no disco e no banco ao parar
+TimeoutStopSec=60
+KillSignal=SIGTERM
+LimitNOFILE=65536
+# Uma única instância (não use cluster/várias réplicas)
+
+[Install]
+WantedBy=multi-user.target

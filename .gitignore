@@ -40,3 +40,5 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+# Logs do monitor do servidor (Windows)
+/logs/
