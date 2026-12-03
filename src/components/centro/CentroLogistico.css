@@ -1,0 +1,44 @@
+/* Centro Logístico RODOVAR — animações e detalhes visuais */
+@keyframes lc-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lc-rise-in { from { opacity: 0; transform: translateY(14px) scale(.985) } to { opacity: 1; transform: none } }
+@keyframes lc-pulse-kf { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .55) } 50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0) } }
+@keyframes lc-dash { to { stroke-dashoffset: -40 } }
+@keyframes lc-belt { to { background-position: 48px 0 } }
+@keyframes lc-glow { 0%, 100% { opacity: .55 } 50% { opacity: 1 } }
+@keyframes lc-count { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
+
+.lc-fade { animation: lc-fade-in .18s ease-out both }
+.lc-rise { animation: lc-rise-in .28s cubic-bezier(.2, .8, .2, 1) both }
+.lc-pulse { animation: lc-pulse-kf 1.6s ease-in-out infinite }
+.lc-stagger > * { animation: lc-rise-in .4s cubic-bezier(.2, .8, .2, 1) both }
+.lc-stagger > *:nth-child(2) { animation-delay: .04s } .lc-stagger > *:nth-child(3) { animation-delay: .08s }
+.lc-stagger > *:nth-child(4) { animation-delay: .12s } .lc-stagger > *:nth-child(5) { animation-delay: .16s }
+.lc-stagger > *:nth-child(6) { animation-delay: .2s } .lc-stagger > *:nth-child(7) { animation-delay: .24s }
+.lc-stagger > *:nth-child(8) { animation-delay: .28s } .lc-stagger > *:nth-child(9) { animation-delay: .32s }
+.lc-num { animation: lc-count .5s ease-out both }
+
+.lc-hero {
+  background:
+    radial-gradient(circle at 88% -10%, rgba(255, 212, 0, .28), transparent 42%),
+    radial-gradient(circle at 10% 120%, rgba(56, 189, 248, .18), transparent 45%),
+    linear-gradient(125deg, #050a14 0%, #0f1b30 55%, #18263f 100%);
+}
+/* Esteira animada no rodapé do cabeçalho */
+.lc-belt { height: 8px; background: repeating-linear-gradient(90deg, #FFD400 0 24px, #111827 24px 48px); animation: lc-belt 1.2s linear infinite; opacity: .9 }
+
+/* Galpão: piso com textura sutil */
+.lc-floor {
+  background-color: #0b1220;
+  background-image: linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.lc-cell { transition: transform .15s ease, box-shadow .15s ease }
+.lc-cell:hover { transform: translateY(-2px) scale(1.06); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .7); z-index: 2 }
+.lc-cell.is-selected { outline: 3px solid #FFD400; outline-offset: 2px }
+
+.lc-route { stroke-dasharray: 8 6; animation: lc-dash 1.4s linear infinite }
+.lc-pin-glow { animation: lc-glow 2s ease-in-out infinite }
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-fade, .lc-rise, .lc-pulse, .lc-stagger > *, .lc-num, .lc-belt, .lc-route, .lc-pin-glow { animation: none !important }
+}

@@ -1,3 +1,5 @@
+import { ViagemBadge } from './viagens/ViagemBadge';
+import { ViagensPainel } from './viagens/ViagensPainel';
 import { isManagerRole } from '../lib/permissions';
 import {
   buildAndValidatePaymentConfig,
@@ -1959,6 +1961,9 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
         </div>
       </div>
 
+      {/* Viagens consolidadas: um motorista com fretes de vários vendedores */}
+      <ViagensPainel currentUser={currentUser} modo="EXPEDICAO" />
+
       {/* Error Banner */}
       {errorMsg && (
         <div className="bg-red-50 border border-red-200 text-red-900 rounded-xl p-3 text-xs font-bold flex items-start justify-between gap-2">
@@ -2272,7 +2277,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                                 isSelected ? 'border-[#FFD400]' : 'border-transparent'
                               }`}
                             >
-                              <p className="font-black text-[#15191D] text-xs">{f.protocol}</p>
+                              <p className="font-black text-[#15191D] text-xs">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></p>
                               <p className="text-[10px] text-gray-400">
                                 Com.: {f.comercialResponsavelNome.split(' ')[0]}
                               </p>
@@ -2503,7 +2508,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           <div className="flex items-center justify-between">
                             <span className="bg-[#080B0D] text-[#FFD400] text-[11px] font-black px-2 py-0.5 rounded">
                               {f.protocol}
-                            </span>
+                            </span><ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
                             <span className="text-[10px] font-extrabold text-gray-600">
                               {verifCount}/5 verificações
                             </span>
@@ -2757,7 +2762,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                     <span className="text-slate-400">Protocolo</span>
                     <span className="text-slate-400">Comercial</span>
                     <span className="text-slate-400">Coleta</span>
-                    <strong className="font-extrabold tabular-nums">{selectedFreight.protocol}</strong>
+                    <strong className="font-extrabold tabular-nums">{selectedFreight.protocol}</strong><ViagemBadge protocolo={selectedFreight.viagemProtocolo} ordem={selectedFreight.viagemOrdem} />
                     <strong className="font-extrabold truncate max-w-[160px]">
                       {selectedFreight.comercialResponsavelNome || '—'}
                     </strong>

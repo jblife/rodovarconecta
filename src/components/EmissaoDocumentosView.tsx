@@ -1,7 +1,9 @@
 // Emissão de Documentos: fila de fretes carregados aguardando CT-e, MDF-e e CIOT.
 // Fluxo macro: Expedição ➔ Monitoramento ➔ Emissão de Documento ➔ Monitoramento ➔ Financeiro.
+// Depois da entrega, a mesma Emissão encerra o MDF-e e dá baixa no CT-e (aba "Baixas pendentes").
+import { ViagemBadge } from './viagens/ViagemBadge';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, FileCheck2, MapPin, MinusCircle, Package, RefreshCw, RotateCcw, Timer, Truck, User, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, FileCheck2, FileX2, MapPin, MinusCircle, Package, RefreshCw, RotateCcw, Timer, Truck, User, X } from 'lucide-react';
 import type { EmissionDocType, Employee, FreightDocumentEmission } from '../types';
 import { getAuthHeaders } from '../lib/serverApi';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
@@ -32,6 +34,9 @@ interface EmissionRow {
   emissao: FreightDocumentEmission;
   pendentes: EmissionDocType[];
   esperaMin: number;
+  /** Carga entregue: falta encerrar o MDF-e e dar baixa no CT-e. */
+  baixaPendente?: boolean;
+  viagemProtocolo?: string;
 }
 
 const MODALIDADE: Record<string, string> = {
@@ -139,11 +144,67 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
   );
 }
 
+/** Registro da baixa: encerramento do MDF-e e baixa do CT-e, feitos por quem emitiu. */
+function BaixaBox({ row, onSaved }: { row: EmissionRow; onSaved: () => void }) {
+  const [obs, setObs] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const b = row.emissao.baixa;
+  if (b) {
+    return (
+      <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+        Baixa registrada: MDF-e encerrado e CT-e baixado por {b.feitaPorNome} em {b.feitaEmFormatado}.{b.observacao ? ` Obs: ${b.observacao}` : ''}
+      </p>
+    );
+  }
+  if (!row.baixaPendente) return null;
+  const save = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await postJson(`/api/emissao/${encodeURIComponent(row.id)}/baixa`, { observacao: obs });
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Falha ao registrar a baixa.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+      <p className="text-[11px] font-black text-amber-900 flex items-center gap-1">
+        <FileX2 className="w-4 h-4" /> Carga entregue: encerre o MDF-e{row.emissao.docs.MDFE.numero ? ` nº ${row.emissao.docs.MDFE.numero}` : ''} e dê baixa no CT-e{row.emissao.docs.CTE.numero ? ` nº ${row.emissao.docs.CTE.numero}` : ''} no sistema emissor.
+      </p>
+      {confirm ? (
+        <>
+          <input
+            value={obs}
+            onChange={(e) => setObs(e.target.value)}
+            maxLength={300}
+            placeholder="Observação (opcional): protocolo do encerramento, etc."
+            className="w-full text-xs border border-amber-300 rounded-lg px-2 py-1.5 bg-white"
+          />
+          <div className="flex gap-1.5">
+            <button type="button" disabled={busy} onClick={() => void save()} className="text-[11px] font-black px-3 py-1.5 rounded-lg bg-[#080B0D] text-[#FFD400] disabled:opacity-60">
+              {busy ? 'Salvando...' : 'Confirmar: MDF-e encerrado e CT-e baixado'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-gray-300 bg-white">Cancelar</button>
+          </div>
+        </>
+      ) : (
+        <button type="button" onClick={() => setConfirm(true)} className="text-[11px] font-black px-3 py-1.5 rounded-lg bg-[#080B0D] text-[#FFD400]">Registrar baixa</button>
+      )}
+      {err && <p className="text-[11px] font-bold text-red-700">{err}</p>}
+    </div>
+  );
+}
+
 export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }) {
   const [rows, setRows] = useState<EmissionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'PENDENTES' | 'CONCLUIDOS'>('PENDENTES');
+  const [tab, setTab] = useState<'PENDENTES' | 'BAIXAS' | 'CONCLUIDOS'>('PENDENTES');
   const [openId, setOpenId] = useState<string | null>(null);
   const [, tick] = useState(0);
 
@@ -175,8 +236,9 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
   }, [load]);
 
   const pendentes = useMemo(() => rows.filter((r) => r.pendentes.length > 0), [rows]);
-  const concluidos = useMemo(() => rows.filter((r) => r.pendentes.length === 0), [rows]);
-  const list = tab === 'PENDENTES' ? pendentes : concluidos;
+  const baixas = useMemo(() => rows.filter((r) => r.pendentes.length === 0 && r.baixaPendente), [rows]);
+  const concluidos = useMemo(() => rows.filter((r) => r.pendentes.length === 0 && !r.baixaPendente), [rows]);
+  const list = tab === 'PENDENTES' ? pendentes : tab === 'BAIXAS' ? baixas : concluidos;
   const liveWait = (r: EmissionRow) =>
     r.emissao.concluidaEmIso ? r.esperaMin : Math.max(0, Math.round((Date.now() - Date.parse(r.emissao.solicitadaEmIso)) / 60_000));
   const maisAntigo = pendentes.length ? Math.max(...pendentes.map(liveWait)) : 0;
@@ -230,9 +292,9 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
       </div>
 
       <div className="flex gap-2">
-        {(['PENDENTES', 'CONCLUIDOS'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={`px-3.5 py-2 rounded-xl text-xs font-black border ${tab === t ? 'bg-[#080B0D] text-[#FFD400] border-[#080B0D]' : 'bg-white text-gray-700 border-gray-300'}`}>
-            {t === 'PENDENTES' ? `Na fila (${pendentes.length})` : `Concluídos 48h (${concluidos.length})`}
+        {(['PENDENTES', 'BAIXAS', 'CONCLUIDOS'] as const).map((t) => (
+          <button key={t} type="button" onClick={() => setTab(t)} className={`px-3.5 py-2 rounded-xl text-xs font-black border ${tab === t ? 'bg-[#080B0D] text-[#FFD400] border-[#080B0D]' : t === 'BAIXAS' && baixas.length ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-white text-gray-700 border-gray-300'}`}>
+            {t === 'PENDENTES' ? `Na fila (${pendentes.length})` : t === 'BAIXAS' ? `Baixas pendentes (${baixas.length})` : `Concluídos 48h (${concluidos.length})`}
           </button>
         ))}
       </div>
@@ -242,7 +304,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
         <p className="text-xs text-gray-500">Carregando fila...</p>
       ) : list.length === 0 ? (
         <div className="bg-white border border-dashed border-gray-300 rounded-2xl p-8 text-center text-sm text-gray-500">
-          {tab === 'PENDENTES' ? 'Nenhum caminhão aguardando documentos agora.' : 'Nenhuma emissão concluída nas últimas 48 horas.'}
+          {tab === 'PENDENTES' ? 'Nenhum caminhão aguardando documentos agora.' : tab === 'BAIXAS' ? 'Nenhuma carga entregue aguardando baixa do CT-e e encerramento do MDF-e.' : 'Nenhuma emissão concluída nas últimas 48 horas.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
@@ -252,12 +314,12 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
               <div key={r.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-xs font-black text-[#B8860B]">{r.protocol}</p>
+                    <p className="font-mono text-xs font-black text-[#B8860B]">{r.protocol}<ViagemBadge protocolo={r.viagemProtocolo} /></p>
                     <p className="text-sm font-black text-[#080B0D]">{r.cliente}</p>
                     <p className="text-[11px] text-gray-600 flex items-center gap-1"><MapPin className="w-3 h-3" /> {r.origem} ➔ {r.destino}</p>
                   </div>
                   <span className={`text-[11px] font-black px-2.5 py-1 rounded-full border inline-flex items-center gap-1 ${r.pendentes.length ? waitTone(w) : 'text-emerald-700 bg-emerald-50 border-emerald-200'}`}>
-                    <Timer className="w-3 h-3" /> {r.pendentes.length ? `Aguardando ${formatWait(w)}` : `Pronto em ${formatWait(r.esperaMin)}`}
+                    <Timer className="w-3 h-3" /> {r.pendentes.length ? `Aguardando ${formatWait(w)}` : r.baixaPendente ? 'Entregue · baixa pendente' : `Pronto em ${formatWait(r.esperaMin)}`}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-gray-700">
@@ -277,6 +339,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
                     );
                   })}
                 </div>
+                {(r.baixaPendente || r.emissao.baixa) && <BaixaBox row={r} onSaved={() => void load()} />}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
                   <p className="text-[10px] text-gray-500">
                     Carregado em {r.emissao.solicitadaEmFormatado} por {r.emissao.solicitadaPorNome}
@@ -302,7 +365,8 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
           <div className="bg-white w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-xs font-black text-[#B8860B]">{open.protocol}</p>
+                <p className="font-mono text-xs font-black text-[#B8860B]">{open.protocol}<ViagemBadge protocolo={open.viagemProtocolo} /></p>
+                {open.viagemProtocolo && <p className="text-[11px] font-bold text-slate-700">Viagem consolidada: emita um CT-e para este frete e <b>um MDF-e só para a viagem</b> — ao emitir o MDF-e aqui, os outros fretes da {open.viagemProtocolo} que já estão na fila recebem o mesmo manifesto.</p>}
                 <p className="text-base font-black text-[#080B0D]">{open.cliente}</p>
                 <p className="text-[11px] text-gray-600">{open.origem} ➔ {open.destino}</p>
               </div>

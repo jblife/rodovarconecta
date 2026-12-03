@@ -22,6 +22,7 @@ import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
 import crypto from 'node:crypto';
 import { WORKSHOP_LABEL, fleetWorkshopStatus, isWorkshopStatus, normalizePlate, occurrenceWorkshopStatus, type WorkshopItem } from '../../lib/tvWorkshop.ts';
 import { getSystemAssetFromNeon } from '../../../neon.ts';
+import { deliveryDayIso } from '../../lib/deliveryDate.ts';
 
 export const OPERATIONAL_LABEL: Record<string, string> = {
   NAO_ENVIADO: 'Em negociação',
@@ -190,7 +191,8 @@ export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], sho
  * Oficina do Painel TV: veículos da Frota quebrados, em manutenção ou indisponíveis (parados)
  * e fretes ativos com ocorrência aberta de quebra/manutenção.
  */
-function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
+/** Veículos na oficina (Frota quebrada/manutenção/indisponível, marcação do Painel TV ou ocorrência aberta). */
+export function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
   const shop = new Map<string, WorkshopItem>();
   const active = freights.filter((f) => f.situacaoOperacional !== 'CANCELADO' && f.situacaoOperacional !== 'CONCLUIDO');
   const freightByPlate = new Map(active.filter((f) => normalizePlate(f.placaVeiculo)).map((f) => [normalizePlate(f.placaVeiculo), f]));
@@ -405,7 +407,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     const rows = freights
       .filter((f) => {
         if (f.situacaoOperacional === 'CANCELADO') return false;
-        if (f.situacaoOperacional === 'CONCLUIDO') return String(f.entregaComprovadaEm || f.updatedAtIso || '').slice(0, 10) >= cutoff;
+        if (f.situacaoOperacional === 'CONCLUIDO') return deliveryDayIso(f) >= cutoff;
         return true;
       })
       .map((f) => {
@@ -416,6 +418,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
           cliente: f.clienteNomeFantasia || f.cliente,
           motoristaTelefone: f.motoristaTelefone || '',
           veiculoStatus: shop?.status || '',
+          viagemProtocolo: f.viagemProtocolo || '',
         };
       });
     res.json({ ok: true, version, rows, oficina, geradoEmIso: new Date().toISOString() });

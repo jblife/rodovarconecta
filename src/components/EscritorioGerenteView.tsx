@@ -10,7 +10,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileCheck2,
   FileText,
+  FileX2,
+  Filter,
   Loader2,
   Monitor,
   Pin,
@@ -20,6 +23,7 @@ import {
   Trash2,
   Truck,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import type { Employee } from '../types';
 import { getAuthHeaders } from '../lib/serverApi';
@@ -44,7 +48,10 @@ interface Occ {
 }
 interface Data {
   gerente: { nome: string; cargo: string; setor: string; unidade: string };
+  unidades?: string[];
+  unidade?: string;
   kpis: Record<string, number>;
+  oficina?: { key: string; placa: string; modelo: string; motorista: string; status: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO'; label: string; protocol: string }[];
   ocorrencias: Occ[];
   resolvidasRecentes: Occ[];
   notas: { id: string; text: string; color: string; pinned: boolean; updatedAtIso: string }[];
@@ -65,7 +72,8 @@ async function api(path: string, init: RequestInit = {}) {
   if (!r.ok) throw new Error(j.error || 'Não foi possível concluir.');
   return j;
 }
-const go = (section: string) => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section } }));
+const go = (section: string, recordId?: string) => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section, ...(recordId ? { recordId } : {}) } }));
+const SHOP_TONE: Record<string, string> = { QUEBRADO: 'bg-red-100 text-red-800', MANUTENCAO: 'bg-amber-100 text-amber-900', PARADO: 'bg-slate-200 text-slate-700' };
 const greeting = () => {
   const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', hour12: false }).format(new Date()));
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -81,16 +89,17 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
   const [newNote, setNewNote] = useState({ text: '', color: 'amarelo' });
   const [newRem, setNewRem] = useState({ text: '', due: '' });
   const [now, setNow] = useState(new Date());
+  const [unidade, setUnidade] = useState('');
 
   const load = useCallback(async () => {
     try {
-      setD(await api('/api/escritorio'));
+      setD(await api(`/api/escritorio${unidade ? `?unidade=${encodeURIComponent(unidade)}` : ''}`));
     } catch (e) {
       emitPortalToast({ type: 'error', message: e instanceof Error ? e.message : 'Falha ao carregar.' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [unidade]);
   useEffect(() => {
     void load();
     const t = window.setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
@@ -179,7 +188,18 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
           </div>
           <div className="text-right">
             <strong className="block text-5xl font-black text-[#FFD400] tabular-nums">{now.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</strong>
-            <button type="button" onClick={() => void load()} className="mt-2 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1"><RefreshCw size={12} /> Atualizar</button>
+            <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+              {(d.unidades?.length || 0) > 1 && (
+                <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 text-xs font-bold">
+                  <Filter size={12} />
+                  <select aria-label="Filtrar por unidade" value={unidade} onChange={(e) => setUnidade(e.target.value)} className="bg-transparent outline-none text-white [&>option]:text-slate-900">
+                    <option value="">Todas as unidades</option>
+                    {d.unidades!.map((un) => <option key={un} value={un}>{un}</option>)}
+                  </select>
+                </label>
+              )}
+              <button type="button" onClick={() => void load()} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1"><RefreshCw size={12} /> Atualizar</button>
+            </div>
           </div>
         </div>
       </header>
@@ -203,6 +223,28 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
           </button>
         ))}
       </div>
+
+      {/* Fluxo, documentos, canhotos, oficina e pagamentos (só quantidades) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
+        {[
+          ['Entregues 48h', k.entregues48h ?? 0, 'text-emerald-700', CheckCircle2, 'fretes_ativos', k.entreguesHoje ? `${k.entreguesHoje} hoje` : ''],
+          ['Aguard. emissão', k.aguardandoEmissao ?? 0, k.emissaoMais1h ? 'text-red-600' : 'text-violet-700', FileCheck2, 'emissao_documentos', k.emissaoMais1h ? `${k.emissaoMais1h} há +1h` : ''],
+          ['Baixas CT-e/MDF-e', k.baixasPendentes ?? 0, k.baixasPendentes ? 'text-amber-700' : 'text-slate-800', FileX2, 'emissao_documentos', ''],
+          ['Canhotos a conferir', k.canhotosAConferir ?? 0, k.canhotosAConferir ? 'text-amber-700' : 'text-slate-800', ClipboardCheck, 'fretes_ativos', ''],
+          ['Veículos na oficina', k.veiculosOficina ?? 0, k.veiculosOficina ? 'text-red-600' : 'text-slate-800', Wrench, 'painel_tv', ''],
+          ['Adiant. a pagar', k.adiantamentosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
+          ['Saldos a pagar', k.saldosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
+          ['Viagens consolidadas', k.viagensAtivas ?? 0, 'text-[#B8860B]', Truck, 'fretes_ativos', k.viagensEntregasRestantes ? `${k.viagensEntregasRestantes} entrega(s) restantes` : ''],
+        ].map(([label, n, cls, Icon, target, hint]: any) => (
+          <button key={label} type="button" onClick={() => go(target)} className="rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
+            <Icon size={16} className="text-slate-400" />
+            <strong className={`block text-2xl font-black mt-1 tabular-nums ${cls}`}>{n}</strong>
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</span>
+            {hint && <span className="block text-[10px] font-bold text-red-600 mt-0.5">{hint}</span>}
+          </button>
+        ))}
+      </div>
+
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         {/* Ocorrências */}
@@ -252,7 +294,7 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
                     ) : (
                       <div className="mt-2.5 flex gap-2">
                         <button type="button" onClick={() => { setTreating(o.id); setNota(''); }} className="px-3 py-1.5 rounded-lg bg-slate-900 text-[#FFD400] text-xs font-black">Tratar</button>
-                        <button type="button" onClick={() => go('fretes_ativos')} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold inline-flex items-center gap-1">Ver frete <ArrowRight size={12} /></button>
+                        <button type="button" onClick={() => go('fretes_ativos', o.freightId)} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold inline-flex items-center gap-1">Ver frete <ArrowRight size={12} /></button>
                       </div>
                     )
                   )}
@@ -263,6 +305,26 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
         </section>
 
         <div className="space-y-4">
+          {/* Oficina: veículos quebrados, em manutenção ou parados (mesma regra do Painel TV) */}
+          <section className="rounded-3xl bg-white border border-slate-200 p-4">
+            <h2 className="text-base font-black text-slate-900 flex items-center gap-2 mb-2"><Wrench size={17} className="text-red-500" /> Veículos parados / na oficina</h2>
+            {(d.oficina || []).length === 0 ? (
+              <p className="text-xs text-slate-500">Nenhum veículo parado. Quebras e manutenções marcadas na Frota, no Painel TV ou em ocorrências aparecem aqui.</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-56 overflow-y-auto">
+                {d.oficina!.map((v) => (
+                  <li key={v.key} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-2">
+                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${SHOP_TONE[v.status] || SHOP_TONE.PARADO}`}>{v.label}</span>
+                    <span className="flex-1 min-w-0 text-[12px] text-slate-800 truncate">
+                      <b className="font-mono">{v.placa || '—'}</b>{v.modelo ? ` · ${v.modelo}` : ''}{v.motorista ? ` · ${v.motorista}` : ''}
+                    </span>
+                    {v.protocol && <span className="text-[11px] font-black text-[#B8860B]">{v.protocol}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           {/* Lembretes */}
           <section className="rounded-3xl bg-white border border-slate-200 p-4">
             <h2 className="text-base font-black text-slate-900 flex items-center gap-2 mb-2"><AlarmClock size={17} className="text-violet-600" /> Lembretes</h2>
@@ -293,7 +355,7 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2"><ClipboardCheck size={17} className="text-emerald-600" /> Checklist do galpão · hoje</h2>
               <span className="text-xs font-black text-slate-600">{doneCount}/{d.checklist.itens.length}</span>
             </div>
-            <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-2"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${(doneCount / d.checklist.itens.length) * 100}%` }} /></div>
+            <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-2"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${d.checklist.itens.length ? (doneCount / d.checklist.itens.length) * 100 : 0}%` }} /></div>
             <ul className="space-y-1">
               {d.checklist.itens.map((i) => (
                 <li key={i.key}>

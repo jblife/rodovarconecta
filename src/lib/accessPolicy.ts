@@ -11,10 +11,10 @@ export const BUSINESS_MODULES = ['inicio', 'comunicados', 'fretes_ativos', 'soli
 const COMMON = ['inicio', 'comunicados', 'solicitacoes', 'agenda', 'documentos', 'diretorio', 'clientes', 'motoristas_bloqueados'];
 export const PROFILE_MODULES: Record<AccessProfile, readonly string[]> = {
   RH: ['solicitacoes'],
-  DIRETORIA: [...BUSINESS_MODULES, 'estatisticas', 'clientes', 'roteirizacao', 'frota_rodovar', 'autorizacoes_coleta', 'motoristas_bloqueados', 'escritorio_gerente'],
-  MONITORAMENTO: [...COMMON, 'estatisticas', 'fretes_ativos', 'roteirizacao', 'frota_rodovar', 'autorizacoes_coleta', 'financeiro'],
+  DIRETORIA: [...BUSINESS_MODULES, 'estatisticas', 'clientes', 'roteirizacao', 'frota_rodovar', 'autorizacoes_coleta', 'motoristas_bloqueados', 'escritorio_gerente', 'centro_logistico'],
+  MONITORAMENTO: [...COMMON, 'estatisticas', 'fretes_ativos', 'roteirizacao', 'frota_rodovar', 'autorizacoes_coleta', 'financeiro', 'centro_logistico'],
   COMERCIAL: [...COMMON, 'fretes_comercial', 'fretes_ativos', 'roteirizacao'],
-  EXPEDICAO: [...COMMON, 'fretes_expedicao', 'fretes_ativos', 'roteirizacao'],
+  EXPEDICAO: [...COMMON, 'fretes_expedicao', 'fretes_ativos', 'roteirizacao', 'centro_logistico'],
   // Emissão de Documentos: emite CT-e, MDF-e e CIOT depois que o caminhão carrega
   EMISSAO: [...COMMON, 'emissao_documentos', 'fretes_ativos'],
   FINANCEIRO: ['financeiro', 'financeiro_confirmar', 'solicitacoes', 'fretes_ativos'],

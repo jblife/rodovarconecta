@@ -158,6 +158,11 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
     label: 'Escritório do Gerente',
     description: 'Ocorrências para tratar, lembretes, anotações e checklist do galpão.',
     badgeCategory: 'Gestão',
+  },  {
+    id: 'centro_logistico',
+    label: 'Centro Logístico (galpões)',
+    description: 'Entradas, saídas, estoque endereçado e transferências entre Salvador-BA e Guarulhos-SP.',
+    badgeCategory: 'Operação',
   },
 ];
 
@@ -293,6 +298,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   if (moduleId === 'painel_tv') return manualGrant(employee, moduleId);
   // Motoristas bloqueados: quem trabalha com frete e a gestão
   if (moduleId === 'motoristas_bloqueados') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['COMERCIAL', 'EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA', 'FINANCEIRO'].includes(prof));
+  // Centro Logístico: Expedição e Monitoramento (quem opera o galpão), Diretoria, Gerentes ou liberação manual
+  if (moduleId === 'centro_logistico') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA'].includes(prof));
   // Escritório do Gerente: Gerentes e Diretoria
   if (moduleId === 'escritorio_gerente') return employee.accessLevel === 'DIRETORIA' || prof === 'DIRETORIA' || isManagerRole(employee) || manualGrant(employee, moduleId);
   // Clientes: quem trabalha com frete (Comercial, Expedição, Monitoramento, Financeiro), Diretoria e Gerentes

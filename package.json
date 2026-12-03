@@ -7,6 +7,7 @@
     "dev": "node node_modules/tsx/dist/cli.mjs server.ts",
     "start": "node node_modules/tsx/dist/cli.mjs scripts/start-lan.mjs",
     "build": "node node_modules/vite/bin/vite.js build",
+    "demo": "node node_modules/tsx/dist/cli.mjs scripts/demo-ambiente.ts",
     "test": "node node_modules/tsx/dist/cli.mjs --test \"scripts/*.test.ts\"",
     "build:vercel": "node node_modules/vite/bin/vite.js build && node scripts/build-vercel-api.mjs",
     "preview": "node node_modules/vite/bin/vite.js preview",

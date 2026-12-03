@@ -48,7 +48,7 @@ import {
   FREIGHTS_UPDATED_EVENT,
   freightQueryKeys,
 } from '../lib/freightQueryCache';
-import { compareRecent } from '../lib/activityOrder';
+import { compareInternalFirst } from '../lib/activityOrder';
 import { WelcomeBannerCarousel } from './WelcomeBannerCarousel';
 import './HomePremium.css';
 
@@ -269,7 +269,7 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
   // Comunicados
   const announcements = useMemo(() => {
     const raw = workspace?.announcements || [];
-    return [...raw].filter((a) => !a.archived).sort(compareRecent);
+    return [...raw].filter((a) => !a.archived).sort((a, b) => compareInternalFirst(a, b));
   }, [workspace?.announcements]);
   const featuredIdx = newsIndex % Math.max(announcements.length, 1);
   const featured = announcements[featuredIdx];

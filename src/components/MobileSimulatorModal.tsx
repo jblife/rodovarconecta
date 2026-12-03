@@ -77,6 +77,7 @@ const SECTION_LABELS: Record<MenuSection, string> = {
   clientes: 'Clientes',
   painel_tv: 'Painel TV',
   emissao_documentos: 'Emissão de Documentos',
+  centro_logistico: 'Centro Logístico',
   motoristas_bloqueados: 'Motoristas Bloqueados',
   escritorio_gerente: 'Escritório do Gerente',
   atendimento_rh: 'Atendimento RH',

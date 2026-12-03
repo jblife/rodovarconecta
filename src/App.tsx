@@ -24,6 +24,7 @@ import {
   Building2,
   Monitor,
   Briefcase,
+  Warehouse,
   Ban,
   UserCheck,
   BookOpen,
@@ -112,6 +113,11 @@ const RhServiceDesk = lazy(() =>
 const EstatisticasView = lazy(() =>
   import('./components/EstatisticasView').then((m) => ({
     default: m.EstatisticasView,
+  }))
+);
+const CentroLogisticoView = lazy(() =>
+  import('./components/centro/CentroLogisticoView').then((m) => ({
+    default: m.CentroLogisticoView,
   }))
 );
 const EmissaoDocumentosView = lazy(() =>
@@ -232,6 +238,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   frota_rodovar: '/frota',
   autorizacoes_coleta: '/autorizacoes-coleta',
   emissao_documentos: '/emissao-documentos',
+  centro_logistico: '/centro-logistico',
   solicitacoes: '/solicitacoes',
   financeiro: '/financeiro',
   agenda: '/agenda',
@@ -261,6 +268,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/frota' || clean === '/frota-rodovar') return 'frota_rodovar';
   if (clean === '/autorizacoes-coleta' || clean === '/coletas') return 'autorizacoes_coleta';
   if (clean === '/emissao-documentos' || clean === '/emissao') return 'emissao_documentos';
+  if (clean === '/centro-logistico' || clean === '/galpao') return 'centro_logistico';
   if (clean === '/solicitacoes') return 'solicitacoes';
   if (clean === '/financeiro' || clean === '/receber-comprovante') return 'financeiro';
   if (clean === '/agenda') return 'agenda';
@@ -2747,6 +2755,7 @@ export default function App() {
     { id: 'fretes_expedicao', label: 'Fretes Expedição', icon: Truck },
     { id: 'fretes_ativos', label: 'Fretes Ativos', icon: Truck },
     { id: 'emissao_documentos', label: 'Emissão de Documentos', icon: FileCheck2 },
+    { id: 'centro_logistico', label: 'Centro Logístico', icon: Warehouse },
     { id: 'clientes', label: 'Clientes', icon: Building2 },
     { id: 'painel_tv', label: 'Painel TV', icon: Monitor },
     { id: 'escritorio_gerente', label: 'Escritório do Gerente', icon: Briefcase },
@@ -3113,6 +3122,8 @@ export default function App() {
         />
       ) : activeSection === 'emissao_documentos' ? (
         <EmissaoDocumentosView currentUser={currentUser} />
+      ) : activeSection === 'centro_logistico' ? (
+        <CentroLogisticoView currentUser={currentUser} />
       ) : activeSection === 'autorizacoes_coleta' ? (
         <AutorizacoesColetaView
           currentUser={currentUser}

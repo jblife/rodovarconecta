@@ -1,0 +1,558 @@
+/**
+ * AMBIENTE DE DEMONSTRAÇÃO DO RODOVAR CONECTA
+ *
+ * Sobe um servidor SEPARADO (porta 3005, pasta data-demo/) e cadastra colaboradores
+ * de exemplo de todos os setores e fretes parados em cada etapa do fluxo macro:
+ *
+ *   Expedição ➔ Monitoramento ➔ Emissão de Documento ➔ Monitoramento ➔ Financeiro
+ *
+ * Tudo é feito pela API real, como as pessoas fariam na tela, então o comportamento
+ * (bloqueios, avisos no sino, histórico) é o mesmo do sistema de verdade.
+ * Os dados reais (pasta data/) e o servidor da empresa NÃO são tocados.
+ *
+ * Uso:
+ *   npm run demo              → sobe a demonstração (semeia na primeira vez)
+ *   npm run demo -- --reset   → apaga a demonstração e cria tudo de novo
+ *   npm run demo -- --rede    → deixa a demonstração acessível pela rede local
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const PROJECT = process.cwd();
+const ROOT = path.join(PROJECT, 'data-demo');
+const MARKER = path.join(ROOT, 'data', 'demo-semeado.json');
+const PORT = Number(process.env.DEMO_PORT || 3005);
+const HOST = process.argv.includes('--rede') ? '0.0.0.0' : '127.0.0.1';
+const BASE = `http://127.0.0.1:${PORT}`;
+export const DEMO_PASSWORD = 'Demo@Rodovar2027';
+const ADMIN = { login: 'administrador@rodovar.com.br', password: 'Admin@Demo2027' };
+
+export const DEMO_TEAM = [
+  { key: 'comercial', name: 'Carla Mendes (Demo)', login: 'comercial.demo@rodovar.com.br', department: 'Comercial', roleTitle: 'Analista Comercial', pages: 'Fretes — Comercial, Clientes' },
+  { key: 'comercial2', name: 'Bruno Lima (Demo)', login: 'comercial2.demo@rodovar.com.br', department: 'Comercial', roleTitle: 'Vendedor', pages: 'Fretes — Comercial (2º vendedor, para viagens consolidadas)' },
+  { key: 'expedicao', name: 'Eduardo Santos (Demo)', login: 'expedicao.demo@rodovar.com.br', department: 'Expedição', roleTitle: 'Analista de Expedição', pages: 'Fretes — Expedição' },
+  { key: 'monitoramento', name: 'Mônica Ribeiro (Demo)', login: 'monitoramento.demo@rodovar.com.br', department: 'Monitoramento', roleTitle: 'Operadora de Monitoramento', pages: 'Fretes Ativos' },
+  { key: 'emissao', name: 'Emília Costa (Demo)', login: 'emissao.demo@rodovar.com.br', department: 'Emissão de Documentos', roleTitle: 'Emissora de Documentos Fiscais', pages: 'Emissão de Documentos' },
+  { key: 'financeiro', name: 'Fábio Almeida (Demo)', login: 'financeiro.demo@rodovar.com.br', department: 'Financeiro', roleTitle: 'Analista Financeiro', pages: 'Financeiro' },
+  { key: 'rh', name: 'Renata Souza (Demo)', login: 'rh.demo@rodovar.com.br', department: 'Recursos Humanos', roleTitle: 'Analista de RH', pages: 'Atendimento RH, Colaboradores' },
+  { key: 'diretoria', name: 'Diego Carvalho (Demo)', login: 'diretoria.demo@rodovar.com.br', department: 'Diretoria', roleTitle: 'Diretor de Operações', accessLevel: 'DIRETORIA', pages: 'Visão geral e Estatísticas' },
+  { key: 'galpaosp', name: 'Sandra Ferreira (Demo)', login: 'galpao.sp.demo@rodovar.com.br', department: 'Expedição', roleTitle: 'Líder de Galpão', location: 'SP - Guarulhos', pages: 'Centro Logístico (unidade Guarulhos-SP)' },
+  { key: 'tv', name: 'Painel TV Operação (Demo)', login: 'tv.demo@rodovar.com.br', department: 'Painel TV', roleTitle: 'Painel TV', pages: 'Painel TV' },
+] as const;
+
+type Session = Record<string, string>;
+type Stage =
+  | 'RASCUNHO'
+  | 'FILA_EXPEDICAO'
+  | 'EXPEDICAO_PREENCHENDO'
+  | 'NOVO_PARA_CARREGAR'
+  | 'EM_DESLOCAMENTO_COLETA'
+  | 'AGUARDANDO_EMISSAO'
+  | 'EMISSAO_EM_ANDAMENTO'
+  | 'DOCUMENTOS_PRONTOS'
+  | 'EM_TRANSPORTE'
+  | 'NO_LOCAL_ENTREGA'
+  | 'ENTREGUE'
+  | 'FINALIZADO'
+  | 'BAIXA_REGISTRADA';
+const ORDER: Stage[] = ['RASCUNHO', 'FILA_EXPEDICAO', 'EXPEDICAO_PREENCHENDO', 'NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'AGUARDANDO_EMISSAO', 'EMISSAO_EM_ANDAMENTO', 'DOCUMENTOS_PRONTOS', 'EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO', 'BAIXA_REGISTRADA'];
+
+/** Um frete de exemplo parado em cada etapa do fluxo (o que cada setor verá na sua página). */
+const EXAMPLES: { stage: Stage; cliente: string; origem: string; destino: string; carga: string; valor: number; frota?: boolean; motorista: string; placa: string; explica: string }[] = [
+  { stage: 'RASCUNHO', cliente: 'Atacadão Recôncavo (Demo)', origem: 'Feira de Santana/BA', destino: 'Vitória da Conquista/BA', carga: 'Alimentos secos', valor: 620000, motorista: '', placa: '', explica: 'Comercial: em negociação (rascunho), ainda não foi para a Expedição.' },
+  { stage: 'FILA_EXPEDICAO', cliente: 'Cerâmica Bahia Sul (Demo)', origem: 'Camaçari/BA', destino: 'Ilhéus/BA', carga: 'Revestimentos cerâmicos', valor: 540000, motorista: '', placa: '', explica: 'Expedição: contratação confirmada, esperando alguém "Assumir".' },
+  { stage: 'EXPEDICAO_PREENCHENDO', cliente: 'Grãos do Oeste (Demo)', origem: 'Luís Eduardo Magalhães/BA', destino: 'Salvador/BA', carga: 'Soja em grãos', valor: 1180000, motorista: 'Paulo Henrique Dias', placa: 'RDV1A01', explica: 'Expedição: assumido, motorista e pagamento preenchidos; falta liberar para o Monitoramento.' },
+  { stage: 'NOVO_PARA_CARREGAR', cliente: 'Plásticos Nordeste (Demo)', origem: 'Simões Filho/BA', destino: 'Recife/PE', carga: 'Bobinas plásticas', valor: 890000, motorista: 'José Carlos Nunes', placa: 'RDV2B02', explica: 'Monitoramento: acabou de chegar da Expedição ("Novo para carregar").' },
+  { stage: 'EM_DESLOCAMENTO_COLETA', cliente: 'Bebidas Litoral (Demo)', origem: 'Alagoinhas/BA', destino: 'Aracaju/SE', carga: 'Bebidas', valor: 760000, frota: true, motorista: 'Antônio Ferreira Lima', placa: 'RDV3C03', explica: 'Monitoramento: motorista indo para a coleta (frota própria).' },
+  { stage: 'AGUARDANDO_EMISSAO', cliente: 'Metalúrgica Paraguaçu (Demo)', origem: 'Candeias/BA', destino: 'Maceió/AL', carga: 'Perfis de aço', valor: 1340000, motorista: 'Marcos Vinícius Rocha', placa: 'RDV4D04', explica: 'Emissão: caminhão carregado na fila, ninguém assumiu ainda (terceiro: precisa de CIOT).' },
+  { stage: 'EMISSAO_EM_ANDAMENTO', cliente: 'Farma Salvador (Demo)', origem: 'Lauro de Freitas/BA', destino: 'João Pessoa/PB', carga: 'Medicamentos', valor: 980000, frota: true, motorista: 'Ricardo Gomes Silva', placa: 'RDV5E05', explica: 'Emissão: assumido pela Emília, CT-e emitido, falta o MDF-e (CIOT dispensado: frota própria).' },
+  { stage: 'DOCUMENTOS_PRONTOS', cliente: 'Têxtil Itabuna (Demo)', origem: 'Itabuna/BA', destino: 'Natal/RN', carga: 'Tecidos', valor: 1120000, motorista: 'Fernando Alves Costa', placa: 'RDV6F06', explica: 'Monitoramento: CT-e, MDF-e e CIOT prontos; falta liberar "Em transporte".' },
+  { stage: 'EM_TRANSPORTE', cliente: 'Cerrado Alimentos (Demo)', origem: 'Feira de Santana/BA', destino: 'Aracaju/SE', carga: 'Alimentos refrigerados', valor: 870000, motorista: 'Cláudio Henrique Oliveira', placa: 'RDV7G07', explica: 'Monitoramento: viagem liberada, em transporte.' },
+  { stage: 'NO_LOCAL_ENTREGA', cliente: 'Petroquímica Bahia (Demo)', origem: 'Simões Filho/BA', destino: 'Maceió/AL', carga: 'Resinas', valor: 1490000, motorista: 'José Roberto da Silva', placa: 'RDV8H08', explica: 'Monitoramento: caminhão no local de entrega.' },
+  { stage: 'ENTREGUE', cliente: 'Móveis Conquista (Demo)', origem: 'Vitória da Conquista/BA', destino: 'Fortaleza/CE', carga: 'Móveis', valor: 1650000, motorista: 'Sérgio Batista Moura', placa: 'RDV9J09', explica: 'Monitoramento: entregue, falta o comprovante para finalizar. Emissão: baixa pendente (encerrar MDF-e e baixar CT-e).' },
+  { stage: 'FINALIZADO', cliente: 'Aços Nordeste (Demo)', origem: 'Camaçari/BA', destino: 'Recife/PE', carga: 'Bobinas de aço', valor: 1720000, motorista: 'Marcos Antônio Ferreira', placa: 'RDV0K10', explica: 'Financeiro: finalizado, adiantamento e saldo para pagar. Emissão: baixa do CT-e ainda pendente.' },
+  { stage: 'BAIXA_REGISTRADA', cliente: 'Calçados Jequié (Demo)', origem: 'Jequié/BA', destino: 'Teresina/PI', carga: 'Calçados', valor: 1380000, motorista: 'Luiz Fernando Prado', placa: 'RDV1L11', explica: 'Ciclo completo: entregue, finalizado e baixa do CT-e registrada pela Emissão; Financeiro com pagamentos.' },
+];
+
+const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const pdf = (texto: string) => 'data:application/pdf;base64,' + Buffer.from(`%PDF-1.4\n${texto}\n%%EOF`).toString('base64');
+const digits = (n: number, seed: number) => Array.from({ length: n }, (_, i) => String((seed * 7 + i * 3) % 10)).join('');
+
+let seq = 0;
+async function api<T = any>(session: Session, method: string, p: string, body?: unknown): Promise<T> {
+  const r = await fetch(BASE + p, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-idempotency-key': `demo-${Date.now()}-${++seq}`, ...session },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let data: any = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text.slice(0, 200) };
+  }
+  if (!r.ok) throw new Error(`${method} ${p} → ${r.status}: ${data.error || data.raw || text.slice(0, 200)}`);
+  return data as T;
+}
+
+async function login(identifier: string, password: string): Promise<Session> {
+  const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier, password, rememberMe: true }) });
+  const data: any = await r.json().catch(() => ({}));
+  // Em produção a sessão vem em cookie (httpOnly); em desenvolvimento, no corpo da resposta
+  const cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  if (!r.ok || (!data.sessionId && !cookie)) throw new Error(`Login de ${identifier} falhou (${r.status}): ${data.error || ''}`);
+  return { 'X-CSRF-Token': data.csrfToken, ...(data.sessionId ? { 'X-Rodovar-Session': data.sessionId } : {}), ...(cookie ? { Cookie: cookie } : {}) };
+}
+
+async function waitForServer(child: ChildProcess) {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error('O servidor da demonstração parou ao iniciar (veja as mensagens acima).');
+    try {
+      const r = await fetch(BASE + '/');
+      if (r.status < 500) return;
+    } catch {
+      /* ainda subindo */
+    }
+    await new Promise((res) => setTimeout(res, 700));
+  }
+  throw new Error('O servidor da demonstração não respondeu em 90 s.');
+}
+
+async function seed() {
+  console.log('\n[demo] Cadastrando colaboradores de exemplo...');
+  const admin = await login(ADMIN.login, ADMIN.password);
+  for (const m of DEMO_TEAM) {
+    try {
+      await api(admin, 'POST', '/api/admin/users', {
+        name: m.name,
+        login: m.login,
+        email: m.login,
+        password: DEMO_PASSWORD,
+        department: m.department,
+        roleTitle: m.roleTitle,
+        accessLevel: (m as any).accessLevel || 'FUNCIONARIO',
+        mustChangePassword: false,
+        location: (m as any).location || 'BA - Salvador',
+      });
+      console.log(`  ✔ ${m.name} — ${m.department}`);
+    } catch (e) {
+      console.log(`  ✖ ${m.name}: ${(e as Error).message}`);
+    }
+  }
+
+  const s: Record<string, Session> = {};
+  for (const m of DEMO_TEAM) s[m.key] = await login(m.login, DEMO_PASSWORD);
+  const me = await api<any>(s.monitoramento, 'GET', '/api/auth/session').catch(() => null);
+  const monitorId: string = me?.user?.id || me?.id || '';
+
+  console.log('\n[demo] Mural: comunicados internos e uma notícia (a notícia é a mais nova, mas fica depois)...');
+  const mural = [
+    { title: 'Novo fluxo: Emissão de Documentos entre os dois Monitoramentos', summary: 'Expedição ➔ Monitoramento ➔ Emissão de Documento ➔ Monitoramento ➔ Financeiro. Veja na Central de Ajuda como funciona.', content: 'A partir de hoje o caminhão carregado passa pelo setor Emissão de Documentos antes de viajar. O Monitoramento marca "Carregado — aguardando emissão" com as NF-e, a Emissão registra CT-e, MDF-e e CIOT e o Monitoramento libera a viagem. Passo a passo completo na Central de Ajuda.', category: 'Operacional', priority: 'Importante', featured: true, pinned: true },
+    { title: 'Campanha de saúde do motorista — dezembro', summary: 'Aferição de pressão e glicemia no pátio de Simões Filho.', content: 'Nos dias 10 e 11 de dezembro teremos aferição de pressão e glicemia para motoristas e equipe no pátio de Simões Filho, das 8h às 16h.', category: 'Recursos Humanos', priority: 'Normal', featured: false, pinned: false },
+    { title: 'BR-324: obras de recuperação entre Salvador e Feira de Santana', summary: 'Notícia da estrada (exemplo): faixa interditada em trechos alternados.', content: 'Notícia de exemplo para a demonstração. Obras de recuperação do pavimento com interdição de faixa em trechos alternados. Planeje as saídas com antecedência.', category: 'Notícias da Estrada', priority: 'Normal', featured: true, pinned: false },
+  ];
+  for (const a of mural) {
+    try {
+      await api(admin, 'POST', '/api/mural', { ...a, targetAudience: 'Todos', requireReadConfirmation: a.category !== 'Notícias da Estrada', draft: false, attachments: [], coverImage: '', bannerImage: '/assets/login-rodovar-sunset-v2.png' });
+      console.log(`  ✔ ${a.category}: ${a.title}`);
+      await new Promise((r) => setTimeout(r, 1100)); // garante horários diferentes
+    } catch (e) {
+      console.log(`  ✖ ${a.title}: ${(e as Error).message}`);
+    }
+  }
+
+  console.log('\n[demo] Fretes de exemplo em cada etapa do fluxo...');
+  const report: { protocolo: string; etapa: Stage; explica: string; ok: boolean; erro?: string }[] = [];
+  for (const [i, ex] of EXAMPLES.entries()) {
+    let protocolo = '—';
+    try {
+      const target = ORDER.indexOf(ex.stage);
+      const at = (st: Stage) => target >= ORDER.indexOf(st);
+      const created = await api<any>(s.comercial, 'POST', '/api/meus-fretes', {
+        cliente: ex.cliente,
+        clienteCnpj: `${digits(2, i)}.${digits(3, i + 1)}.${digits(3, i + 2)}/0001-${digits(2, i + 3)}`,
+        clienteTelefone: '71999990000',
+        origemCidadeUf: ex.origem,
+        destinoCidadeUf: ex.destino,
+        enderecoColeta: `Rodovia BA-${100 + i}, km ${10 + i}, ${ex.origem.split('/')[0]}`,
+        tipoCarga: ex.carga,
+        valorCobradoClienteCentavos: ex.valor,
+        pesoKg: 8000 + i * 1500,
+        volumes: 10 + i,
+        veiculoNecessario: 'Carreta',
+        modalidadeExecucao: ex.frota ? 'FROTA_PROPRIA' : 'TRANSPORTADOR_TERCEIRIZADO',
+        confirmAndSendToExpedicao: at('FILA_EXPEDICAO'),
+      });
+      const id: string = created.freight.id;
+      protocolo = created.freight.protocol || id;
+      const mf = (p = '') => `/api/meus-fretes/${id}${p}`;
+      const get = async (who: Session) => (await api<any>(who, 'GET', mf())).freight;
+
+      if (at('EXPEDICAO_PREENCHENDO')) {
+        await api(s.expedicao, 'POST', mf('/claim'), {});
+        await api(s.expedicao, 'PUT', mf('/operational'), {
+          motoristaNome: ex.motorista,
+          motoristaCpf: `${digits(11, i + 5)}`,
+          motoristaTelefone: '71988887777',
+          transportadorNome: ex.frota ? 'RODOVAR Frota Própria' : 'Transportes Parceiros (Demo)',
+          placaVeiculo: ex.placa,
+          valorContratadoCentavos: Math.round(ex.valor * 0.78),
+          condicoesPagamento: '70% Adiantamento / 30% Saldo',
+          condicoesOperacionais: 'Condições acordadas e conferidas com o motorista',
+          checklistFechamento: { motoristaConfirmado: true, veiculoConfirmado: true, condicoesConferidas: true, documentosConferidos: true },
+        });
+        await api(s.expedicao, 'POST', mf('/attachments'), { category: 'DOC_MOTORISTA_CNH_RG', label: 'CNH do motorista', fileName: 'cnh-demo.png', dataUrl: PNG_1PX });
+        await api(s.expedicao, 'POST', mf('/attachments'), { category: 'COMPROVANTE_VIDEOCHAMADA', label: 'Comprovação da videochamada', fileName: 'videochamada-demo.png', dataUrl: PNG_1PX });
+      }
+      if (at('NOVO_PARA_CARREGAR')) {
+        for (const action of ['REGISTRAR_VIDEOCHAMADA', 'EMITIR_ORDEM', 'CONFIRMAR_ENVIO_ORDEM_MOTORISTA', 'LIBERAR_PARA_MONITORAMENTO']) {
+          const f = await get(s.expedicao);
+          await api(s.expedicao, 'POST', mf('/expedicao-action'), { action, monitoramentoResponsavelId: monitorId || undefined, baseRevision: f.revision });
+        }
+      }
+      const advance = (targetStage: string, extra: Record<string, unknown> = {}) =>
+        api(s.monitoramento, 'POST', mf('/monitoramento-action'), { action: 'AVANCAR_ETAPA', targetStage, ...extra });
+      if (at('EM_DESLOCAMENTO_COLETA')) await advance('EM_DESLOCAMENTO_COLETA');
+      if (at('AGUARDANDO_EMISSAO')) {
+        // Regra do sistema: o Monitoramento confirma o endereço detalhado de entrega antes da coleta
+        await api(s.monitoramento, 'POST', mf('/monitoramento-action'), {
+          action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO',
+          enderecoEntrega: `Av. Industrial, ${200 + i * 15}, Distrito Industrial, ${ex.destino.replace('/', ' - ')}`,
+        });
+        await advance('NO_LOCAL_COLETA');
+        await advance('AGUARDANDO_EMISSAO', { notasFiscais: `NF-e ${41000 + i * 37}, ${41001 + i * 37}` });
+      }
+      const emit = (doc: string, body: Record<string, unknown>) => api(s.emissao, 'POST', `/api/emissao/${id}/documento`, { doc, ...body });
+      if (at('EMISSAO_EM_ANDAMENTO')) {
+        await api(s.emissao, 'POST', `/api/emissao/${id}/assumir`, {});
+        await emit('CTE', { acao: 'EMITIR', numero: String(5600 + i), serie: '1', chave: digits(44, i) });
+      }
+      if (at('DOCUMENTOS_PRONTOS')) {
+        await emit('MDFE', { acao: 'EMITIR', numero: String(320 + i), serie: '1', chave: digits(44, i + 9) });
+        if (!ex.frota) await emit('CIOT', { acao: 'EMITIR', numero: `${digits(12, i + 4)}/${digits(4, i)}` });
+      }
+      if (at('EM_TRANSPORTE')) await advance('CARREGADO_EM_TRANSPORTE', { ultimaLocalizacaoInformada: `BR-101, saída de ${ex.origem.split('/')[0]}` });
+      if (at('NO_LOCAL_ENTREGA')) await advance('NO_LOCAL_ENTREGA');
+      if (at('ENTREGUE')) await advance('ENTREGUE');
+      if (at('FINALIZADO')) {
+        const att = await api<any>(s.monitoramento, 'POST', mf('/attachments'), { category: 'COMPROVANTE_ENTREGA', label: 'Canhoto assinado', fileName: 'canhoto-demo.pdf', dataUrl: pdf('Comprovante de entrega de exemplo') });
+        await api(s.monitoramento, 'POST', mf(`/attachments/${att.attachment.id}/verify`), {});
+        await advance('FINALIZADO');
+      }
+      if (at('BAIXA_REGISTRADA')) {
+        await api(s.emissao, 'POST', `/api/emissao/${id}/baixa`, { observacao: `Encerramento do MDF-e protocolo ${digits(15, i)}` });
+      }
+      report.push({ protocolo, etapa: ex.stage, explica: ex.explica, ok: true });
+      console.log(`  ✔ ${protocolo.padEnd(10)} ${ex.stage.padEnd(22)} ${ex.explica}`);
+    } catch (e) {
+      report.push({ protocolo, etapa: ex.stage, explica: ex.explica, ok: false, erro: (e as Error).message });
+      console.log(`  ✖ ${protocolo.padEnd(10)} ${ex.stage.padEnd(22)} ${(e as Error).message}`);
+    }
+  }
+
+  const viagens = await seedTrips(s, monitorId);
+  const centro = await seedCentro(s);
+
+  fs.mkdirSync(path.dirname(MARKER), { recursive: true });
+  fs.writeFileSync(MARKER, JSON.stringify({ criadoEm: new Date().toISOString(), fretes: report, viagens, centro }, null, 2));
+  return report;
+}
+
+/** Viagens consolidadas de exemplo: um motorista levando fretes de 2 vendedores com valores diferentes. */
+async function seedTrips(s: Record<string, Session>, monitorId: string) {
+  console.log('\n[demo] Viagens consolidadas (um motorista, vários vendedores)...');
+  const out: { protocolo: string; explica: string; ok: boolean; erro?: string }[] = [];
+  let n = 0;
+  const novo = async (who: 'comercial' | 'comercial2', cliente: string, destino: string, valor: number, peso: number) => {
+    n += 1;
+    const r = await api<any>(s[who], 'POST', '/api/meus-fretes', {
+      cliente,
+      clienteCnpj: `${digits(2, n + 40)}.${digits(3, n + 41)}.${digits(3, n + 42)}/0001-${digits(2, n + 43)}`,
+      clienteTelefone: '71999990000',
+      origemCidadeUf: 'Feira de Santana/BA',
+      destinoCidadeUf: destino,
+      enderecoColeta: `BR-116, km ${400 + n}, Feira de Santana`,
+      tipoCarga: 'Carga fracionada',
+      valorCobradoClienteCentavos: valor,
+      pesoKg: peso,
+      volumes: 20 + n,
+      veiculoNecessario: 'Carreta',
+      modalidadeExecucao: 'TRANSPORTADOR_TERCEIRIZADO',
+      confirmAndSendToExpedicao: true,
+    });
+    await api(s.expedicao, 'POST', `/api/meus-fretes/${r.freight.id}/claim`, {});
+    return r.freight as { id: string; protocol: string };
+  };
+  const consolidar = async (fretes: { id: string }[], motorista: string, placa: string, valor: number) => {
+    const t = await api<any>(s.expedicao, 'POST', '/api/viagens', {
+      freightIds: fretes.map((f) => f.id),
+      motoristaNome: motorista,
+      motoristaCpf: digits(11, valor % 97),
+      motoristaTelefone: '71977776666',
+      transportadorNome: 'Transportes Parceiros (Demo)',
+      placaVeiculo: placa,
+      modalidadeExecucao: 'TRANSPORTADOR_TERCEIRIZADO',
+      valorMotoristaCentavos: valor,
+      rateioModo: 'VALOR',
+      condicoesPagamento: '70% Adiantamento / 30% Saldo',
+    });
+    for (const f of fretes) {
+      await api(s.expedicao, 'PUT', `/api/meus-fretes/${f.id}/operational`, {
+        motoristaNome: motorista,
+        motoristaCpf: digits(11, valor % 97),
+        motoristaTelefone: '71977776666',
+        transportadorNome: 'Transportes Parceiros (Demo)',
+        placaVeiculo: placa,
+        valorContratadoCentavos: t.rateio[f.id],
+        condicoesPagamento: '70% Adiantamento / 30% Saldo',
+        condicoesOperacionais: 'Viagem consolidada: coletas no mesmo galpão, entregas na ordem combinada',
+        checklistFechamento: { motoristaConfirmado: true, veiculoConfirmado: true, condicoesConferidas: true, documentosConferidos: true },
+      });
+      await api(s.expedicao, 'POST', `/api/meus-fretes/${f.id}/attachments`, { category: 'DOC_MOTORISTA_CNH_RG', label: 'CNH do motorista', fileName: 'cnh-demo.png', dataUrl: PNG_1PX });
+      await api(s.expedicao, 'POST', `/api/meus-fretes/${f.id}/attachments`, { category: 'COMPROVANTE_VIDEOCHAMADA', label: 'Videochamada', fileName: 'video-demo.png', dataUrl: PNG_1PX });
+    }
+    return t.row as { id: string; protocol: string };
+  };
+  const liberar = async (f: { id: string }) => {
+    for (const action of ['REGISTRAR_VIDEOCHAMADA', 'EMITIR_ORDEM', 'CONFIRMAR_ENVIO_ORDEM_MOTORISTA', 'LIBERAR_PARA_MONITORAMENTO']) {
+      const cur = (await api<any>(s.expedicao, 'GET', `/api/meus-fretes/${f.id}`)).freight;
+      await api(s.expedicao, 'POST', `/api/meus-fretes/${f.id}/expedicao-action`, { action, monitoramentoResponsavelId: monitorId || undefined, baseRevision: cur.revision });
+    }
+  };
+  const mon = (f: { id: string }, targetStage: string, extra: Record<string, unknown> = {}) =>
+    api(s.monitoramento, 'POST', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage, ...extra });
+
+  // 1) Viagem em andamento: 3 fretes (Carla, Bruno, Carla), já em transporte, 1 entregue
+  try {
+    const a = await novo('comercial', 'Supermercados Pernambuco (Demo)', 'Recife/PE', 520000, 6000);
+    const b = await novo('comercial2', 'Distribuidora Jaboatão (Demo)', 'Jaboatão dos Guararapes/PE', 380000, 4000);
+    const c = await novo('comercial', 'Atacado Olinda (Demo)', 'Olinda/PE', 300000, 3000);
+    const t = await consolidar([a, b, c], 'Rogério Nascimento', 'VGA1B23', 900000);
+    for (const [i, f] of [a, b, c].entries()) {
+      await liberar(f);
+      await api(s.monitoramento, 'POST', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: `Rua do Comércio, ${100 + i * 50}, Centro, ${['Recife', 'Jaboatão', 'Olinda'][i]}/PE` });
+      await mon(f, 'EM_DESLOCAMENTO_COLETA');
+      await mon(f, 'NO_LOCAL_COLETA');
+      await mon(f, 'AGUARDANDO_EMISSAO', { notasFiscais: `NF-e ${52000 + i}` });
+      await api(s.emissao, 'POST', `/api/emissao/${f.id}/documento`, { doc: 'CTE', acao: 'EMITIR', numero: String(7100 + i), serie: '1', chave: digits(44, 60 + i) });
+    }
+    // Um MDF-e só para a viagem: emitido no primeiro frete, vale para os outros
+    await api(s.emissao, 'POST', `/api/emissao/${a.id}/documento`, { doc: 'MDFE', acao: 'EMITIR', numero: '880', serie: '1', chave: digits(44, 77) });
+    for (const f of [a, b, c]) await api(s.emissao, 'POST', `/api/emissao/${f.id}/documento`, { doc: 'CIOT', acao: 'EMITIR', numero: `${digits(12, 81)}/${digits(4, 82)}` });
+    for (const f of [a, b, c]) await mon(f, 'CARREGADO_EM_TRANSPORTE', { ultimaLocalizacaoInformada: 'BR-116, saída de Feira de Santana' });
+    await mon(a, 'NO_LOCAL_ENTREGA');
+    await mon(a, 'ENTREGUE');
+    out.push({ protocolo: t.protocol, ok: true, explica: `Em viagem: ${a.protocol} (Carla) entregue; ${b.protocol} (Bruno) e ${c.protocol} (Carla) a caminho. MDF-e único nº 880.` });
+  } catch (e) {
+    out.push({ protocolo: 'VG', ok: false, explica: 'Viagem em andamento', erro: (e as Error).message });
+  }
+
+  // 2) Viagem em montagem na Expedição (falta liberar para o Monitoramento)
+  try {
+    const d = await novo('comercial2', 'Casa & Construção Salvador (Demo)', 'Salvador/BA', 260000, 5000);
+    const e = await novo('comercial', 'Agro Recôncavo (Demo)', 'Cruz das Almas/BA', 190000, 2500);
+    const t = await consolidar([d, e], 'Valdir Santana', 'VGB4C56', 330000);
+    out.push({ protocolo: t.protocol, ok: true, explica: `Em montagem: ${d.protocol} (Bruno) + ${e.protocol} (Carla). Escolha o operador e clique em "Liberar viagem para o Monitoramento".` });
+  } catch (e) {
+    out.push({ protocolo: 'VG', ok: false, explica: 'Viagem em montagem', erro: (e as Error).message });
+  }
+
+  // 3) Dois fretes soltos, já assumidos, para testar o "Consolidar em viagem"
+  try {
+    const f1 = await novo('comercial', 'Hortifruti Feira (Demo)', 'Aracaju/SE', 210000, 3500);
+    const f2 = await novo('comercial2', 'Embalagens Sergipe (Demo)', 'Aracaju/SE', 150000, 1800);
+    out.push({ protocolo: `${f1.protocol}+${f2.protocol}`, ok: true, explica: 'Soltos na Expedição (Carla e Bruno, mesmo destino): teste o botão "Consolidar em viagem".' });
+  } catch (e) {
+    out.push({ protocolo: '—', ok: false, explica: 'Fretes soltos', erro: (e as Error).message });
+  }
+  for (const v of out) console.log(`  ${v.ok ? '✔' : '✖'} ${v.protocolo.padEnd(16)} ${v.ok ? v.explica : v.erro}`);
+  return out;
+}
+
+/** Foto de exemplo (PNG gerado na hora): faixas nas cores RODOVAR. */
+function demoPhoto(seed: number): string {
+  const w = 96, h = 64;
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf: Buffer) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows: number[] = [];
+  for (let y = 0; y < h; y++) { rows.push(0); for (let x = 0; x < w; x++) { const stripe = Math.floor((x + y + seed * 7) / 12) % 2 === 0; rows.push(...(stripe ? [255, 212, 0] : [15, 23, 42])); } }
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from(rows))), chunk('IEND', Buffer.alloc(0))]);
+  return 'data:image/png;base64,' + png.toString('base64');
+}
+
+/** Centro Logístico de exemplo: entradas, estoque endereçado, avaria, saída e transferências SP ⇄ BA. */
+async function seedCentro(s: Record<string, Session>) {
+  console.log('\n[demo] Centro Logístico (galpões Salvador e Guarulhos)...');
+  const out: { texto: string; ok: boolean; erro?: string }[] = [];
+  const step = async (texto: string, fn: () => Promise<unknown>) => {
+    try { await fn(); out.push({ texto, ok: true }); } catch (e) { out.push({ texto, ok: false, erro: (e as Error).message }); }
+  };
+  const lc = <T = any>(who: string, p: string, body?: unknown) => api<T>(s[who], body === undefined ? 'GET' : 'POST', p, body);
+  const fretes = (await lc<{ rows: any[] }>('expedicao', '/api/centro-logistico/fretes?q=Demo')).rows;
+  const pick = (cliente: string) => fretes.find((f) => f.cliente.startsWith(cliente));
+  const ids: Record<string, string> = {};
+  const entrada = async (who: string, unidade: string, tipo: string, veh: Record<string, string>, volumes: any[]) => {
+    const r = await lc<{ volumes: any[] }>(who, '/api/centro-logistico/entrada', { unidade, tipo, ...veh, fotos: [demoPhoto(volumes.length), demoPhoto(volumes.length + 1)], volumes });
+    for (const v of r.volumes) ids[v.cliente] = v.id;
+  };
+
+  await step('SSA: coleta do motorista com 3 fretes do sistema (cliente, CT-e e destino puxados do frete)', () =>
+    entrada('expedicao', 'SSA-BA', 'COLETA', { motorista: 'Paulo Henrique Dias', placa: 'RDV1A01', veiculo: 'Truck baú', transportadora: 'Transportes Parceiros (Demo)', doca: 'DOCA-1', origem: 'Região Metropolitana de Salvador' },
+      ['Grãos do Oeste', 'Plásticos Nordeste', 'Metalúrgica Paraguaçu'].map((c) => pick(c)).filter(Boolean).map((f: any) => ({ freightId: f.id, quantidade: f.volumes, pesoKg: f.pesoKg })))
+  );
+  await step('SSA: clientes entregaram mercadoria no balcão (endereçadas pela rota do destino)', () =>
+    entrada('expedicao', 'SSA-BA', 'CLIENTE_ENTREGOU', { motorista: 'Entrega do cliente', placa: 'CLI0A00', veiculo: 'Utilitário', doca: 'DOCA-2', origem: 'Salvador/BA' }, [
+      { cliente: 'Farmácia Recôncavo (Demo)', destino: 'Feira de Santana/BA', descricao: 'Medicamentos', quantidade: 6, pesoKg: 90, cte: '8101', nfe: 'NF-e 33010' },
+      { cliente: 'Pet Shop Litoral (Demo)', destino: 'Aracaju/SE', descricao: 'Ração', quantidade: 20, pesoKg: 400, cte: '8102' },
+      { cliente: 'Tintas Nordeste (Demo)', destino: 'Fortaleza/CE', descricao: 'Latas de tinta', quantidade: 30, pesoKg: 540, cte: '8103' },
+      { cliente: 'Ótica Visão (Demo)', destino: 'Belo Horizonte/MG', descricao: 'Armações', quantidade: 3, pesoKg: 25, cte: '8104' },
+      { cliente: 'Agro Sul (Demo)', destino: 'Porto Alegre/RS', descricao: 'Sementes', quantidade: 12, pesoKg: 600, cte: '8105' },
+      { cliente: 'Magazine Bahia (Demo)', destino: 'Campinas/SP', descricao: 'Eletrodomésticos', quantidade: 8, pesoKg: 320, cte: '8106' },
+      { cliente: 'Eletro Center (Demo)', destino: 'São Paulo/SP', descricao: 'Televisores', quantidade: 5, pesoKg: 150, cte: '8107' },
+    ])
+  );
+  await step('SSA: avaria registrada com foto (Tintas Nordeste → área de avarias)', () =>
+    lc('expedicao', `/api/centro-logistico/volumes/${ids['Tintas Nordeste (Demo)']}/avaria`, { descricao: 'Duas latas amassadas e vazando', fotos: [demoPhoto(9)] })
+  );
+  await step('SSA: saída para entrega (Farmácia Recôncavo)', () =>
+    lc('expedicao', '/api/centro-logistico/saida', { volumeIds: [ids['Farmácia Recôncavo (Demo)']], motorista: 'Antônio Ferreira Lima', placa: 'RDV3C03', veiculo: 'VUC', doca: 'DOCA-3', fotos: [demoPhoto(4)] })
+  );
+  await step('SSA → GRU: transferência TRF-001 enviada e conferida em Guarulhos sem divergência', async () => {
+    const t = await lc<any>('expedicao', '/api/centro-logistico/transferencias', { volumeIds: [ids['Magazine Bahia (Demo)'], ids['Eletro Center (Demo)']], motorista: 'Carlos Transferência', placa: 'TRF1A11', veiculo: 'Carreta', fotos: [demoPhoto(5)] });
+    await lc('galpaosp', `/api/centro-logistico/transferencias/${t.transferencia.id}/receber`, { recebidos: t.transferencia.volumeIds, fotos: [demoPhoto(6)] });
+  });
+  await step('GRU: entrada de coleta em São Paulo (destinos BA vão para a zona TRF)', () =>
+    entrada('galpaosp', 'GRU-SP', 'COLETA', { motorista: 'Marcos Paulista', placa: 'SPA2B34', veiculo: 'Carreta sider', transportadora: 'Parceiro SP (Demo)', doca: 'DOCA-1', origem: 'Grande São Paulo' }, [
+      { cliente: 'Calçados Franca (Demo)', destino: 'Salvador/BA', descricao: 'Calçados', quantidade: 40, pesoKg: 480, cte: '9201' },
+      { cliente: 'Autopeças ABC (Demo)', destino: 'Camaçari/BA', descricao: 'Autopeças', quantidade: 15, pesoKg: 900, cte: '9202' },
+      { cliente: 'Moda SP (Demo)', destino: 'Recife/PE', descricao: 'Confecções', quantidade: 25, pesoKg: 300, cte: '9203' },
+      { cliente: 'Cosméticos Paulista (Demo)', destino: 'Campinas/SP', descricao: 'Cosméticos', quantidade: 10, pesoKg: 120, cte: '9204' },
+    ])
+  );
+  await step('GRU → SSA: transferência TRF-002 a caminho (Salvador confere na chegada)', () =>
+    lc('galpaosp', '/api/centro-logistico/transferencias', { volumeIds: [ids['Calçados Franca (Demo)'], ids['Autopeças ABC (Demo)']], motorista: 'Roberto Rodrigues', placa: 'GRU5C67', veiculo: 'Carreta baú', previsaoChegadaIso: new Date(Date.now() + 20 * 3600_000).toISOString(), fotos: [demoPhoto(7)] })
+  );
+  for (const o of out) console.log(`  ${o.ok ? '✔' : '✖'} ${o.ok ? o.texto : `${o.texto}: ${o.erro}`}`);
+  return out;
+}
+
+/** Envelhece alguns volumes e a transferência para o radar mostrar as 3 cores e o caminhão no meio do mapa. */
+function backdateCentro() {
+  const file = path.join(ROOT, 'data', 'logistics-center-store.json');
+  if (!fs.existsSync(file)) return;
+  const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const ages: Record<string, number> = { 'Ótica Visão (Demo)': 30, 'Pet Shop Litoral (Demo)': 50, 'Agro Sul (Demo)': 90, 'Moda SP (Demo)': 80, 'Tintas Nordeste (Demo)': 28 };
+  const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+  for (const v of st.volumes) if (ages[v.cliente]) { v.entradaEmIso = ago(ages[v.cliente]); v.entradaEmFormatado = fmt(v.entradaEmIso); if (v.eventos?.[0]) { v.eventos[0].emIso = v.entradaEmIso; v.eventos[0].emFormatado = v.entradaEmFormatado; } }
+  for (const t of st.transferencias) if (t.status === 'EM_TRANSITO') { t.saidaEmIso = ago(18); t.saidaEmFormatado = fmt(t.saidaEmIso); }
+  fs.writeFileSync(file, JSON.stringify(st));
+}
+
+function printGuide() {
+  const line = '─'.repeat(78);
+  console.log(`\n${line}\n  DEMONSTRAÇÃO RODOVAR CONECTA — http://localhost:${PORT}${HOST === '0.0.0.0' ? ' (também pela rede)' : ''}\n${line}`);
+  console.log(`  Senha de todos os colaboradores de exemplo: ${DEMO_PASSWORD}`);
+  console.log(`  Administrador: ${ADMIN.login} / ${ADMIN.password}\n`);
+  for (const m of DEMO_TEAM) console.log(`  ${m.department.padEnd(22)} ${m.login.padEnd(36)} → ${m.pages}`);
+  if (fs.existsSync(MARKER)) {
+    const { fretes } = JSON.parse(fs.readFileSync(MARKER, 'utf8'));
+    console.log('\n  Fretes de exemplo:');
+    for (const f of fretes) console.log(`  ${f.ok ? '✔' : '✖'} ${String(f.protocolo).padEnd(10)} ${f.explica}`);
+    const { viagens = [] } = JSON.parse(fs.readFileSync(MARKER, 'utf8'));
+    if (viagens.length) {
+      console.log('\n  Viagens consolidadas:');
+      for (const v of viagens) console.log(`  ${v.ok ? '✔' : '✖'} ${String(v.protocolo).padEnd(16)} ${v.ok ? v.explica : v.erro}`);
+    }
+    const { centro = [] } = JSON.parse(fs.readFileSync(MARKER, 'utf8'));
+    if (centro.length) {
+      console.log('\n  Centro Logístico (menu "Centro Logístico"):');
+      for (const c of centro) console.log(`  ${c.ok ? '✔' : '✖'} ${c.ok ? c.texto : `${c.texto}: ${c.erro}`}`);
+    }
+  }
+  console.log(`\n  Para parar: Ctrl+C. Para recomeçar do zero: npm run demo -- --reset\n${line}\n`);
+}
+
+async function main() {
+  if (!fs.existsSync(path.join(PROJECT, 'dist', 'index.html'))) {
+    console.error('[demo] Falta a build. Rode antes: npm run build');
+    process.exit(1);
+  }
+  if (process.argv.includes('--reset') && fs.existsSync(ROOT)) {
+    fs.rmSync(ROOT, { recursive: true, force: true });
+    console.log('[demo] Demonstração anterior apagada.');
+  }
+  fs.mkdirSync(ROOT, { recursive: true });
+  const needSeed = !fs.existsSync(MARKER);
+
+  let restarting = false;
+  const startServer = () => spawn(process.execPath, [path.join('node_modules', 'tsx', 'dist', 'cli.mjs'), 'server.ts'], {
+    cwd: PROJECT,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      PORT: String(PORT),
+      HOST,
+      RODOVAR_DATA_ROOT: ROOT,
+      // Senha do administrador da demonstração (só vale para a base nova em data-demo)
+      RODOVAR_BOOTSTRAP_ADMIN_PASSWORD: ADMIN.password,
+      RODOVAR_BOOTSTRAP_TEST_PASSWORD: '',
+      // Nunca conversar com o banco real: a demonstração vive só na pasta data-demo
+      DATABASE_URL: '',
+      POSTGRES_URL: '',
+      POSTGRES_PRISMA_URL: '',
+      DATABASE_URL_UNPOOLED: '',
+      BLOB_READ_WRITE_TOKEN: '',
+    },
+  });
+  const relay = (buf: Buffer) => {
+    const t = buf.toString();
+    if (/error|erro|fatal|running on/i.test(t)) process.stdout.write('[servidor] ' + t);
+  };
+  const attach = (c: ChildProcess) => {
+    c.stdout?.on('data', relay);
+    c.stderr?.on('data', relay);
+    c.on('exit', (code) => {
+      if (restarting) return;
+      console.log(`[demo] Servidor da demonstração encerrado (código ${code}).`);
+      process.exit(code ?? 0);
+    });
+    return c;
+  };
+  let child = attach(startServer());
+  const stop = () => {
+    child.kill('SIGINT');
+    setTimeout(() => process.exit(0), 1500);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+
+  await waitForServer(child);
+  if (needSeed) {
+    await seed();
+    // Espera as gravações pendentes, para o servidor, envelhece os dados de exemplo e sobe de novo
+    restarting = true;
+    await new Promise((r) => setTimeout(r, 3000));
+    const exited = new Promise((r) => child.once('exit', r));
+    child.kill('SIGINT');
+    await exited;
+    backdateCentro();
+    child = attach(startServer());
+    restarting = false;
+    await waitForServer(child);
+  }
+  printGuide();
+  if (process.argv.includes('--somente-semear')) stop();
+}
+
+main().catch((e) => {
+  console.error('[demo]', (e as Error).message);
+  process.exit(1);
+});

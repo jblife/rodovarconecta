@@ -131,6 +131,17 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.equal(closed.freight.situacaoMonitoramento,'FINALIZADO');assert.notEqual(closed.freight.situacaoFinanceira,'QUITADO');
     assert.equal(ok(await call('com1','/'+id)).freight.situacaoMonitoramento,'FINALIZADO');
     assert.equal(ok(await call('exp','/'+id)).freight.situacaoMonitoramento,'FINALIZADO');
+    // Baixa: quem emitiu (Emissão) encerra o MDF-e e baixa o CT-e depois da entrega; o Financeiro não faz isso
+    const notesOf=async(uid:string)=>(((await (await fetch(base+'/api/meus-fretes/notifications',{headers:{'x-test-user':uid}})).json()).notifications)||[]).filter((n:any)=>n.targetId===id);
+    assert.equal((await notesOf('emi')).filter((n:any)=>String(n.dedupeKey||'').startsWith('emissao-baixa:')).length,1);
+    assert.equal((await notesOf('fin')).some((n:any)=>/baixa/i.test(n.title||'')),false);
+    const filaBaixa=await (await fetch(base+'/api/emissao/fila',{headers:{'x-test-user':'emi'}})).json();
+    assert.equal(filaBaixa.rows.find((r:any)=>r.id===id).baixaPendente,true);
+    const baixa=async(uid:string)=>{const r=await fetch(base+'/api/emissao/'+id+'/baixa',{method:'POST',headers:{'Content-Type':'application/json','x-test-user':uid},body:JSON.stringify({observacao:'Protocolo 123'})});return {status:r.status,body:await r.json()};};
+    assert.equal((await baixa('fin')).status,403);
+    assert.equal((await baixa('mon')).status,403);
+    const baixada=ok(await baixa('emi'));
+    assert.equal(baixada.row.baixaPendente,false);assert.equal(baixada.row.emissao.baixa.observacao,'Protocolo 123');
     const financial=await fetch(base+'/api/pagamentos/fretes',{headers:{'x-test-user':'fin'}});assert.equal(financial.status,200);
     const projected=(await financial.json()).freights.filter((f:any)=>f.id===id);assert.equal(projected.length,1);assert.equal(projected[0].code,created.freight.protocol);assert.equal(projected[0].valorTotal,800);assert.equal(projected[0].adiantamentoPago,false);assert.equal(projected[0].saldoPago,false);
     // Lê pela API (o arquivo em disco fica na pasta do primeiro teste que carregou o motor no mesmo processo).

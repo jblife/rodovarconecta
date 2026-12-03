@@ -151,3 +151,6 @@
 .tvb-veh-btn.is-on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent);color:#fff;box-shadow:0 0 12px -3px var(--c)}
 .tvb-veh-btn:disabled{opacity:.6;cursor:wait}
 .tvb-veh-err{color:#fca5a5;font-size:calc(var(--fs) * .62);font-weight:700}
+
+/* Viagem consolidada: selo abaixo do protocolo */
+.tvb-trip{display:block;margin-top:2px;font-size:calc(var(--fs) * .62);font-weight:900;color:#FFD400;letter-spacing:.04em}

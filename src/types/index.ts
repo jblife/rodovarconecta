@@ -32,6 +32,7 @@ export type MenuSection =
   | 'frota_rodovar'
   | 'autorizacoes_coleta'
   | 'emissao_documentos'
+  | 'centro_logistico'
   | 'solicitacoes'
   | 'financeiro'
   | 'agenda'
@@ -478,6 +479,8 @@ export interface FreightDocumentFile {
 
 export interface FreightRecord {
   id: string;
+  /** Viagem consolidada (VG-001) da qual o frete faz parte. */
+  viagemProtocolo?: string;
   code: string; // e.g., "#0842"
   createdAtDate: string; // e.g., "26/10/2026"
   createdAtIso: string;
@@ -853,6 +856,14 @@ export interface FreightDocumentEmission {
   concluidaEmIso?: string;
   concluidaEmFormatado?: string;
   concluidaPorNome?: string;
+  /** Baixa depois da entrega: quem emitiu encerra o MDF-e e dá baixa no CT-e (setor Emissão, não o Financeiro). */
+  baixa?: {
+    feitaEmIso: string;
+    feitaEmFormatado: string;
+    feitaPorId: string;
+    feitaPorNome: string;
+    observacao?: string;
+  };
 }
 
 export type MandatoryFreightDocStatus = 'PENDENTE' | 'ANEXADO' | 'VALIDADO' | 'IGNORADO';
@@ -885,6 +896,7 @@ export interface VideochamadaStageDispensation {
 }
 
 export type FreightHistoryEventType =
+  | 'VIAGEM_CONSOLIDADA'
   | 'EMISSAO_ORDEM_COLETA'
   | 'OCORRENCIA_CRIADA'
   | 'REGISTRO_LOCALIZACAO'
@@ -1434,6 +1446,11 @@ export interface UnifiedFreightRecord {
   ultimaLocalizacaoAtualizadaPor?: string;
   /** Emissão de documentos (CT-e, MDF-e, CIOT) feita pelo setor Emissão depois do carregamento. */
   emissaoDocumentos?: FreightDocumentEmission;
+  /** Viagem consolidada: um motorista leva fretes de vários vendedores (cada um com seu cliente e valor). */
+  viagemId?: string;
+  viagemProtocolo?: string;
+  /** Ordem de entrega dentro da viagem (1 = primeira parada). */
+  viagemOrdem?: number;
   /** Situação do veículo marcada no Painel TV (quebrado, em manutenção ou parado → oficina). */
   veiculoSituacao?: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
   veiculoSituacaoEm?: string;
@@ -1555,3 +1572,31 @@ export interface SocialPost {
 
 
 
+
+export type TripAllocationMode = 'VALOR' | 'PESO' | 'MANUAL';
+
+/** Viagem consolidada (VG-001): um motorista e um caminhão para vários fretes. */
+export interface FreightTripRecord {
+  id: string;
+  protocol: string;
+  freightIds: string[];
+  motoristaNome: string;
+  motoristaCpf?: string;
+  motoristaTelefone?: string;
+  transportadorNome?: string;
+  placaVeiculo: string;
+  placaCarreta?: string;
+  modalidadeExecucao: FreightExecutionModality;
+  /** Valor total combinado com o motorista para a viagem inteira. */
+  valorMotoristaCentavos: number;
+  rateioModo: TripAllocationMode;
+  /** Parte do valor do motorista que cabe a cada frete (vira o valor contratado do frete). */
+  rateio: Record<string, number>;
+  condicoesPagamento: string;
+  criadaPorId: string;
+  criadaPorNome: string;
+  criadaEmIso: string;
+  criadaEmFormatado: string;
+  canceladaEmIso?: string;
+  historico: { emIso: string; emFormatado: string; porNome: string; texto: string }[];
+}

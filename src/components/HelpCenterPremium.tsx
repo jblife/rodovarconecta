@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { CorporateModal } from './ui/CorporateModal';
 import './HelpCenterMeta.css';
+import { MacroFlowGuide } from './help/MacroFlowGuide';
 import { emitPortalToast, inferToastTypeFromMessage } from './ui/GlobalToastViewport';
 import { hasPagePermission } from '../lib/permissions';
 import { getAuthHeaders } from '../lib/serverApi';
@@ -87,6 +88,38 @@ const FAQ_CATEGORIES: FaqCategory[] = [
 ];
 
 const FAQ_ITEMS: FaqItem[] = [
+  {
+    id: 'faq-centro-logistico',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'Como funciona o Centro Logístico (galpões de Salvador e Guarulhos)?',
+    answer:
+      'O Centro Logístico controla tudo que entra, fica e sai dos galpões. Na ENTRADA, registre o veículo (placa, motorista, transportadora), as fotos e as mercadorias — buscando o frete, o cliente, o CT-e, a NF-e e o destino vêm sozinhos. Cada volume ganha uma etiqueta (ex.: SSA-261202-0001) e um endereço sugerido pela rota do destino: Rua A = entregas locais, B/C/D = regiões, TRF = vai para a outra unidade. O Mapa Vivo mostra cada posição com a cor do tempo parado (verde até 24 h, amarelo até 72 h, vermelho acima). Na SAÍDA, selecione os volumes, o veículo e as fotos. As TRANSFERÊNCIAS entre Guarulhos e Salvador saem com romaneio (TRF-001) e são conferidas na chegada volume a volume (chegou, avariado ou falta). Use a busca do topo para achar qualquer mercadoria por etiqueta, CT-e, NF-e, cliente, protocolo ou placa.',
+  },
+  {
+    id: 'faq-viagem-consolidada',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'Como funciona a viagem consolidada (um motorista com fretes de vários vendedores)?',
+    answer:
+      'Cada vendedor registra o seu frete normalmente, com o seu cliente e o seu valor. A Expedição junta os fretes em uma viagem (VG-001): informa o motorista e as placas uma vez só e o valor total combinado com o motorista, que é dividido entre os fretes (proporcional ao valor, ao peso ou manual). Cada vendedor vê só o próprio frete, com o selo da viagem. O Monitoramento acompanha a viagem parada por parada no painel "Viagens consolidadas". A Emissão emite um CT-e por frete e um MDF-e só para a viagem. O Financeiro recebe de cada cliente pelo seu frete e paga o motorista pela parte de cada frete. Cada frete é entregue e finalizado com o seu próprio canhoto; um frete pode sair da viagem só antes de ser liberado ao Monitoramento.',
+  },
+  {
+    id: 'faq-fluxo-macro',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'Como funciona o fluxo do frete entre os setores?',
+    answer:
+      'Expedição ➔ Monitoramento ➔ Emissão de Documento ➔ Monitoramento ➔ Financeiro. 1) A Expedição prepara motorista, veículo e pagamento e clica em "Liberar para Monitoramento". 2) O Monitoramento acompanha a coleta e, com o caminhão carregado, marca "Carregado — aguardando emissão" com as NF-e. 3) A Emissão de Documentos assume o frete e registra CT-e, MDF-e e CIOT (ou dispensa com motivo). 4) O Monitoramento libera "Em transporte", acompanha a viagem e finaliza com o comprovante de entrega conferido. Na entrega, a Emissão de Documentos, que emitiu o manifesto, encerra o MDF-e e dá baixa no CT-e. 5) O Financeiro paga adiantamento e saldo. Cada passagem avisa o próximo setor no sino. O passo a passo ilustrado está no topo da Central de Ajuda.',
+  },
+  {
+    id: 'faq-mural-prioridade',
+    category: 'Comunicados',
+    featured: false,
+    question: 'Por que os comunicados internos aparecem antes das notícias?',
+    answer:
+      'O Mural prioriza sempre as informações da RODOVAR. Comunicados internos (RH, Operacional, Segurança, Diretoria e demais) vêm primeiro na lista, no banner e no Início. As Notícias da Estrada, trazidas pelo Radar RODOVAR, aparecem logo depois, mesmo quando são mais recentes.',
+  },
   {
     id: 'faq-mensagens',
     category: 'Comunicados',
@@ -270,12 +303,14 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
     { q: 'Quando o frete vai para a Expedição?', a: 'Ao clicar em "Confirmar contratação e enviar à Expedição". "Salvar rascunho" mantém em negociação.' },
   ],
   fretes_expedicao: [
-    { q: 'Preciso anexar CT-e, MDF-e ou RPA?', a: 'Não. A Expedição anexa só os documentos do motorista e do veículo. CT-e, MDF-e e RPA ficam com o Monitoramento.' },
+    { q: 'Preciso anexar CT-e, MDF-e ou RPA?', a: 'Não. A Expedição anexa só os documentos do motorista e do veículo. CT-e, MDF-e e CIOT são emitidos pelo setor Emissão de Documentos, depois que o Monitoramento marca o caminhão como carregado.' },
     { q: 'O que significa o aviso vermelho no valor do motorista?', a: 'O valor contratado com o motorista está acima do valor do frete fechado com o cliente (prejuízo). Revise com o Comercial antes de liberar.' },
     { q: 'Como divido o pagamento?', a: 'Somente por percentual: use os atalhos 70/30, 80/20, 50/50, 100% ou "Personalizado" e digite o % do adiantamento.' },
   ],
   fretes_ativos: [
-    { q: 'Quando informo o número do CT-e?', a: 'Quando o frete entra na fase de coleta. O campo "Número do CT-e" aparece no frete para o Monitoramento e gerentes habilitados.' },
+    { q: 'Quem emite o CT-e, o MDF-e e o CIOT?', a: 'O setor Emissão de Documentos. O Monitoramento marca "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)" com as NF-e da carga; a Emissão registra os documentos e o Monitoramento é avisado para liberar a viagem.' },
+    { q: 'Como acompanho uma viagem com vários fretes?', a: 'No topo de Fretes Ativos aparece o painel "Viagens consolidadas": cada viagem mostra o motorista, as paradas em ordem, quantas entregas faltam e a próxima parada. Use "Todos saíram para coleta" e "Liberar viagem · Em transporte" para avançar todos juntos; carregamento (NF-e), entrega e canhoto são feitos em cada frete, pelo botão "Abrir".' },
+    { q: 'Por que não consigo marcar "Em transporte"?', a: 'A viagem só é liberada com CT-e, MDF-e e CIOT emitidos ou dispensados com motivo. Veja no frete o quadro "Emissão de documentos" com o que ainda falta.' },
     { q: 'Quem aparece na lista de operadores?', a: 'Pessoas do perfil Monitoramento, gerentes de logística e quem tiver a chave MONITORAMENTO ligada na Administração.' },
   ],
   roteirizacao: [
@@ -289,6 +324,19 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
   solicitacoes: [
     { q: 'Qual o prazo de atendimento?', a: '48 horas a partir da abertura. O prazo aparece em cada chamado.' },
     { q: 'Como abro um chamado mais rápido?', a: 'Escolha o setor e um tipo de solicitação pronto (férias, holerite, reembolso…): o assunto e um roteiro da descrição são preenchidos.' },
+  ],
+  centro_logistico: [
+    { q: 'Como acho uma mercadoria no galpão?', a: 'Digite na busca do topo a etiqueta, o CT-e, a NF-e, o cliente, o protocolo do frete ou a placa. O resultado mostra a unidade e o endereço (ex.: B-04). Toque para ver o histórico completo com fotos.' },
+    { q: 'Por que o sistema sugeriu esse endereço?', a: 'É o endereçamento por rota: mercadoria do mesmo destino fica junta. Rua A são entregas locais, B, C e D são regiões, e a zona TRF guarda o que vai para a outra unidade. Você pode escolher outro endereço na entrada ou mover depois.' },
+    { q: 'O que significam as cores do Mapa Vivo?', a: 'Tempo da mercadoria mais antiga naquela posição: verde até 24 h, amarelo de 24 a 72 h e vermelho acima de 72 h (aparece também em Alertas).' },
+    { q: 'Chegou transferência faltando volume, e agora?', a: 'Em "Conferir chegada", marque cada volume como Chegou, Avariado ou Falta. A transferência fica "recebida com divergência" e a unidade de origem é avisada na hora.' },
+  ],
+  emissao_documentos: [
+    { q: 'Quando um frete aparece na minha fila?', a: 'Assim que o Monitoramento marca o caminhão como "Carregado — aguardando emissão". Você recebe um aviso vermelho no sino com o protocolo do frete.' },
+    { q: 'O que significam as cores do cronômetro?', a: 'Tempo que o caminhão está carregado esperando os documentos: verde até 30 min, amarelo até 1 h e vermelho acima de 1 h.' },
+    { q: 'Quando o CIOT é exigido?', a: 'Para terceiro, autônomo ou veículo contratado. Para frota própria o CIOT já vem dispensado automaticamente.' },
+    { q: 'Errei um número, e agora?', a: 'Enquanto a viagem não foi liberada, use "Reabrir" no documento e registre de novo. Depois de "Em transporte" o documento fica travado.' },
+    { q: 'Quem dá baixa no CT-e e encerra o MDF-e?', a: 'A própria Emissão de Documentos, que emitiu o manifesto. Quando o Monitoramento marca "Entregue", o frete aparece na aba "Baixas pendentes" e você recebe aviso. Encerre o MDF-e e dê baixa no CT-e no sistema emissor e clique em "Registrar baixa". O Financeiro não faz essa baixa.' },
   ],
   financeiro: [
     { q: 'Onde vejo os dados para pagar o motorista?', a: 'Em "Ver Detalhes": a aba Resumo mostra favorecido, banco e PIX com botão de copiar, além do andamento do pagamento.' },
@@ -475,6 +523,22 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         ],
         expectedResult: 'Frete liberado com segurança para Monitoramento e projetado no Financeiro.',
       },
+      {
+        id: 'fexp-3',
+        title: 'Cenário 3: Consolidar fretes de vários vendedores em uma viagem (um motorista)',
+        level: 'Avançado',
+        duration: '6 min',
+        steps: [
+          '1. Assuma os fretes que vão no mesmo caminhão (podem ser de vendedores diferentes, com valores diferentes).',
+          '2. No painel "Viagens consolidadas", clique em "Consolidar em viagem" e marque os fretes.',
+          '3. Informe o motorista, as placas e o valor total combinado com ele pela viagem.',
+          '4. Escolha o rateio: proporcional ao valor de cada frete (padrão), ao peso, ou valores manuais. Confira o aviso de margem.',
+          '5. Opcional: anexe CNH e foto da videochamada uma vez só (vão para todos os fretes) e marque o checklist.',
+          '6. Clique em "Criar viagem": o motorista e a parte do valor são aplicados em cada frete.',
+          '7. Ajuste a ordem das entregas com as setas, escolha o operador do Monitoramento e clique em "Liberar viagem para o Monitoramento".',
+        ],
+        expectedResult: 'Viagem VG-… criada; cada vendedor recebe aviso e vê o selo no próprio frete, sem ver o valor do colega.',
+      },
     ],
   },
   {
@@ -493,10 +557,11 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '1. Abra "Fretes Ativos" e clique em um card na etapa "Novo para carregar" ou "Em transporte".',
           '2. Confira na aba "Resumo" e "Cliente" os dados completos do embarcador, CNPJ e telefone.',
           '3. Acesse a aba "Acompanhamento", informe o endereço atualizado, horário real do evento e localização real comunicada pelo motorista.',
-          '4. Clique em "Registrar Etapa" para avançar até "Entregue" / "Finalizado".',
-          '5. Em caso de imprevisto na estrada, abra a aba "Ocorrências", escolha a severidade, anexe evidência e salve.',
+          '4. Ao terminar o carregamento, escolha "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)" e informe as NF-e: o frete vai para a fila da Emissão de Documentos.',
+          '5. Quando chegar o aviso "Documentos emitidos — liberar viagem", avance para "Em transporte" e siga até "Entregue" / "Finalizado" com o comprovante conferido.',
+          '6. Em caso de imprevisto na estrada, abra a aba "Ocorrências", escolha a severidade, anexe evidência e salve.',
         ],
-        expectedResult: 'Linha do tempo atualizada em tempo real e histórico operacional completo.',
+        expectedResult: 'Linha do tempo atualizada em tempo real, viagem liberada só com os 3 documentos e histórico operacional completo.',
       },
       {
         id: 'fati-2',
@@ -615,6 +680,90 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '3. Leia o resumo no modal de confirmação e clique em "Confirmar Exclusão".',
         ],
         expectedResult: 'Autorização removida permanentemente do histórico e da fila operacional.',
+      },
+    ],
+  },
+  {
+    section: 'emissao_documentos',
+    title: 'Emissão de Documentos (CT-e, MDF-e e CIOT)',
+    category: 'Financeiro & Docs',
+    sectorBadge: 'Emissão de Documentos',
+    objective: 'Emitir os documentos fiscais da viagem assim que o caminhão carrega, no menor tempo possível, para o Monitoramento liberar a viagem.',
+    scenarios: [
+      {
+        id: 'emi-1',
+        title: 'Cenário 1: Assumir um frete carregado e emitir CT-e, MDF-e e CIOT',
+        level: 'Essencial',
+        duration: '5 min',
+        steps: [
+          '1. Abra "Emissão de Documentos". A fila mostra os caminhões carregados, do que espera há mais tempo para o mais novo.',
+          '2. Confira o cronômetro: verde até 30 min, amarelo até 1 h, vermelho acima de 1 h.',
+          '3. Clique em "Assumir" para ficar responsável pelo frete.',
+          '4. Em CT-e e MDF-e, informe número, série e a chave de acesso de 44 dígitos e salve.',
+          '5. Em CIOT, informe o código (terceiro, autônomo ou contratado). Frota própria já vem dispensada.',
+        ],
+        expectedResult: 'Documentos prontos, frete sai da fila e o Monitoramento recebe "Documentos emitidos — liberar viagem".',
+      },
+      {
+        id: 'emi-2',
+        title: 'Cenário 2: Dispensar um documento ou corrigir um número errado',
+        level: 'Conferência & Exclusão',
+        duration: '3 min',
+        steps: [
+          '1. Para dispensar, clique em "Dispensar" no documento e escreva o motivo (mínimo 5 caracteres).',
+          '2. Para corrigir, use "Reabrir" no documento e registre de novo.',
+          '3. Depois que o Monitoramento libera "Em transporte", os documentos ficam travados para edição.',
+        ],
+        expectedResult: 'Histórico do frete mostra quem emitiu, dispensou ou reabriu cada documento e quando.',
+      },
+      {
+        id: 'emi-3',
+        title: 'Cenário 3: Carga entregue — encerrar o MDF-e e dar baixa no CT-e',
+        level: 'Operacional',
+        duration: '3 min',
+        steps: [
+          '1. Quando o Monitoramento marca "Entregue", chega o aviso "Encerrar MDF-e e dar baixa no CT-e — RDV-…".',
+          '2. Abra a aba "Baixas pendentes" em Emissão de Documentos.',
+          '3. No sistema emissor, encerre o MDF-e e dê baixa no CT-e do frete.',
+          '4. Volte ao portal, clique em "Registrar baixa", informe o protocolo do encerramento (opcional) e confirme.',
+        ],
+        expectedResult: 'Frete sai das baixas pendentes e o histórico registra quem encerrou o MDF-e e baixou o CT-e.',
+      },
+    ],
+  },
+  {
+    section: 'centro_logistico',
+    title: 'Centro Logístico (galpões Salvador-BA e Guarulhos-SP)',
+    category: 'Fretes & Logística',
+    sectorBadge: 'Expedição / Monitoramento / Gerência',
+    objective: 'Registrar tudo que entra e sai dos galpões com fotos, manter o estoque endereçado por rota e controlar as transferências entre as unidades.',
+    scenarios: [
+      {
+        id: 'lc-1',
+        title: 'Cenário 1: Registrar a entrada de um caminhão com fotos',
+        level: 'Essencial',
+        duration: '4 min',
+        steps: [
+          '1. Escolha a unidade no topo (Salvador ou Guarulhos) e clique em "Registrar entrada".',
+          '2. Informe motorista, placa, veículo, transportadora e a doca.',
+          '3. Busque o frete pelo protocolo, cliente ou CT-e: cliente, CT-e, NF-e e destino entram sozinhos. Para mercadoria sem frete, use "Mercadoria avulsa".',
+          '4. Confira o endereço sugerido pela rota (ou escolha outro) e tire as fotos da descarga.',
+          '5. Clique em "Registrar entrada": cada volume ganha etiqueta e endereço, e o vendedor do frete é avisado.',
+        ],
+        expectedResult: 'Volumes no Mapa Vivo, com histórico, fotos e etiqueta para imprimir.',
+      },
+      {
+        id: 'lc-2',
+        title: 'Cenário 2: Saída, avaria e transferência entre unidades',
+        level: 'Operacional',
+        duration: '6 min',
+        steps: [
+          '1. Na aba Estoque, marque os volumes e clique em "Saída" (entrega) ou "Transferir" (para a outra unidade).',
+          '2. Informe o veículo e o motorista e tire as fotos do carregamento e do lacre.',
+          '3. Para avaria: abra o volume, clique em "Registrar avaria", descreva e fotografe. Ele vai para a área de avarias.',
+          '4. Na unidade de destino, abra Transferências e clique em "Conferir chegada": marque Chegou, Avariado ou Falta para cada volume.',
+        ],
+        expectedResult: 'Saídas e transferências rastreadas, com divergências avisadas à unidade de origem.',
       },
     ],
   },
@@ -1720,6 +1869,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
       {/* ── INÍCIO DA CENTRAL ── */}
       {helpView.kind === 'home' && (
         <>
+          <MacroFlowGuide onNavigate={onNavigate} canOpen={(sec) => hasPagePermission(currentUser, sec)} />
           <section className="hc2-section" aria-labelledby="hc2-topics">
             <h2 id="hc2-topics">Navegue por assunto</h2>
             <div className="hc2-topics">

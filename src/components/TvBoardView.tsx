@@ -28,6 +28,7 @@ const weekdayBr = (iso?: string) => {
 const hashIndex = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 interface Row {
+  viagemProtocolo?: string;
   id: string;
   protocol: string;
   empresaMarca?: string;
@@ -266,7 +267,7 @@ export function TvBoardView() {
       <div className="tvb-c tvb-c--logo">
         <span className="tvb-logo"><CarrierBrandLogo brand={(r.empresaMarca as any) || 'RODOVAR'} size="sm" /></span>
       </div>
-      <div className="tvb-c tvb-c--proto"><FlapText text={r.protocol} /></div>
+      <div className="tvb-c tvb-c--proto"><FlapText text={r.protocol} />{r.viagemProtocolo && <small className="tvb-trip">🔗 {r.viagemProtocolo}</small>}</div>
       <div className="tvb-c tvb-c--client"><strong>{r.cliente}</strong></div>
       <div className="tvb-c tvb-c--route">
         <div className="tvb-route-names">

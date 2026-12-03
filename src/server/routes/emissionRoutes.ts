@@ -1,5 +1,6 @@
 // Emissão de Documentos: fila de fretes carregados aguardando CT-e, MDF-e e CIOT.
 // Fluxo: Expedição ➔ Monitoramento (carregou) ➔ Emissão ➔ Monitoramento (viagem) ➔ Financeiro.
+// Depois da entrega a própria Emissão encerra o MDF-e e dá baixa no CT-e (aba "Baixas pendentes").
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import type { AuthenticatedRequest } from '../serverTypes.ts';
@@ -10,6 +11,8 @@ import {
   EMISSION_DOC_TYPES,
   emissionPendingDocs,
   emissionWaitMinutes,
+  isEmissionComplete,
+  needsBaixa,
   validateEmissionInput,
 } from '../../lib/documentEmission.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
@@ -41,6 +44,8 @@ function emissionRow(f: UnifiedFreightRecord) {
     emissao: e,
     pendentes: emissionPendingDocs(e),
     esperaMin: emissionWaitMinutes(e),
+    baixaPendente: needsBaixa(e, f.situacaoMonitoramento),
+    viagemProtocolo: f.viagemProtocolo || '',
   };
 }
 
@@ -58,10 +63,66 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
     const cutoff = Date.now() - 48 * 3600_000;
     const rows = Array.from(freightsIndex.values() as Iterable<UnifiedFreightRecord>)
       .filter((f) => f.emissaoDocumentos && f.situacaoOperacional !== 'CANCELADO')
-      .filter((f) => !f.emissaoDocumentos!.concluidaEmIso || Date.parse(f.emissaoDocumentos!.concluidaEmIso) >= cutoff)
+      .filter(
+        (f) =>
+          !f.emissaoDocumentos!.concluidaEmIso ||
+          Date.parse(f.emissaoDocumentos!.concluidaEmIso) >= cutoff ||
+          needsBaixa(f.emissaoDocumentos, f.situacaoMonitoramento)
+      )
       .map(emissionRow)
-      .sort((a, b) => (a.pendentes.length ? 0 : 1) - (b.pendentes.length ? 0 : 1) || a.emissao.solicitadaEmIso.localeCompare(b.emissao.solicitadaEmIso));
+      .sort(
+        (a, b) =>
+          (a.pendentes.length ? 0 : a.baixaPendente ? 1 : 2) - (b.pendentes.length ? 0 : b.baixaPendente ? 1 : 2) ||
+          a.emissao.solicitadaEmIso.localeCompare(b.emissao.solicitadaEmIso)
+      );
     res.json({ ok: true, rows, geradoEmIso: new Date().toISOString() });
+  });
+
+  // Baixa depois da entrega: quem emitiu encerra o MDF-e e dá baixa no CT-e
+  app.post('/api/emissao/:id/baixa', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canOperateEmission(user)) {
+      res.status(403).json({ error: 'Só o setor Emissão de Documentos dá baixa no CT-e e encerra o MDF-e.' });
+      return;
+    }
+    const freight = freightsIndex.get(String(req.params.id)) as UnifiedFreightRecord | undefined;
+    const e = freight?.emissaoDocumentos;
+    if (!freight || !e) {
+      res.status(404).json({ error: 'Frete sem documentos emitidos pela Emissão.' });
+      return;
+    }
+    if (e.baixa) {
+      res.json({ ok: true, row: emissionRow(freight) });
+      return;
+    }
+    if (!isEmissionComplete(e)) {
+      res.status(409).json({ error: 'Os documentos ainda não foram todos emitidos.' });
+      return;
+    }
+    if (!needsBaixa(e, freight.situacaoMonitoramento)) {
+      res.status(409).json({ error: 'A baixa só é feita depois que o Monitoramento marca a carga como entregue.' });
+      return;
+    }
+    const sp = formatSaoPauloDateTime();
+    const observacao = String(req.body?.observacao || '').trim().slice(0, 300) || undefined;
+    e.baixa = { feitaEmIso: sp.iso, feitaEmFormatado: sp.formatted, feitaPorId: user.id, feitaPorNome: user.name, observacao };
+    freight.updatedAtIso = sp.iso;
+    freight.updatedAtFormatted = sp.formatted;
+    freight.revision += 1;
+    const docs = [
+      e.docs.MDFE.status === 'EMITIDO' ? `MDF-e nº ${e.docs.MDFE.numero} encerrado` : '',
+      e.docs.CTE.status === 'EMITIDO' ? `baixa no CT-e nº ${e.docs.CTE.numero}` : '',
+    ].filter(Boolean);
+    const sub = getOrCreateSubDoc(freight.id);
+    appendHistoryEntry(sub, {
+      actorId: user.id,
+      actorName: user.name,
+      actorSector: 'Emissão',
+      eventType: 'EMISSAO_DOCUMENTO',
+      summary: `${docs.join(' e ')} por ${user.name}.${observacao ? ` Obs: ${observacao}` : ''}`,
+    });
+    persistFreightAndSubDoc(freight, sub);
+    res.json({ ok: true, row: emissionRow(freight) });
   });
 
   // Assumir o frete (fica com o nome de quem está emitindo)
@@ -93,6 +154,51 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
     persistFreightAndSubDoc(freight, sub);
     res.json({ ok: true, row: emissionRow(freight) });
   });
+
+  /** Fecha a alteração de um documento: conclusão da emissão, histórico, gravação e aviso ao Monitoramento. */
+  const commitDocChange = (f: UnifiedFreightRecord, user: Employee, summary: string, sp: ReturnType<typeof formatSaoPauloDateTime>) => {
+    const em = f.emissaoDocumentos!;
+    if (!em.responsavelId) {
+      em.responsavelId = user.id;
+      em.responsavelNome = user.name;
+    }
+    const pendentes = emissionPendingDocs(em);
+    const justCompleted = pendentes.length === 0 && !em.concluidaEmIso;
+    if (justCompleted) {
+      em.concluidaEmIso = sp.iso;
+      em.concluidaEmFormatado = sp.formatted;
+      em.concluidaPorNome = user.name;
+    }
+    f.updatedAtIso = sp.iso;
+    f.updatedAtFormatted = sp.formatted;
+    f.revision += 1;
+    const sub = getOrCreateSubDoc(f.id);
+    appendHistoryEntry(sub, {
+      actorId: user.id,
+      actorName: user.name,
+      actorSector: 'Emissão',
+      eventType: 'EMISSAO_DOCUMENTO',
+      summary: justCompleted ? `${summary} Todos os documentos prontos: viagem pode ser liberada pelo Monitoramento.` : summary,
+    });
+    persistFreightAndSubDoc(f, sub);
+
+    if (justCompleted) {
+      // Devolve para o Monitoramento liberar a viagem
+      const recipients = new Set<string>([f.monitoramentoResponsavelId || '', em.solicitadaPorId || ''].filter(Boolean));
+      for (const id of recipients) {
+        if (!getAllServerUsers().some((u) => u.id === id && u.active)) continue;
+        pushFreightNotification({
+          recipientId: id,
+          title: `Documentos emitidos — liberar viagem ${f.protocol}`,
+          subtitle: `CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'} • CIOT ${em.docs.CIOT.numero || '(dispensado)'}. Avance para "Em transporte".`,
+          dotColor: 'blue',
+          targetSection: 'fretes_ativos',
+          targetId: f.id,
+          dedupeKey: `emissao-ok:${f.id}:${em.concluidaEmIso}`,
+        });
+      }
+    }
+  };
 
   // Emitir, dispensar ou reabrir um documento
   app.post('/api/emissao/:id/documento', requireApprovedSession, (req: AuthenticatedRequest, res) => {
@@ -173,46 +279,25 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
       e.concluidaPorNome = undefined;
       summary = `${label} reaberto para nova emissão por ${user.name}.`;
     }
-    if (!e.responsavelId) {
-      e.responsavelId = user.id;
-      e.responsavelNome = user.name;
-    }
-    const pendentes = emissionPendingDocs(e);
-    const justCompleted = pendentes.length === 0 && !e.concluidaEmIso;
-    if (justCompleted) {
-      e.concluidaEmIso = sp.iso;
-      e.concluidaEmFormatado = sp.formatted;
-      e.concluidaPorNome = user.name;
-    }
-    freight.updatedAtIso = sp.iso;
-    freight.updatedAtFormatted = sp.formatted;
-    freight.revision += 1;
-    const sub = getOrCreateSubDoc(freight.id);
-    appendHistoryEntry(sub, {
-      actorId: user.id,
-      actorName: user.name,
-      actorSector: 'Emissão',
-      eventType: 'EMISSAO_DOCUMENTO',
-      summary: justCompleted ? `${summary} Todos os documentos prontos: viagem pode ser liberada pelo Monitoramento.` : summary,
-    });
-    persistFreightAndSubDoc(freight, sub);
+    commitDocChange(freight, user, summary, sp);
 
-    if (justCompleted) {
-      // Devolve para o Monitoramento liberar a viagem
-      const recipients = new Set<string>([freight.monitoramentoResponsavelId || '', e.solicitadaPorId || ''].filter(Boolean));
-      for (const id of recipients) {
-        if (!getAllServerUsers().some((u) => u.id === id && u.active)) continue;
-        pushFreightNotification({
-          recipientId: id,
-          title: `Documentos emitidos — liberar viagem ${freight.protocol}`,
-          subtitle: `CT-e ${e.docs.CTE.numero || '(dispensado)'} • MDF-e ${e.docs.MDFE.numero || '(dispensado)'} • CIOT ${e.docs.CIOT.numero || '(dispensado)'}. Avance para "Em transporte".`,
-          dotColor: 'blue',
-          targetSection: 'fretes_ativos',
-          targetId: freight.id,
-          dedupeKey: `emissao-ok:${freight.id}:${e.concluidaEmIso}`,
-        });
+    // Viagem consolidada: um MDF-e só para a viagem inteira (o manifesto agrupa os CT-es)
+    const aplicadoEm: string[] = [];
+    if (doc === 'MDFE' && acao === 'EMITIR' && freight.viagemId) {
+      const mdfe = e.docs.MDFE;
+      for (const sib of freightsIndex.values() as Iterable<UnifiedFreightRecord>) {
+        if (sib.id === freight.id || sib.viagemId !== freight.viagemId) continue;
+        const se = sib.emissaoDocumentos;
+        if (!se || sib.situacaoMonitoramento !== 'AGUARDANDO_EMISSAO' || se.docs.MDFE.status !== 'PENDENTE') continue;
+        se.docs.MDFE = { ...mdfe };
+        if (!se.responsavelId) {
+          se.responsavelId = user.id;
+          se.responsavelNome = user.name;
+        }
+        commitDocChange(sib, user, `MDF-e único da viagem ${freight.viagemProtocolo}: nº ${mdfe.numero} aplicado (emitido no frete ${freight.protocol}) por ${user.name}.`, sp);
+        aplicadoEm.push(sib.protocol);
       }
     }
-    res.json({ ok: true, row: emissionRow(freight) });
+    res.json({ ok: true, row: emissionRow(freight), mdfeAplicadoEm: aplicadoEm });
   });
 }

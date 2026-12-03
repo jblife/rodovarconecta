@@ -41,7 +41,7 @@ import {
   type WorkspaceQuickAction,
   type WorkspaceSummaryItem,
 } from '../lib/homeData.ts';
-import { compareRecent } from '../lib/activityOrder.ts';
+import { compareInternalFirst } from '../lib/activityOrder.ts';
 import {
   canUserAccessFreightRecord,
   getFreightsDataVersion,
@@ -1063,7 +1063,7 @@ export function buildWorkspaceHomePayload(
             (isPublisher || matchesSectorAudience(a.targetAudience, user))
           );
         })
-        .sort(compareRecent)
+        .sort((a, b) => compareInternalFirst(a, b))
         .slice(0, 8)
     : [];
 

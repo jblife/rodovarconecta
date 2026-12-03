@@ -1,3 +1,5 @@
+import { ViagemBadge } from './viagens/ViagemBadge';
+import { ViagensPainel } from './viagens/ViagensPainel';
 import {CustomerCover} from './CustomerCover';
 import { EmissionStatusBox } from './EmissionStatusBox';
 import { isEmissionComplete } from '../lib/documentEmission';
@@ -331,7 +333,7 @@ function FreightCard({
         </span>
       </div>
     )}
-    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}</div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
+    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
     <div className="flex flex-wrap items-center gap-1 px-0.5">
       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].badgeClass}`}>
         {COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].short}
@@ -417,7 +419,7 @@ function FreightOverview({
             </span>
             <div className="min-w-0">
               <span className="block text-xs text-slate-500 font-medium">Protocolo</span>
-              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}</strong>
+              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></strong>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
@@ -1754,6 +1756,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
         </div>
       )}
 
+      {/* Viagens consolidadas: linha do tempo de paradas e ações em lote */}
+      <ViagensPainel currentUser={currentUser} modo="MONITORAMENTO" />
+
       {/* 2. TOP SUMMARY CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="bg-white rounded-2xl p-3.5 border border-gray-200/80 shadow-2xs flex items-center gap-3">
@@ -2357,7 +2362,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       return (
                         <tr key={f.id} className={rowClass}>
                           <td className="py-2.5 px-3.5 font-mono font-black text-[#080B0D] whitespace-nowrap">
-                            {f.protocol}
+                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
                           </td>
                           <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                             {f.motoristaNome || 'Não informado'}

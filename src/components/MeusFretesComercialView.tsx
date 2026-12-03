@@ -1,3 +1,4 @@
+import { ViagemBadge } from './viagens/ViagemBadge';
 import {DriverLookupButton} from './DriverCenter';
 import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
@@ -1884,7 +1885,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                           {/* Top Row: Protocol & Pickup Date */}
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-base text-slate-900 tracking-tight">
-                              {f.protocol}
+                              {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
                             </span>
                             <span className="text-xs text-slate-400 tabular-nums">
                               {formatFullDatePtBr(f.dataColetaIso)}
@@ -2110,7 +2111,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       onClick={() => loadFreightDetails(f.id)}
                       className="hover:bg-slate-50/90 cursor-pointer transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}</td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{f.cliente}</div>
                         <div className="text-xs text-slate-500">
@@ -3350,7 +3351,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   </div>
                   <div className="flex items-center gap-2.5">
                     <h2 className="text-xl font-bold text-slate-900">
-                      Frete {detailFreight.protocol}
+                      Frete {detailFreight.protocol}<ViagemBadge protocolo={detailFreight.viagemProtocolo} ordem={detailFreight.viagemOrdem} />
                     </h2>
                     {renderCardStatusPill(detailFreight)}
                     {detailFreight.situacaoComercial === 'CANCELADO' && canCancel && (

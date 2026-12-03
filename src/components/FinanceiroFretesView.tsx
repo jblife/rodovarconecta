@@ -1,3 +1,4 @@
+import { ViagemBadge } from './viagens/ViagemBadge';
 import { FinancePanelHeader, FinancePaymentInsights } from './FinancePanelExtras';
 import { UnitSelect } from './UnitSelect';
 import {useNotificationRecord} from '../hooks/useNotificationRecord';
@@ -2356,7 +2357,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                           </span>
                         </div>
                         <p className="font-extrabold text-[#15191D]">
-                          {frete.code} •{' '}
+                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
                             {formatIsoDateBr(frete.dataCarregamento || frete.createdAtDate)}
                           </span>
@@ -2728,7 +2729,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     </span>
                   </div>
                   <span className="text-[11px] font-black text-gray-500 tabular-nums">
-                    {frete.code} • {frete.dataCarregamento || frete.createdAtDate}
+                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> • {frete.dataCarregamento || frete.createdAtDate}
                   </span>
                 </div>
 
