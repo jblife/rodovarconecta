@@ -200,3 +200,14 @@ test('RH: duas notificações, fila compartilhada, claim concorrente, isolamento
     assert.equal((await call(winner,`/api/requests/${id}/response`,{note:'Não alterar histórico encerrado'},'reply-2')).status,409);
   } finally {await new Promise<void>(r=>server.close(()=>r()));delete process.env.RODOVAR_DATA_ROOT;}
 });
+
+import { canViewFinanceiroPageValues } from '../src/lib/permissions';
+test('Página Financeiro: valores para Financeiro, Diretoria, gerentes e Monitoramento; Comercial e Expedição não', () => {
+  const u = (over: any): any => ({ id: 'x', name: 'x', login: 'x', email: 'x@rodovar.com.br', active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', ...over });
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'MONITORAMENTO', department: 'Monitoramento' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessLevel: 'DIRETORIA', accessProfile: 'DIRETORIA' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'FINANCEIRO', department: 'Financeiro' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'COMERCIAL', department: 'Comercial' })), false);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'EXPEDICAO', department: 'Expedição' })), false);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'MONITORAMENTO', active: false })), false);
+});

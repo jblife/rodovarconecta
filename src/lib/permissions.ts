@@ -429,6 +429,18 @@ export function hasFreightAlertAudience(u?: Employee | null): boolean {
  * Todos os demais usuários (inclusive Administrador, Monitoramento, Comercial, Expedição e RH)
  * visualizam valores mascarados ("R$ ••••••") e não recebem estatísticas financeiras.
  */
+/**
+ * Valores (R$) na página Financeiro: Financeiro, Diretoria, gerentes e Monitoramento
+ * (definição da RODOVAR em 03/12/2026). Fora desta página vale canViewFinancialValuesAndStats.
+ */
+export function canViewFinanceiroPageValues(u?: Employee | null): boolean {
+  if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
+  if (canViewFinancialValuesAndStats(u)) return true;
+  if (!hasPagePermission(u, 'financeiro')) return false;
+  const prof = String(u.accessProfile || resolveAccessProfileFromSector(u.department, u.accessLevel, u.accessProfile, u.roleTitle) || '').toUpperCase();
+  return u.accessLevel === 'DIRETORIA' || ['DIRETORIA', 'FINANCEIRO', 'MONITORAMENTO'].includes(prof) || hasMonitoringGrant(u) || isManagerRole(u);
+}
+
 export function canViewFinancialValuesAndStats(u?: Employee | null): boolean {
   if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
   // Administrador vê os valores financeiros (liberado a pedido da Rodovar em 28/11/2026)

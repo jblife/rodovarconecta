@@ -58,7 +58,7 @@ import {
   canConfirmFreightPayment,
   canAccessFinanceiroFreights,
   canOperateFinanceiroPayments,
-  canViewFinancialValuesAndStats,
+  canViewFinanceiroPageValues,
   hasFreightAlertAudience,
 } from '../lib/permissions';
 import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
@@ -195,10 +195,9 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     };
   }, [ownFleetFreights]);
 
-  // Regra Estrita de Sigilo de Valores e Estatísticas Financeiras:
-  // Exclusivo para Financeiro (Petrônio) e Diretores (Vitor, Alexandre e Ricardo).
+  // Valores nesta página: Financeiro, Diretoria, gerentes e Monitoramento (definição de 03/12/2026)
   const canSeeFinancialStatsAndValues = useMemo(
-    () => canViewFinancialValuesAndStats(currentUser),
+    () => canViewFinanceiroPageValues(currentUser),
     [currentUser]
   );
 
@@ -215,7 +214,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   // Preferência "Ocultar valores" por usuário (continua valendo ao recarregar a página)
   const hideValuesKey = `rodovar_finance_hide_values_${currentUser.id}`;
   const [showMonetaryValues, setShowMonetaryValuesState] = useState<boolean>(() => {
-    if (!canViewFinancialValuesAndStats(currentUser)) return false;
+    if (!canViewFinanceiroPageValues(currentUser)) return false;
     try {
       return localStorage.getItem(`rodovar_finance_hide_values_${currentUser.id}`) !== '1';
     } catch {
@@ -1863,7 +1862,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white/5 border border-white/10 text-gray-400 flex items-center gap-1.5 max-w-full"
             >
               <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="truncate">Valores Protegidos (Financeiro / Diretoria)</span>
+              <span className="truncate">Valores Protegidos (Financeiro, Diretoria, Gerência e Monitoramento)</span>
             </div>
           )}
 

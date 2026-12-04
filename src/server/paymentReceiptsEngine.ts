@@ -29,6 +29,7 @@ import {
   canAccessFinanceiroFreights,
   canConfirmFreightPayment,
   canViewFinancialValuesAndStats,
+  canViewFinanceiroPageValues,
   canViewPendingPaymentsCount,
 } from '../lib/permissions.ts';
 import { resolveDataRoot } from './dataRoot.ts';
@@ -464,7 +465,7 @@ function enrichFreightWithReceipts(freight: FreightRecord): FreightRecord {
 }
 
 function redactReceiptForUser(r: PaymentReceiptRecord, user: Employee): PaymentReceiptRecord {
-  if (canViewFinancialValuesAndStats(user)) return r;
+  if (canViewFinanceiroPageValues(user)) return r;
   return {
     ...r,
     expectedAmountBRL: null as any,
@@ -473,7 +474,7 @@ function redactReceiptForUser(r: PaymentReceiptRecord, user: Employee): PaymentR
 }
 
 function redactIntentForUser(i: PaymentIntentRecord, user: Employee): PaymentIntentRecord {
-  if (canViewFinancialValuesAndStats(user)) return i;
+  if (canViewFinanceiroPageValues(user)) return i;
   return {
     ...i,
     expectedAmountBRL: null as any,
@@ -483,7 +484,7 @@ function redactIntentForUser(i: PaymentIntentRecord, user: Employee): PaymentInt
 }
 
 function redactHistoryForUser(h: PaymentAuditHistoryEntry, user: Employee): PaymentAuditHistoryEntry {
-  if (canViewFinancialValuesAndStats(user)) return h;
+  if (canViewFinanceiroPageValues(user)) return h;
   return {
     ...h,
     amountBRL: null as any,
@@ -492,7 +493,7 @@ function redactHistoryForUser(h: PaymentAuditHistoryEntry, user: Employee): Paym
 }
 
 function redactFreightFinancialsForUser(freight: FreightRecord, user: Employee): FreightRecord {
-  if (canViewFinancialValuesAndStats(user)) return freight;
+  if (canViewFinanceiroPageValues(user)) return freight;
   return {
     ...freight,
     valorTotal: null as any,
@@ -1165,7 +1166,7 @@ export function registerPaymentReceiptRoutes(
       savePaymentStore();
     }
 
-    const canSeeStats = canViewFinancialValuesAndStats(user);
+    const canSeeStats = canViewFinanceiroPageValues(user);
     const rawAll = paymentStoreState.freights;
     const isPaidRaw = (f: FreightRecord) => f.status === 'Pago' || (f.adiantamentoPago && f.saldoPago);
 
