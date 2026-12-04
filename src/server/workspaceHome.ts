@@ -834,6 +834,9 @@ export function buildWorkspaceHomePayload(
   // 6. AUTHORIZED QUICK ACTIONS
   // --------------------------------------------------------------------------
   const quickActions: WorkspaceQuickAction[] = [];
+  // Páginas novas (dez/2026) em destaque para quem tem acesso
+  if (hasPagePermission(user, 'monitora_2xr')) quickActions.push({ id: 'qa-monitora', label: 'MONITORA 2XR', description: 'Fila ao vivo, chapa, munk e lembretes', iconKey: 'monitora', targetSection: 'monitora_2xr' });
+  if (hasPagePermission(user, 'rh_pessoas')) quickActions.push({ id: 'qa-rh', label: 'RH · Gestão de Pessoas', description: 'Fichas, fotos e contracheques', iconKey: 'rh', targetSection: 'rh_pessoas' });
   if (canComercial) {
     quickActions.push({
       id: 'qa-novo-frete',

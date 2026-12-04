@@ -2018,6 +2018,9 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
             // ignore notification sync error
           }
           const commercialMilestoneStages: MonitoringFreightStatus[] = [
+            // Auditoria 04/12/2026: o vendedor também acompanha o carregamento e a chegada ao destino
+            'AGUARDANDO_EMISSAO',
+            'NO_LOCAL_ENTREGA',
             'CARREGADO_EM_TRANSPORTE',
             'ENTREGUE',
             'FINALIZADO',

@@ -67,6 +67,9 @@ const nowBr = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahi
 const REQUIRED: (keyof RhEmployee)[] = ['nome', 'cpf', 'nascimento', 'telefone', 'email', 'endereco', 'cargo', 'setor', 'unidade', 'admissao', 'fotoId'];
 export const completeness = (e: RhEmployee) => Math.round((REQUIRED.filter((k) => String(e[k] ?? '').trim()).length / REQUIRED.length) * 100);
 
+/** Contas de pessoas (fica de fora o Administrador e a conta da TV do galpão). */
+const isPerson = (x: Employee) => x.accessLevel !== 'ADMINISTRADOR' && String(x.accessProfile || '').toUpperCase() !== 'PAINEL_TV' && !/painel tv/i.test(String(x.department || ''));
+
 export function registerRhPeople(app: Express, deps: { requireApprovedSession: any; dataDir: string; getUsers: () => Employee[] }) {
   const { requireApprovedSession, dataDir, getUsers } = deps;
   const storePath = path.join(dataDir, 'rh-people-store.json');
@@ -127,7 +130,7 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
       competenciaAtual: competencia,
       funcionarios: store.employees.map((e) => view(e, showSalary)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
       usuariosSemFicha: getUsers()
-        .filter((x) => x.active && x.approvalStatus === 'APROVADO' && !linked.has(x.id) && x.accessLevel !== 'ADMINISTRADOR')
+        .filter((x) => x.active && x.approvalStatus === 'APROVADO' && !linked.has(x.id) && isPerson(x))
         .map((x) => ({ id: x.id, name: x.name, email: x.email, department: x.department, roleTitle: x.roleTitle, location: (x as any).location || '' })),
       kpis: {
         total: ativos.length,
@@ -219,7 +222,7 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
     const now = nowBr();
     let n = 0;
     for (const x of getUsers()) {
-      if (!x.active || x.approvalStatus !== 'APROVADO' || x.accessLevel === 'ADMINISTRADOR' || linked.has(x.id)) continue;
+      if (!x.active || x.approvalStatus !== 'APROVADO' || !isPerson(x) || linked.has(x.id)) continue;
       store.employees.push({
         id: `rh-${crypto.randomUUID()}`,
         userId: x.id,

@@ -405,6 +405,36 @@ function demoPhoto(seed: number): string {
   return 'data:image/png;base64,' + png.toString('base64');
 }
 
+/** Avatar de exemplo (silhueta de pessoa sobre fundo em degradê) para as fichas do RH. */
+function demoAvatar(seed: number): string {
+  const w = 160, h = 160;
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf: Buffer) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const palettes = [[[14, 116, 144], [8, 47, 73]], [[124, 58, 237], [46, 16, 101]], [[5, 150, 105], [6, 78, 59]], [[234, 88, 12], [124, 45, 18]]];
+  const [a, b] = palettes[seed % palettes.length];
+  const skin = [[241, 194, 125], [198, 134, 66], [141, 85, 36], [224, 172, 105]][seed % 4];
+  const shirt = [[255, 212, 0], [226, 232, 240], [30, 41, 59], [248, 250, 252]][(seed + 1) % 4];
+  const rows: number[] = [];
+  for (let y = 0; y < h; y++) {
+    rows.push(0);
+    for (let x = 0; x < w; x++) {
+      const t = (x + y) / (w + h);
+      let px = [0, 1, 2].map((i) => Math.round(a[i] * (1 - t) + b[i] * t));
+      const head = (x - 80) ** 2 + (y - 62) ** 2 <= 27 ** 2;
+      const body = y >= 100 && (x - 80) ** 2 / 58 ** 2 + (y - 160) ** 2 / 62 ** 2 <= 1;
+      const hair = (x - 80) ** 2 + (y - 54) ** 2 <= 29 ** 2 && y < 52;
+      if (body) px = shirt;
+      if (head) px = skin;
+      if (hair) px = [40, 26, 13];
+      rows.push(...px);
+    }
+  }
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from(rows))), chunk('IEND', Buffer.alloc(0))]);
+  return 'data:image/png;base64,' + png.toString('base64');
+}
+
 /** Centro Logístico de exemplo: entradas, estoque endereçado, avaria, saída e transferências SP ⇄ BA. */
 async function seedCentro(s: Record<string, Session>) {
   console.log('\n[demo] Centro Logístico (galpões Salvador e Guarulhos)...');
@@ -474,6 +504,138 @@ function backdateCentro() {
   fs.writeFileSync(file, JSON.stringify(st));
 }
 
+
+const MODELOS_MARKER = path.join(ROOT, 'data', 'demo-modelos.json');
+
+/** 3 modelos prontos em cada página que ainda não tinha exemplo (para apresentar à empresa). */
+async function seedModelos() {
+  console.log('\n[demo] Modelos de demonstração (3 por página)...');
+  const admin = await login(ADMIN.login, ADMIN.password);
+  const s: Record<string, Session> = {};
+  for (const m of DEMO_TEAM) s[m.key] = await login(m.login, DEMO_PASSWORD).catch(() => admin);
+  const out: { pagina: string; texto: string; ok: boolean; erro?: string }[] = [];
+  const step = async (pagina: string, texto: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      out.push({ pagina, texto, ok: true });
+      console.log(`  ✔ ${pagina.padEnd(24)} ${texto}`);
+    } catch (e) {
+      out.push({ pagina, texto, ok: false, erro: (e as Error).message });
+      console.log(`  ✖ ${pagina.padEnd(24)} ${texto}: ${(e as Error).message}`);
+    }
+  };
+  const day = (plus: number) => new Date(Date.now() + plus * 86400_000).toISOString().slice(0, 10);
+  const at = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString();
+
+  // Motoristas Bloqueados
+  const drivers = [
+    { name: 'Carlos Eduardo Pinto (Demo)', status: 'BLOQUEADO', categoria: 'Roubo ou desvio de carga', reason: 'Desvio de rota sem justificativa e carga não entregue (exemplo de demonstração).', plates: 'QWE1R23', highlight: true },
+    { name: 'Rogério Matos Lima (Demo)', status: 'EM_ANALISE', reason: 'Atraso recorrente nas entregas; aguardando parecer da gerência (exemplo).', plates: 'ASD2F34' },
+    { name: 'Wellington Souza Reis (Demo)', status: 'LIBERADO', reason: 'Cadastro conferido, documentos em dia e boas referências (exemplo).', plates: 'ZXC3V45' },
+  ];
+  for (const [i, d] of drivers.entries()) await step('Motoristas Bloqueados', d.name, () => api(admin, 'POST', '/api/drivers', { ...d, cpf: validCpf(40 + i), phone: '(71) 98765-43' + (10 + i), cnh: digits(11, 50 + i) }));
+
+  // Frota Rodovar
+  const vehicles: string[] = [];
+  const frota = [
+    { placa: 'RDV7A11', modelo: 'Volvo FH 540 (Demo)', tipoVeiculo: 'Carreta Sider', tipoCarroceria: 'Sider', capacidadeKg: 32000, eixos: 6, statusOperacional: 'DISPONIVEL', motoristaResponsavelNome: 'Antônio Ferreira Lima' },
+    { placa: 'RDV7B22', modelo: 'Mercedes Atego 2430 (Demo)', tipoVeiculo: 'Truck Baú', tipoCarroceria: 'Baú', capacidadeKg: 14000, eixos: 3, statusOperacional: 'DISPONIVEL', motoristaResponsavelNome: 'Ricardo Gomes Silva' },
+    { placa: 'RDV7C33', modelo: 'Fiat Fiorino (Demo)', tipoVeiculo: 'Fiorino', tipoCarroceria: 'Furgão', capacidadeKg: 650, eixos: 2, statusOperacional: 'MANUTENCAO', motoristaResponsavelNome: 'Equipe de apoio' },
+  ];
+  for (const v of frota) await step('Frota Rodovar', `${v.placa} ${v.modelo}`, async () => {
+    const r = await api<any>(s.diretoria, 'POST', '/api/logistica/frota', { ...v, unidadeBase: 'BA - Salvador', quilometragemAtualKm: 120000, observacoes: 'Veículo de exemplo da demonstração.' });
+    const id = r?.vehicle?.id || r?.veiculo?.id || r?.item?.id || r?.id;
+    if (id) vehicles.push(id);
+  });
+
+  // Autorizações de Coleta (Carro da Casa)
+  const coletas = [
+    { cliente: 'Farma Salvador (Demo)', material: 'Caixas de medicamentos (12 volumes)', enderecoColeta: 'Av. Luís Viana, 6462, Salvador/BA', enderecoEntrega: 'Galpão RODOVAR, Simões Filho/BA', pesoKg: 180 },
+    { cliente: 'Ótica Visão (Demo)', material: 'Mostruários e armações', enderecoColeta: 'Rua Chile, 22, Centro, Salvador/BA', enderecoEntrega: 'Galpão RODOVAR, Simões Filho/BA', pesoKg: 60 },
+    { cliente: 'Pet Shop Litoral (Demo)', material: 'Sacos de ração (20 un.)', enderecoColeta: 'Av. Oceânica, 900, Salvador/BA', enderecoEntrega: 'Galpão RODOVAR, Simões Filho/BA', pesoKg: 300 },
+  ];
+  for (const [i, c] of coletas.entries()) await step('Autorizações de Coleta', c.cliente, () => api(s.diretoria, 'POST', '/api/logistica/autorizacoes-coleta', { ...c, dataColetaIso: day(i + 1), horarioColeta: `0${8 + i}:30`, solicitanteSetor: 'Comercial', veiculoFrotaId: vehicles[i % Math.max(1, Math.min(2, vehicles.length))] || vehicles[0], veiculoPlaca: frota[i % 2].placa }));
+
+  // Agenda
+  const eventos = [
+    { title: 'Reunião de resultados de novembro', category: 'Reunião', dateIso: day(1), start: '09:00', end: '10:00', location: 'Sala de reuniões — Simões Filho' },
+    { title: 'Treinamento: novo fluxo da Emissão de Documentos', category: 'Treinamento', dateIso: day(2), start: '14:00', end: '15:30', location: 'Auditório e online' },
+    { title: 'Confraternização de fim de ano RODOVAR', category: 'Evento Corporativo', dateIso: day(14), start: '19:00', end: '23:00', location: 'Espaço de eventos — Salvador' },
+  ];
+  for (const e of eventos) await step('Agenda', e.title, () => api(admin, 'POST', '/api/agenda', { ...e, allDay: false, description: 'Evento de exemplo da demonstração.', organizer: 'Diretoria', department: 'Diretoria', visibility: 'Todos', priority: 'Normal', attachments: [], requireRsvp: true }));
+
+  // Documentos
+  const docs = [
+    { title: 'Manual do Motorista RODOVAR', category: 'Manuais e Procedimentos', description: 'Regras de conduta, segurança e entrega (exemplo).' },
+    { title: 'Política de Segurança da Carga', category: 'Políticas da Empresa', description: 'Rastreamento, paradas autorizadas e ocorrências (exemplo).' },
+    { title: 'Procedimento: Emissão de CT-e, MDF-e e CIOT', category: 'Manuais e Procedimentos', description: 'Passo a passo do setor de Emissão (exemplo).' },
+  ];
+  for (const d of docs) await step('Documentos', d.title, () => api(admin, 'POST', '/api/documentos', { ...d, version: 'v1.0', fileType: 'PDF', allowedDepartments: 'Todos', contentPreview: d.description }));
+
+  // Minhas Solicitações (chamados internos)
+  const chamados = [
+    { who: 'comercial', subject: 'Atualização de dados bancários', targetDepartment: 'Recursos Humanos', priority: 'Média', description: 'Troquei de banco e preciso atualizar a conta para o salário (exemplo).' },
+    { who: 'expedicao', subject: 'Reembolso de pedágio', targetDepartment: 'Financeiro', priority: 'Alta', description: 'Pedágios pagos na viagem RDV-009 aguardando reembolso (exemplo).' },
+    { who: 'monitoramento', subject: 'Troca do monitor da estação 3', targetDepartment: 'Administrativo', priority: 'Baixa', description: 'O monitor está com falha de imagem (exemplo).' },
+  ];
+  for (const c of chamados) await step('Minhas Solicitações', c.subject, () => api(s[c.who], 'POST', '/api/requests', c));
+
+  // Pagamentos avulsos (chapa, munk, pedágio)
+  const pagamentos = [
+    { tipo: 'CHAPA', titulo: 'Chapa na descarga — Recife/PE', valor: '350,00', descricao: 'Dois chapas para descarga das bobinas (exemplo).', beneficiario: { nome: 'Equipe de Chapas Recife (Demo)', chavePix: '81987654321' } },
+    { tipo: 'MUNK', titulo: 'Munk para perfis de aço — Maceió/AL', valor: '900,00', descricao: 'Içamento dos perfis no cliente (exemplo).', beneficiario: { nome: 'Munk Alagoas Locações (Demo)', chavePix: '82987654321' } },
+    { tipo: 'PEDAGIO', titulo: 'Pedágios BR-101 — viagem VG-001', valor: '186,40', descricao: 'Pedágios da viagem consolidada (exemplo).', beneficiario: { nome: 'Antônio Ferreira Lima', chavePix: '71987654321' } },
+  ];
+  for (const p of pagamentos) await step('Financeiro · Pagamentos', p.titulo, () => api(s.monitoramento, 'POST', '/api/requisicoes-pagamento', { ...p, local: 'Rota do frete', dataServico: day(0), urgente: p.tipo === 'MUNK', anexos: [] }));
+
+  // Escritório do Gerente (anotações e lembretes da Diretoria)
+  for (const [i, t] of ['Cobrar canhotos pendentes da semana', 'Rever escala de motoristas de dezembro', 'Negociar tabela de chapas em Recife'].entries())
+    await step('Escritório do Gerente', t, async () => {
+      await api(s.diretoria, 'POST', '/api/escritorio/notas', { text: t, color: ['amarelo', 'azul', 'verde'][i], pinned: i === 0 });
+      await api(s.diretoria, 'POST', '/api/escritorio/lembretes', { text: t, dueIso: at(4 + i * 20) });
+    });
+
+  // RH · Gestão de Pessoas: fichas dos colaboradores, 3 completas com foto e contracheques
+  await step('RH · Gestão de Pessoas', 'Fichas criadas a partir dos usuários', () => api(s.rh, 'POST', '/api/rh/importar-usuarios', {}));
+  const painel = await api<any>(s.rh, 'GET', '/api/rh/painel').catch(() => ({ funcionarios: [] }));
+  const comp = (m: number) => { const d = new Date(); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7); };
+  const fichas = [
+    { match: 'Carla', cargo: 'Analista Comercial', nascimento: '1990-12-15', admissao: '2021-03-01', salarioCentavos: 420000, endereco: 'Rua das Hortênsias, 120, Pituba, Salvador/BA · CEP 41810-010' },
+    { match: 'Eduardo', cargo: 'Analista de Expedição', nascimento: '1988-07-22', admissao: '2019-08-12', salarioCentavos: 390000, endereco: 'Av. Paralela, 3000, Salvador/BA · CEP 41730-101' },
+    { match: 'Mônica', cargo: 'Operadora de Monitoramento', nascimento: '1995-12-03', admissao: '2023-01-16', salarioCentavos: 360000, endereco: 'Rua do Imperador, 45, Simões Filho/BA · CEP 43700-000' },
+  ];
+  for (const [i, f] of fichas.entries()) {
+    const e = (painel.funcionarios || []).find((x: any) => String(x.nome).includes(f.match));
+    if (!e) continue;
+    await step('RH · Gestão de Pessoas', `Ficha completa: ${e.nome}`, async () => {
+      await api(s.rh, 'POST', '/api/rh/funcionarios', { id: e.id, userId: e.userId, nome: e.nome, cpf: validCpf(70 + i), rg: digits(9, 80 + i), nascimento: f.nascimento, telefone: `(71) 98877-66${10 + i}`, email: e.email, endereco: f.endereco, cargo: f.cargo, setor: e.setor, unidade: 'BA - Salvador', admissao: f.admissao, contrato: 'CLT', salarioCentavos: f.salarioCentavos, banco: 'Banco do Brasil · Ag. 1234 · CC 56789-0', pix: e.email, emergenciaNome: 'Contato da família (Demo)', emergenciaTelefone: `(71) 99911-22${30 + i}`, status: 'ATIVO', foto: demoAvatar(i) });
+      for (const m of [0, 1, 2]) await api(s.rh, 'POST', `/api/rh/funcionarios/${e.id}/contracheques`, { competencia: comp(m), fileName: `contracheque-${comp(m)}.pdf`, dataUrl: pdf(`Contracheque de exemplo ${comp(m)} - ${e.nome}`) });
+    });
+  }
+
+  // MONITORA 2XR: chapa, munk, lembretes e prioridade em 3 fretes ativos
+  const fila = await api<any>(s.monitoramento, 'GET', '/api/monitora2xr').catch(() => ({ fretes: [] }));
+  const ativos = (fila.fretes || []).filter((f: any) => f.situacaoMonitoramento !== 'ENTREGUE').slice(0, 3);
+  const prog = [
+    { chapa: { status: 'AGENDADO', local: 'ENTREGA', quandoIso: at(3), quantidade: 2, fornecedor: 'Equipe de Chapas Recife (Demo)', contato: '81987654321', valorCentavos: 35000 }, lembrete: 'Ligar para o motorista confirmar a chegada', prioridade: 'URGENTE' },
+    { munk: { status: 'SOLICITAR', local: 'ENTREGA' }, lembrete: 'Cotar munk com 2 empresas', prioridade: 'ALTA' },
+    { chapa: { status: 'CONFIRMADO', local: 'COLETA', quandoIso: at(20), quantidade: 3, fornecedor: 'Chapas Simões Filho (Demo)', contato: '71987654321' }, munk: { status: 'AGENDADO', local: 'COLETA', quandoIso: at(21), fornecedor: 'Munk Bahia (Demo)', contato: '71987654322' }, lembrete: 'Conferir lacre antes da saída', prioridade: 'NORMAL' },
+  ];
+  for (const [i, f] of ativos.entries()) {
+    const p = prog[i] as any;
+    await step('MONITORA 2XR', `${f.protocol}: ${[p.chapa && 'chapa', p.munk && 'munk', 'lembrete'].filter(Boolean).join(', ')}`, async () => {
+      if (p.chapa) await api(s.monitoramento, 'POST', `/api/monitora2xr/${f.id}/programacao/chapa`, p.chapa);
+      if (p.munk) await api(s.monitoramento, 'POST', `/api/monitora2xr/${f.id}/programacao/munk`, p.munk);
+      await api(s.monitoramento, 'POST', `/api/monitora2xr/${f.id}/lembretes`, { texto: p.lembrete, quandoIso: at(i === 0 ? -0.5 : 2 + i) });
+      await api(s.monitoramento, 'POST', `/api/monitora2xr/${f.id}/prioridade`, { prioridade: p.prioridade });
+    });
+  }
+
+  fs.mkdirSync(path.dirname(MODELOS_MARKER), { recursive: true });
+  fs.writeFileSync(MODELOS_MARKER, JSON.stringify({ criadoEm: new Date().toISOString(), modelos: out }, null, 2));
+  return out;
+}
+
 function printGuide() {
   const line = '─'.repeat(78);
   console.log(`\n${line}\n  DEMONSTRAÇÃO RODOVAR CONECTA — http://localhost:${PORT}${HOST === '0.0.0.0' ? ' (também pela rede)' : ''}\n${line}`);
@@ -494,6 +656,11 @@ function printGuide() {
       console.log('\n  Centro Logístico (menu "Centro Logístico"):');
       for (const c of centro) console.log(`  ${c.ok ? '✔' : '✖'} ${c.ok ? c.texto : `${c.texto}: ${c.erro}`}`);
     }
+  }
+  if (fs.existsSync(MODELOS_MARKER)) {
+    const { modelos = [] } = JSON.parse(fs.readFileSync(MODELOS_MARKER, 'utf8'));
+    console.log('\n  Modelos por página:');
+    for (const m of modelos) console.log(`  ${m.ok ? '✔' : '✖'} ${String(m.pagina).padEnd(24)} ${m.ok ? m.texto : `${m.texto}: ${m.erro}`}`);
   }
   console.log(`\n  Para parar: Ctrl+C. Para recomeçar do zero: npm run demo -- --reset\n${line}\n`);
 }
@@ -567,6 +734,7 @@ async function main() {
     restarting = false;
     await waitForServer(child);
   }
+  if (!fs.existsSync(MODELOS_MARKER)) await seedModelos();
   printGuide();
   if (process.argv.includes('--somente-semear')) stop();
 }

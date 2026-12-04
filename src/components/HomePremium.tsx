@@ -31,6 +31,8 @@ import {
   Contact,
   Megaphone as MegaphoneIcon,
   type LucideIcon,
+  IdCard,
+  Radar,
 } from 'lucide-react';
 import type { Announcement, Employee, MenuSection, SystemConfig } from '../types';
 import {
@@ -111,9 +113,11 @@ const PAGE_SHORTCUTS: { section: MenuSection; label: string; description: string
   { section: 'fretes_comercial', label: 'Fretes Comercial', description: 'Negociações e envio à Expedição', Icon: Truck },
   { section: 'fretes_expedicao', label: 'Fretes Expedição', description: 'Fechamento e liberação', Icon: ClipboardCheck },
   { section: 'fretes_ativos', label: 'Fretes Ativos', description: 'Monitoramento em tempo real', Icon: Truck },
+  { section: 'monitora_2xr', label: 'MONITORA 2XR', description: 'Fila ao vivo, chapa, munk e lembretes', Icon: Radar },
   { section: 'clientes', label: 'Clientes', description: 'Carteira, rastreio e histórico', Icon: Building2 },
   { section: 'motoristas_bloqueados', label: 'Motoristas Bloqueados', description: 'Consultar CPF e placa', Icon: Ban },
   { section: 'escritorio_gerente', label: 'Escritório do Gerente', description: 'Ocorrências, lembretes e checklist', Icon: Briefcase },
+  { section: 'rh_pessoas', label: 'RH · Gestão de Pessoas', description: 'Fichas, fotos e contracheques', Icon: IdCard },
   { section: 'painel_tv', label: 'Painel TV', description: 'Quadro de fretes do galpão', Icon: Tv },
   { section: 'comunicados', label: 'Mural', description: 'Comunicados e notícias', Icon: MegaphoneIcon },
   { section: 'mensagens' as MenuSection, label: 'Mensagens', description: 'Conversas com a equipe', Icon: MessageSquare },
@@ -145,6 +149,10 @@ function renderQuickActionIcon(iconKey: WorkspaceQuickAction['iconKey']) {
       return <CalendarDays size={22} aria-hidden="true" />;
     case 'documents':
       return <FolderOpen size={22} aria-hidden="true" />;
+    case 'rh':
+      return <IdCard size={22} aria-hidden="true" />;
+    case 'monitora':
+      return <Radar size={22} aria-hidden="true" />;
     default:
       return <Zap size={22} aria-hidden="true" />;
   }

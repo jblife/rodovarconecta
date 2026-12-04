@@ -122,6 +122,13 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
       summary: `${docs.join(' e ')} por ${user.name}.${observacao ? ` Obs: ${observacao}` : ''}`,
     });
     persistFreightAndSubDoc(freight, sub);
+    // Auditoria 04/12/2026: a baixa fecha o ciclo fiscal; Monitoramento, Comercial e Financeiro ficam sabendo
+    const baixaTitle = `Baixa registrada — ${freight.protocol}`;
+    const baixaSub = `${docs.join(' e ')} por ${user.name} (Emissão). Ciclo fiscal do frete encerrado.`;
+    const ativos = new Set(getAllServerUsers().filter((u) => u.active).map((u) => u.id));
+    if (freight.monitoramentoResponsavelId && ativos.has(freight.monitoramentoResponsavelId)) pushFreightNotification({ recipientId: freight.monitoramentoResponsavelId, title: baixaTitle, subtitle: baixaSub, targetSection: 'fretes_ativos', targetId: freight.id, dedupeKey: `baixa:${freight.id}:mon` });
+    if (freight.comercialResponsavelId && ativos.has(freight.comercialResponsavelId)) pushFreightNotification({ recipientId: freight.comercialResponsavelId, title: baixaTitle, subtitle: baixaSub, targetSection: 'fretes_comercial', targetId: freight.id, dedupeKey: `baixa:${freight.id}:com` });
+    for (const u of getAllServerUsers()) if (u.active && u.approvalStatus === 'APROVADO' && String(u.accessProfile || '').toUpperCase() === 'FINANCEIRO') pushFreightNotification({ recipientId: u.id, title: baixaTitle, subtitle: baixaSub, targetSection: 'financeiro', targetId: freight.id, dedupeKey: `baixa:${freight.id}:fin:${u.id}` });
     res.json({ ok: true, row: emissionRow(freight) });
   });
 

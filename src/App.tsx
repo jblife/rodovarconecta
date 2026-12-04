@@ -2767,12 +2767,12 @@ export default function App() {
     { id: 'clientes', label: 'Clientes', icon: Building2 },
     { id: 'painel_tv', label: 'Painel TV', icon: Monitor },
     { id: 'escritorio_gerente', label: 'Escritório do Gerente', icon: Briefcase },
+    { id: 'rh_pessoas', label: 'RH · Gestão de Pessoas', icon: Users },
     { id: 'motoristas_bloqueados', label: 'Motoristas Bloqueados', icon: Ban },
     { id: 'roteirizacao', label: 'Roteirização', icon: Route },
     { id: 'frota_rodovar', label: 'Frota Rodovar', icon: Truck },
     { id: 'autorizacoes_coleta', label: 'Autorizações de Coleta', icon: ClipboardCheck },
     { id: 'atendimento_rh', label: 'Atendimento RH', icon: UserCheck },
-    { id: 'rh_pessoas', label: 'RH · Pessoas', icon: Users },
     {
       id: 'solicitacoes',
       label: 'Minhas Solicitações',

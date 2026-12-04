@@ -45,3 +45,7 @@ desktop.ini
 
 # Ambiente de demonstração (npm run demo)
 /data-demo/
+
+# vídeo e capturas da demonstração (gerados localmente)
+demonstracao/*.mp4
+demonstracao/capturas/
