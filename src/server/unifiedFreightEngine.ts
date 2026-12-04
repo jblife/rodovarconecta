@@ -108,6 +108,7 @@ import { registerFreightOperationRoutes } from './routes/freightOperationRoutes.
 import { registerEmissionRoutes } from './routes/emissionRoutes.ts';
 import { registerTripRoutes } from './routes/tripRoutes.ts';
 import { registerLogisticsCenterRoutes } from './routes/logisticsCenterRoutes.ts';
+import { registerMonitora2xrRoutes } from './routes/monitora2xrRoutes.ts';
 import { registerFreightRecordRoutes } from './routes/freightRecordRoutes.ts';
 import { registerFreightImportRoutes } from './routes/freightImportRoutes.ts';
 import { registerFreightChatRoutes } from './routes/freightChatRoutes.ts';
@@ -3111,6 +3112,7 @@ export function registerUnifiedFreightRoutes(
   registerEmissionRoutes(app, freightCtx);
   registerTripRoutes(app, freightCtx);
   registerLogisticsCenterRoutes(app, freightCtx);
+  registerMonitora2xrRoutes(app, freightCtx);
   registerFreightRecordRoutes(app, freightCtx);
   registerFreightImportRoutes(app, freightCtx);
   registerFreightChatRoutes(app, freightCtx);

@@ -24,6 +24,7 @@ import {
   Building2,
   Monitor,
   Briefcase,
+  Radar,
   Warehouse,
   Ban,
   UserCheck,
@@ -70,6 +71,7 @@ const SectorNotificationFlowView = lazy(() =>
 // Mural em pacote próprio (leve): não depende de baixar o módulo grande ModulesView
 const loadMuralModule = () => import('./components/MuralPremium');
 const MotoristasBloqueadosView = lazy(() => import('./components/MotoristasBloqueadosView').then((m) => ({ default: m.MotoristasBloqueadosView })));
+const Monitora2xrView = lazy(() => import('./components/monitora/Monitora2xrView').then((m) => ({ default: m.Monitora2xrView })));
 const RhPessoasView = lazy(() => import('./components/rh/RhPessoasView').then((m) => ({ default: m.RhPessoasView })));
 const EscritorioGerenteView = lazy(() => import('./components/EscritorioGerenteView').then((m) => ({ default: m.EscritorioGerenteView })));
 const TvBoardView = lazy(() => import('./components/TvBoardView').then((m) => ({ default: m.TvBoardView })));
@@ -232,6 +234,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   escritorio_gerente: '/escritorio-gerente',
   atendimento_rh: '/atendimento-rh',
   rh_pessoas: '/rh',
+  monitora_2xr: '/monitora-2xr',
   comunicados: '/comunicados',
   fretes_comercial: '/comercial',
   fretes_expedicao: '/expedicao',
@@ -263,6 +266,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/escritorio-gerente') return 'escritorio_gerente';
   if (clean === '/atendimento-rh') return 'atendimento_rh';
   if (clean === '/rh' || clean === '/rh-pessoas') return 'rh_pessoas';
+  if (clean === '/monitora-2xr' || clean === '/monitora') return 'monitora_2xr';
   if (clean === '/comunicados') return 'comunicados';
   if (clean === '/comercial' || clean === '/fretes-comercial') return 'fretes_comercial';
   if (clean === '/expedicao' || clean === '/fretes-expedicao') return 'fretes_expedicao';
@@ -2757,6 +2761,7 @@ export default function App() {
     { id: 'fretes_comercial', label: 'Fretes Comercial', icon: Truck },
     { id: 'fretes_expedicao', label: 'Fretes Expedição', icon: Truck },
     { id: 'fretes_ativos', label: 'Fretes Ativos', icon: Truck },
+    { id: 'monitora_2xr', label: 'MONITORA 2XR', icon: Radar },
     { id: 'emissao_documentos', label: 'Emissão de Documentos', icon: FileCheck2 },
     { id: 'centro_logistico', label: 'Centro Logístico', icon: Warehouse },
     { id: 'clientes', label: 'Clientes', icon: Building2 },
@@ -3096,6 +3101,10 @@ export default function App() {
       ) : activeSection === 'motoristas_bloqueados' ? (
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
           <MotoristasBloqueadosView currentUser={currentUser} />
+        </Suspense>
+      ) : activeSection === 'monitora_2xr' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
+          <Monitora2xrView currentUser={currentUser} onNavigate={(s) => setActiveSection(s)} />
         </Suspense>
       ) : activeSection === 'rh_pessoas' ? (
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>

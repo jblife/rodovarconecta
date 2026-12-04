@@ -165,6 +165,12 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
     badgeCategory: 'Operação',
   },
   {
+    id: 'monitora_2xr',
+    label: 'MONITORA 2XR',
+    description: 'Central do Monitoramento: fila em tempo real, chapa, munk e lembretes.',
+    badgeCategory: 'Operação',
+  },
+  {
     id: 'rh_pessoas',
     label: 'RH · Gestão de Pessoas',
     description: 'Ficha do colaborador com foto, contrato e contracheques digitais.',
@@ -308,6 +314,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   if (moduleId === 'motoristas_bloqueados') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['COMERCIAL', 'EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA', 'FINANCEIRO'].includes(prof));
   // Centro Logístico: Expedição e Monitoramento (quem opera o galpão), Diretoria, Gerentes ou liberação manual
   if (moduleId === 'centro_logistico') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA'].includes(prof));
+  // MONITORA 2XR: Monitoramento, Gerentes e Diretoria
+  if (moduleId === 'monitora_2xr') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['MONITORAMENTO', 'DIRETORIA'].includes(prof));
   // Escritório do Gerente: Gerentes e Diretoria
   if (moduleId === 'escritorio_gerente') return employee.accessLevel === 'DIRETORIA' || prof === 'DIRETORIA' || isManagerRole(employee) || manualGrant(employee, moduleId);
   // Clientes: quem trabalha com frete (Comercial, Expedição, Monitoramento, Financeiro), Diretoria e Gerentes

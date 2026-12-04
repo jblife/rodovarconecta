@@ -419,6 +419,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
           motoristaTelefone: f.motoristaTelefone || '',
           veiculoStatus: shop?.status || '',
           viagemProtocolo: f.viagemProtocolo || '',
+          monitora: f.monitora || null,
         };
       });
     res.json({ ok: true, version, rows, oficina, geradoEmIso: new Date().toISOString() });

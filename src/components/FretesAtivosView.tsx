@@ -1,3 +1,4 @@
+import { MonitoraBadges } from './monitora/MonitoraBadges';
 import { MON_STAGE_INFO } from '../lib/freightJourney';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
@@ -331,7 +332,7 @@ function FreightCard({
         </span>
       </div>
     )}
-    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
+    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
     <div className="flex flex-wrap items-center gap-1 px-0.5">
       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].badgeClass}`}>
         {COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].short}
@@ -417,7 +418,7 @@ function FreightOverview({
             </span>
             <div className="min-w-0">
               <span className="block text-xs text-slate-500 font-medium">Protocolo</span>
-              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></strong>
+              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></strong>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
@@ -2348,7 +2349,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       return (
                         <tr key={f.id} className={rowClass}>
                           <td className="py-2.5 px-3.5 font-mono font-black text-[#080B0D] whitespace-nowrap">
-                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
+                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} />
                           </td>
                           <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                             {f.motoristaNome || 'Não informado'}

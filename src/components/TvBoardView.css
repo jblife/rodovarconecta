@@ -153,4 +153,6 @@
 .tvb-veh-err{color:#fca5a5;font-size:calc(var(--fs) * .62);font-weight:700}
 
 /* Viagem consolidada: selo abaixo do protocolo */
+.tvb-prog{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:6px;font-size:calc(var(--fs) * .55);font-weight:900;letter-spacing:.03em;background:rgba(255,255,255,.08);color:#e2e8f0}
+.tvb-prog--red{background:rgba(239,68,68,.22);color:#fca5a5}.tvb-prog--amber{background:rgba(255,212,0,.18);color:#FFD400}.tvb-prog--blue{background:rgba(56,189,248,.18);color:#7dd3fc}.tvb-prog--green{background:rgba(16,185,129,.18);color:#6ee7b7}
 .tvb-trip{display:block;margin-top:2px;font-size:calc(var(--fs) * .62);font-weight:900;color:#FFD400;letter-spacing:.04em}

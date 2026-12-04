@@ -25,6 +25,7 @@ export type MenuSection =
   | 'escritorio_gerente'
   | 'atendimento_rh'
   | 'rh_pessoas'
+  | 'monitora_2xr'
   | 'comunicados'
   | 'fretes_comercial'
   | 'fretes_expedicao'
@@ -1456,6 +1457,8 @@ export interface UnifiedFreightRecord {
   viagemProtocolo?: string;
   /** Ordem de entrega dentro da viagem (1 = primeira parada). */
   viagemOrdem?: number;
+  /** MONITORA 2XR: programação de chapa e munk, lembretes e prioridade. */
+  monitora?: import('../lib/monitora2xr').FreightMonitora;
   /** Situação do veículo marcada no Painel TV (quebrado, em manutenção ou parado → oficina). */
   veiculoSituacao?: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
   veiculoSituacaoEm?: string;
