@@ -12,7 +12,8 @@
     "build:vercel": "node node_modules/vite/bin/vite.js build && node scripts/build-vercel-api.mjs",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "clean": "rm -rf dist server.js",
-    "lint": "node node_modules/typescript/bin/tsc --noEmit"
+    "lint": "node node_modules/typescript/bin/tsc --noEmit",
+    "senha-admin": "node node_modules/tsx/dist/cli.mjs scripts/redefinir-senha-admin.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
