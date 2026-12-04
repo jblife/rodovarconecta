@@ -160,7 +160,8 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
       {/* Cabeçalho */}
       <header className="lc-hero relative overflow-hidden rounded-3xl text-white shadow-[0_24px_50px_-24px_rgba(5,10,20,.85)]">
         <div className="absolute -right-12 -top-16 w-28 h-80 bg-[#FFD400] rotate-[24deg] opacity-90" aria-hidden="true" />
-        <div className="relative p-5 sm:p-7 pr-14">
+        {/* Espaço à direita para os botões das unidades não ficarem em cima da faixa amarela */}
+        <div className="relative p-5 sm:p-7 pr-16 sm:pr-40 xl:pr-52">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD400]/15 text-[#FFD400] text-[11px] font-black uppercase tracking-wider"><Warehouse size={13} /> Centro Logístico RODOVAR</span>
