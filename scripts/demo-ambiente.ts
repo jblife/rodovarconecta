@@ -506,6 +506,25 @@ function backdateCentro() {
 
 
 const MODELOS_MARKER = path.join(ROOT, 'data', 'demo-modelos.json');
+const FOTOS_MARKER = path.join(ROOT, 'data', 'demo-fotos-motoristas.json');
+
+/** Foto de exemplo para cada motorista dos fretes de demonstração (aparece na ficha do frete). */
+async function seedFotosMotoristas() {
+  console.log('\n[demo] Fotos dos motoristas...');
+  const admin = await login(ADMIN.login, ADMIN.password);
+  const nomes = [...new Set(EXAMPLES.map((e) => e.motorista).filter(Boolean))];
+  let ok = 0;
+  for (const [i, nome] of nomes.entries()) {
+    try {
+      await api(admin, 'POST', '/api/motoristas/foto', { nome, foto: demoAvatar(i + 5) });
+      ok++;
+    } catch (e) {
+      console.warn('[demo] foto de', nome, (e as Error).message);
+    }
+  }
+  fs.writeFileSync(FOTOS_MARKER, JSON.stringify({ criadoEm: new Date().toISOString(), motoristas: ok }, null, 2));
+  console.log(`[demo] ${ok} de ${nomes.length} motoristas com foto.`);
+}
 
 /** 3 modelos prontos em cada página que ainda não tinha exemplo (para apresentar à empresa). */
 async function seedModelos() {
@@ -735,6 +754,7 @@ async function main() {
     await waitForServer(child);
   }
   if (!fs.existsSync(MODELOS_MARKER)) await seedModelos();
+  if (!fs.existsSync(FOTOS_MARKER)) await seedFotosMotoristas();
   printGuide();
   if (process.argv.includes('--somente-semear')) stop();
 }

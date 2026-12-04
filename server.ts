@@ -89,6 +89,7 @@ import { applyProfileDefaultsMigration } from './src/server/profileDefaultsMigra
 import { registerManagerOffice } from './src/server/managerOffice.ts';
 import { registerPublicTracking } from './src/server/publicTracking.ts';
 import { registerRhPeople } from './src/server/rhPeople.ts';
+import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
 import { registerNewsRobot } from './src/server/newsRobot.ts';
 import { registerRouteWeather } from './src/server/routeWeather.ts';
@@ -2828,6 +2829,7 @@ export function createExpressApp(): express.Express {
   registerManagerOffice(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession, countPendingAuthorizations: countPendingCollectionAuthorizations });
   registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
   registerRhPeople(app, { requireApprovedSession, dataDir: DATA_DIR, getUsers: () => dbState.users });
+  registerDriverPhotos(app, { requireApprovedSession, dataDir: DATA_DIR });
   // Páginas padrão por setor (29/11/2026): só adiciona, nunca remove liberações manuais
   setTimeout(() => {
     const n = applyProfileDefaultsMigration(dbState, (u) => void persistUserToNeon(u));

@@ -42,7 +42,10 @@ import {
   Mail,
   FileText,
   Trash2,
+  MessageCircle,
+  IdCard,
 } from 'lucide-react';
+import { DriverPhoto } from './drivers/DriverPhoto';
 import {
   CarrierBrand,
   Employee,
@@ -361,6 +364,102 @@ function FreightCard({
   </article>;
 }
 
+const onlyDigits = (v?: string) => String(v || '').replace(/\D/g, '');
+const fmtCpf = (v?: string) => {
+  const d = onlyDigits(v);
+  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : v || '';
+};
+const waLink = (tel?: string) => {
+  const d = onlyDigits(tel);
+  return d.length >= 10 ? `https://wa.me/${d.startsWith('55') ? d : `55${d}`}` : '';
+};
+
+/** Topo da janela do frete (Plus 2028): ficha do motorista com foto, rota e datas. */
+function FreightHero({ freight: f, canEditPhoto }: { freight: UnifiedFreightRecord; canEditPhoto?: boolean }) {
+  const wa = waLink(f.motoristaTelefone);
+  const cell = (label: string, value: React.ReactNode, icon: React.ReactNode) => (
+    <div className="flex items-center gap-3 min-w-0">
+      <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">{icon}</span>
+      <div className="min-w-0">
+        <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+        <strong className="block text-base font-extrabold text-[#0F1419] truncate">{value}</strong>
+      </div>
+    </div>
+  );
+  return (
+    <section className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
+      {/* Ficha do motorista */}
+      <div className="relative overflow-hidden rounded-3xl bg-[radial-gradient(130%_160%_at_0%_0%,#1E2833_0%,#0B1015_60%,#05080B_100%)] text-white p-5 sm:p-6 shadow-lg">
+        <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-[#FFD400]/10 blur-2xl" aria-hidden="true" />
+        <div className="relative flex flex-col sm:flex-row gap-5 sm:items-center">
+          <DriverPhoto cpf={f.motoristaCpf} nome={f.motoristaNome} size={124} editable={canEditPhoto} />
+          <div className="min-w-0 flex-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-[#FFD400]">
+              <IdCard className="w-3.5 h-3.5" /> Ficha do motorista
+            </span>
+            <h3 className="mt-1 text-2xl sm:text-[28px] leading-tight font-black tracking-tight break-words">
+              {f.motoristaNome || 'Motorista não informado'}
+            </h3>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
+              {f.motoristaCpf && <span>CPF <strong className="text-white font-mono">{fmtCpf(f.motoristaCpf)}</strong></span>}
+              {f.motoristaCnh && <span>CNH <strong className="text-white font-mono">{f.motoristaCnh}</strong></span>}
+              {f.transportadorNome && <span>Transportador <strong className="text-white">{f.transportadorNome}</strong></span>}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {f.motoristaTelefone && (
+                <a href={`tel:${onlyDigits(f.motoristaTelefone)}`} className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-4 py-2.5 text-sm font-extrabold transition">
+                  <Phone className="w-4 h-4 text-[#FFD400]" /> {f.motoristaTelefone}
+                </a>
+              )}
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2.5 text-sm font-extrabold transition">
+                  <MessageCircle className="w-4 h-4" /> WhatsApp
+                </a>
+              )}
+              <span className="inline-flex items-center gap-2 rounded-xl bg-[#FFD400] text-[#080B0D] px-4 py-2.5 text-sm font-black font-mono">
+                <Truck className="w-4 h-4" /> {f.placaVeiculo || 'Sem placa'}
+                {f.placaCarreta ? ` · ${f.placaCarreta}` : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+        {!f.motoristaNome && (
+          <p className="relative mt-4 text-sm text-slate-300">A Expedição ainda não informou o motorista deste frete.</p>
+        )}
+      </div>
+
+      {/* Rota e datas */}
+      <div className="rounded-3xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col gap-5">
+        <div className="flex items-stretch gap-3">
+          <div className="flex flex-col items-center pt-1.5" aria-hidden="true">
+            <span className="w-3.5 h-3.5 rounded-full border-[3px] border-[#080B0D] bg-white" />
+            <span className="flex-1 w-0.5 my-1 bg-gradient-to-b from-[#080B0D] to-[#FFD400]" />
+            <MapPin className="w-5 h-5 text-[#E5A800]" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-4">
+            <div>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Coleta</span>
+              <strong className="block text-xl sm:text-2xl font-black text-[#0F1419] break-words">{f.origemCidadeUf || '—'}</strong>
+              {f.enderecoColeta && <span className="block text-sm text-slate-500 break-words">{f.enderecoColeta}</span>}
+            </div>
+            <div>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Entrega</span>
+              <strong className="block text-xl sm:text-2xl font-black text-[#0F1419] break-words">{f.destinoCidadeUf || '—'}</strong>
+              {f.enderecoEntrega && <span className="block text-sm text-slate-500 break-words">{f.enderecoEntrega}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+          {cell('Data da coleta', formatIsoDateBr(f.dataColetaIso), <Calendar size={18} />)}
+          {cell('Previsão de entrega', formatIsoDateBr(f.dataEntregaPrevistaIso), <Flag size={18} className="text-rose-600" />)}
+          {cell('Cliente', f.clienteNomeFantasia || f.cliente || '—', <Building2 size={18} />)}
+          {cell('Monitoramento', f.monitoramentoResponsavelNome || 'Não atribuído', <User size={18} />)}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FreightOverview({
   freight: f,
   canSeeSaldoAlerts,
@@ -477,10 +576,8 @@ function FreightOverview({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="flex items-start gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-amber-50 border border-amber-300 text-slate-800 flex items-center justify-center shrink-0">
-              <User size={16} />
-            </span>
-            <div className="min-w-0">
+            <DriverPhoto cpf={f.motoristaCpf} nome={f.motoristaNome} size={44} />
+            <div className="min-w-0 pl-1">
               <span className="block text-xs text-slate-500 font-medium">Motorista</span>
               <strong className="text-sm font-bold text-[#15191D] block break-words">
                 {f.motoristaNome || 'Não informado'}
@@ -2463,8 +2560,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           <CorporateModal
             isOpen={Boolean(selectedFreight)}
             onClose={closeDetailModal}
-            maxWidth="5xl"
-            icon={<Truck className="w-5 h-5" />}
+            maxWidth="6xl"
+            variant="plus"
+            icon={<Truck className="w-6 h-6" />}
             title={`Detalhes do Frete — ${selectedFreight.protocol}`}
             badge={
               <div className="flex flex-wrap items-center gap-2">
@@ -2573,61 +2671,13 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </div>
             }
           >
-            <div id="active-freight-content" className="space-y-3.5">
-              {/* 4 Indicadores Rápidos no Topo */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <Calendar size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Data da Coleta</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {formatIsoDateBr(selectedFreight.dataColetaIso)}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-rose-600 flex items-center justify-center shrink-0">
-                    <Flag size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Previsão de Entrega</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {formatIsoDateBr(selectedFreight.dataEntregaPrevistaIso)}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <Truck size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Veículo</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] font-mono truncate">
-                      {selectedFreight.placaVeiculo || 'Não informado'}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <User size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Motorista</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {selectedFreight.motoristaNome || 'Não informado'}
-                    </strong>
-                  </div>
-                </div>
-              </div>
+            <div id="active-freight-content" className="space-y-5 [&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[44px] [&_input]:text-[15px] [&_select]:min-h-[44px] [&_select]:text-[15px] [&_textarea]:text-[15px]">
+              {/* Painel principal (Plus 2028): motorista com foto, rota e datas em destaque */}
+              <FreightHero freight={selectedFreight} canEditPhoto={isOperationalProfile} />
 
               {/* Barra de Abas Clara */}
               <div
-                className="flex items-end gap-1 border-b border-slate-200 overflow-x-auto -mx-1 px-1"
+                className="sticky -top-4 sm:-top-7 z-10 flex items-center gap-1.5 overflow-x-auto bg-white/95 backdrop-blur rounded-2xl border border-slate-200 p-1.5 shadow-sm"
                 role="group"
                 aria-label="Seções dos detalhes do frete"
               >
@@ -2646,10 +2696,10 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     aria-pressed={activeTab === tab.id}
                     aria-controls="active-freight-content"
                     onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                    className={`shrink-0 px-3.5 py-2.5 -mb-px text-[13px] font-bold border-b-2 transition cursor-pointer whitespace-nowrap ${
+                    className={`shrink-0 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
                       activeTab === tab.id
-                        ? 'border-[#FFD400] text-[#080B0D]'
-                        : 'border-transparent text-slate-500 hover:text-[#080B0D] hover:border-slate-300'
+                        ? 'bg-[#080B0D] text-[#FFD400] shadow'
+                        : 'text-slate-600 hover:text-[#080B0D] hover:bg-slate-100'
                     }`}
                   >
                     {tab.label}
@@ -2659,18 +2709,18 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 
               {/* Etapas do Monitoramento — Visão Clara e Compacta */}
               <section
-                className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs"
+                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm"
                 aria-label="Etapas do monitoramento"
               >
                 <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <p className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                     Etapas do monitoramento
                   </p>
                   <span className="text-xs font-semibold text-slate-500">
                     Etapa atual: <strong className="text-[#15191D]">{formatSituacaoMonitoramentoLabel(selectedFreight.situacaoMonitoramento)}</strong>
                   </span>
                 </div>
-                <ol className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+                <ol className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
                   {MONITORING_STAGES_ORDER.map((st, idx) => {
                     const currentIdx = MONITORING_STAGES_ORDER.findIndex(
                       (s) => s.id === selectedFreight.situacaoMonitoramento
@@ -2682,7 +2732,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         key={st.id}
                         data-state={isCurrent ? 'current' : isDone ? 'done' : 'pending'}
                         aria-current={isCurrent ? 'step' : undefined}
-                        className={`flex items-center gap-2 p-2 rounded-xl border text-[11px] transition ${
+                        className={`flex items-center gap-2.5 px-3 py-3 rounded-xl border text-[13px] transition ${
                           isCurrent
                             ? 'bg-[#FFFBEB] border-[#FFD400] text-[#080B0D] font-bold shadow-2xs'
                             : isDone
@@ -2691,7 +2741,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         }`}
                       >
                         <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
                             isCurrent
                               ? 'bg-[#FFD400] text-[#080B0D]'
                               : isDone
@@ -2700,7 +2750,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                           }`}
                           aria-hidden="true"
                         >
-                          {isDone ? <Check size={11} /> : idx + 1}
+                          {isDone ? <Check size={14} /> : idx + 1}
                         </span>
                         <span className="leading-tight">{st.shortLabel}</span>
                       </li>
