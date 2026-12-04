@@ -354,7 +354,7 @@ export function buildWorkspaceHomePayload(
         paymentActionItems.push({
           id: `act-pay-sal-${pf.id}`,
           category: 'PAGAMENTOS',
-          categoryLabel: 'Saldo > 24h',
+          categoryLabel: 'Saldo > 48h',
           title: `Saldo atrasado (> 24h) — ${pf.code}`,
           subtitle: `${valText}${pf.cliente} · ${saldoAlert.delayLabel || `Venc. ${saldoAlert.vencimentoFormatted}`}`,
           severity: 'urgente',

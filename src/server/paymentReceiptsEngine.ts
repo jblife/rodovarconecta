@@ -815,6 +815,8 @@ function checkSaldoReleaseGate(
   extraDocs?: Partial<FreightRecord['docs']>
 ): { error: string; code: string } | null {
   if (!(Number(freight.valorSaldo) > 0)) return null;
+  // Canhoto recebido pelo WhatsApp e confirmado pelo Financeiro: saldo liberado
+  if (freight.canhotoWhatsappEm) return null;
   const gate = getDeliveryProofGate(freight.id);
   if (gate.known) {
     if (gate.verified) return null;
@@ -1412,6 +1414,49 @@ export function registerPaymentReceiptRoutes(
       ok: true,
       freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user),
     });
+  });
+
+  // Canhoto no WhatsApp: o Financeiro confirma que recebeu o canhoto pelo WhatsApp e libera o saldo
+  app.post('/api/pagamentos/fretes/:freightId/canhoto-whatsapp', requireApprovedSession, async (req: any, res: Response) => {
+    const user = requireFinanceiroPermission(req, res);
+    if (!user) return;
+    if (!canConfirmFreightPayment(user)) {
+      res.status(403).json({ error: 'Só o Financeiro autorizado confirma o canhoto recebido pelo WhatsApp.', code: 'FORBIDDEN_CANHOTO_WHATSAPP' });
+      return;
+    }
+    const idx = paymentStoreState.freights.findIndex((f) => f.id === String(req.params.freightId || ''));
+    if (idx === -1) {
+      res.status(404).json({ error: 'Frete não encontrado.' });
+      return;
+    }
+    const current = paymentStoreState.freights[idx];
+    if (current.saldoPago) {
+      res.status(409).json({ error: 'O saldo deste frete já foi pago.' });
+      return;
+    }
+    const nowFmt = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+    const obs = String(req.body?.observacao || '').trim().slice(0, 300) || undefined;
+    const updated: FreightRecord = {
+      ...current,
+      canhotoWhatsappEm: nowFmt,
+      canhotoWhatsappPor: user.name,
+      canhotoWhatsappObs: obs,
+      entregaConfirmada: true,
+      entregaConfirmadaEm: current.entregaConfirmadaEm || nowFmt,
+    };
+    paymentStoreState.freights[idx] = updated;
+    markPaymentDirty(updated.id);
+    appendServerAuditLog(user.id, user.name, user.accessLevel, 'CANHOTO_WHATSAPP_CONFIRMADO', `Canhoto do frete ${current.code} recebido pelo WhatsApp e confirmado por ${user.name}. Saldo liberado sem anexo.${obs ? ` Obs: ${obs}` : ''}`, req.ip);
+    syncPaymentReceiptToUnifiedFreight({
+      freightId: updated.id,
+      freightCode: updated.code,
+      cliente: updated.cliente,
+      installmentType: 'SALDO',
+      eventKind: 'DELIVERY_CONFIRMED',
+      actor: user,
+    });
+    await savePaymentStoreAsync();
+    res.json({ ok: true, freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user) });
   });
 
   // --------------------------------------------------------------------------

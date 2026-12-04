@@ -364,6 +364,15 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   const [financialRule, setFinancialRule] = useState('all');
   const financialDraftId = useRef<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // Com a janela de solicitação aberta, a página de fundo não rola
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [showCreateModal]);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<FreightRecord | null>(null);
   const [confirmDeleteFreight, setConfirmDeleteFreight] = useState<FreightRecord | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
@@ -2170,7 +2179,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     <AlertTriangle className="w-5 h-5 text-[#C81E1E] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-black text-[#7F1D1D]">
-                        ALERTA VERMELHO (SALDO &gt; 24H): {saldoAlertsSummary.overdue24h.length} frete(s) ultrapassaram o prazo de 24h para pagamento de saldo
+                        ALERTA VERMELHO (SALDO &gt; 48H): {saldoAlertsSummary.overdue24h.length} frete(s) ultrapassaram o prazo de 48h para pagamento de saldo
                       </p>
                       <p className="text-[11px] font-semibold text-[#991B1B] mt-0.5 break-words">
                         Protocolos:{' '}
@@ -3037,10 +3046,11 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
           5. MODAL "+ SOLICITAR PAGAMENTO DE FRETE" (COM CALCULADORA INTELIGENTE)
       ===================================================================== */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 md:p-5 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-gray-200 my-auto">
+        // Janela fixa: o fundo não rola; só o formulário rola por dentro (anexar não "puxa" a janela)
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 md:p-5 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
             {/* Dark Header */}
-            <div className="bg-[#11151C] text-white px-6 py-4 flex items-center justify-between">
+            <div className="shrink-0 bg-[#11151C] text-white px-6 py-4 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-[#FACC15] uppercase tracking-tight">
                   + SOLICITAR PAGAMENTO DE FRETE
@@ -3058,7 +3068,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleCreateFreightSubmit} className="p-5 md:p-6 space-y-5 max-h-[82dvh] overflow-y-auto">
+            <form onSubmit={handleCreateFreightSubmit} className="flex-1 min-h-0 p-5 md:p-6 space-y-5 overflow-y-auto overscroll-contain [overflow-anchor:none]">
               {/* Barra de Preenchimento Rápido por Script de Tráfego */}
               <div className="bg-amber-50/90 border border-[#FACC15] rounded-2xl p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

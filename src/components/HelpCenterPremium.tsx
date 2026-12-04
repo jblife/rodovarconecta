@@ -788,7 +788,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         level: 'Operacional',
         duration: '6 min',
         steps: [
-          '1. Identifique no topo os painéis de Alerta Vermelho (Adiantamento > 6h ou Saldo > 24h) e Destaque Amarelo (Pendência de Saldo <= 24h).',
+          '1. Identifique no topo os painéis de Alerta Vermelho (Adiantamento > 6h ou Saldo > 48h) e Destaque Amarelo (Pendência de Saldo <= 24h).',
           '2. Clique em "Pagar Adiantamento" ou "Pagar Saldo" no frete desejado.',
           '3. Copie a Chave PIX e o valor exato com os botões de cópia rápida.',
           '4. Anexe o comprovante PDF ou imagem do banco (também compatível com câmera e compartilhamento 100% mobile) e clique em "Conferir e salvar".',
@@ -1013,7 +1013,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         duration: '3 min',
         steps: [
           '1. Clique em "Fluxo e Notificações" ou no ícone de sino do cabeçalho.',
-          '2. Identifique notificações vermelhas (Adiantamento > 6h ou Saldo > 24h) e amarelas (Saldo pendente).',
+          '2. Identifique notificações vermelhas (Adiantamento > 6h ou Saldo > 48h) e amarelas (Saldo pendente).',
           '3. Clique sobre a notificação para abrir imediatamente o módulo e o protocolo correspondente.',
           '4. Utilize o botão de exclusão/lixeira da notificação ou "Marcar como lida" após concluir a ação.',
         ],
@@ -1532,7 +1532,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
               'Quando o adiantamento previsto não é quitado em até 6 horas após o vencimento, o sistema dispara alerta vermelho automático para Financeiro, Diretoria, Gerência e Monitoramento.',
           },
           {
-            badge: 'ALERTA VERMELHO • SALDO > 24H',
+            badge: 'ALERTA VERMELHO • SALDO > 48H',
             badgeClass: 'bg-[#C81E1E] text-white',
             cardClass: 'border-[#C81E1E] bg-[#FEF2F2]',
             titleClass: 'text-[#7F1D1D]',

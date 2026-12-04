@@ -37,6 +37,7 @@ import {
   canAccessFinanceiroFreights,
   canConfirmFreightPayment,
   canViewFinancialValuesAndStats,
+  canViewFinanceiroPageValues,
 } from '../lib/permissions';
 import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
 import { emitPortalToast } from './ui/GlobalToastViewport';
@@ -129,7 +130,7 @@ export const ReceberComprovanteModal: React.FC<ReceberComprovanteModalProps> = (
 
   const hasFinanceiroAccess = canAccessFinanceiroFreights(currentUser);
   const canConfirmSettlement = canConfirmFreightPayment(currentUser);
-  const canSeeFinancialValues = canViewFinancialValuesAndStats(currentUser);
+  const canSeeFinancialValues = canViewFinanceiroPageValues(currentUser);
   const formatProtectedBRL = (val: number | string) =>
     canSeeFinancialValues ? formatCurrencyBRL(Number(val) || 0) : 'R$ ••••••';
 
@@ -284,6 +285,31 @@ export const ReceberComprovanteModal: React.FC<ReceberComprovanteModalProps> = (
   };
 
   const selectedFreight = freights.find((f) => f.id === selectedFreightId) || null;
+  // Canhoto no WhatsApp: libera o saldo sem anexar o canhoto (Financeiro confirma)
+  const [canhotoWhats, setCanhotoWhats] = useState(false);
+  const [canhotoWhatsBusy, setCanhotoWhatsBusy] = useState(false);
+  useEffect(() => setCanhotoWhats(false), [selectedFreightId]);
+  const confirmCanhotoWhatsapp = async () => {
+    if (!selectedFreight) return;
+    setCanhotoWhatsBusy(true);
+    setErrorMessage('');
+    try {
+      const r = await fetch(`/api/pagamentos/fretes/${encodeURIComponent(selectedFreight.id)}/canhoto-whatsapp`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({}),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Não foi possível confirmar o canhoto.');
+      setCanhotoWhats(false);
+      await onRefreshData();
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : 'Falha ao confirmar o canhoto.');
+    } finally {
+      setCanhotoWhatsBusy(false);
+    }
+  };
   const activeInstallmentAmountBRL = selectedFreight
     ? selectedInstallment === 'ADIANTAMENTO'
       ? selectedFreight.valorAdiantamento
@@ -1135,6 +1161,36 @@ export const ReceberComprovanteModal: React.FC<ReceberComprovanteModalProps> = (
                         </p>
                       </div>
                     </div>
+                    {canConfirmSettlement && (
+                      <div className="rounded-lg border border-emerald-300 bg-white p-2.5 space-y-2">
+                        <label className="flex items-center justify-between gap-3 cursor-pointer">
+                          <span className="text-xs font-black text-emerald-900">Canhoto no WhatsApp</span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            aria-label="Canhoto recebido pelo WhatsApp"
+                            checked={canhotoWhats}
+                            onChange={(e) => setCanhotoWhats(e.target.checked)}
+                            className="w-10 h-5 accent-emerald-600 cursor-pointer"
+                          />
+                        </label>
+                        {canhotoWhats && (
+                          <>
+                            <p className="text-[11px] text-emerald-900">
+                              Confirma que o canhoto assinado chegou pelo WhatsApp. O saldo é liberado sem anexo e fica registrado em seu nome na auditoria.
+                            </p>
+                            <button
+                              type="button"
+                              disabled={canhotoWhatsBusy}
+                              onClick={() => void confirmCanhotoWhatsapp()}
+                              className="w-full px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black disabled:opacity-60"
+                            >
+                              {canhotoWhatsBusy ? 'Confirmando…' : 'Confirmar canhoto recebido no WhatsApp'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                     <input
                       id="rc-canhoto-camera"
                       type="file"

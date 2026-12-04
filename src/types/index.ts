@@ -481,6 +481,10 @@ export interface FreightRecord {
   id: string;
   /** Viagem consolidada (VG-001) da qual o frete faz parte. */
   viagemProtocolo?: string;
+  /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */
+  canhotoWhatsappEm?: string;
+  canhotoWhatsappPor?: string;
+  canhotoWhatsappObs?: string;
   code: string; // e.g., "#0842"
   createdAtDate: string; // e.g., "26/10/2026"
   createdAtIso: string;

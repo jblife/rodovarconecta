@@ -3461,7 +3461,7 @@ export default function App() {
                           const redBadgeLabel = isFinAlert
                             ? isAdvAlert
                               ? 'ALERTA • ADIANTAMENTO > 6H'
-                              : 'ALERTA • SALDO > 24H'
+                              : 'ALERTA • SALDO > 48H'
                             : 'IMPORTANTE';
                           return (
                           <div
@@ -3819,7 +3819,7 @@ export default function App() {
                   const redBadgeLabel = isFinAlert
                     ? isAdvAlert
                       ? 'ALERTA VERMELHO • ADIANTAMENTO > 6H'
-                      : 'ALERTA VERMELHO • SALDO > 24H'
+                      : 'ALERTA VERMELHO • SALDO > 48H'
                     : 'IMPORTANTE';
                   return (
                   <div

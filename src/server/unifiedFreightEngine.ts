@@ -5,7 +5,7 @@ import {
   MARGEM_INDICE_MINIMO,
   MARGEM_INDICE_CRITICO,
 } from '../lib/freightMargin.ts';
-import {
+import { SALDO_PRAZO_HORAS,
   buildAndValidatePaymentConfig,
   classifyMandatoryDocumentByFileName,
   computeMandatoryDocumentsStatus,
@@ -1249,7 +1249,7 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
             freight.dataColetaIso ||
             freight.createdAtIso);
 
-      const criticalThresholdHours = isSaldoInstallment ? 24 : 6;
+      const criticalThresholdHours = isSaldoInstallment ? SALDO_PRAZO_HORAS : 6;
       const deadlineInfo = evaluateFinancialObligationDeadline({
         vencimentoIso: vencIso,
         pago: isPaid,
@@ -1271,11 +1271,11 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
           ? 'Pago (alerta encerrado)'
           : deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
           ? isSaldoInstallment
-            ? `PRAZO DE 24H EXCEDIDO • ${deadlineInfo.delayLabel}`
+            ? `PRAZO DE 48H EXCEDIDO • ${deadlineInfo.delayLabel}`
             : `ADIANTAMENTO > 6H EM ATRASO • ${deadlineInfo.delayLabel}`
           : deadlineInfo.paymentStatus === 'VENCIDO'
           ? isSaldoInstallment
-            ? `Pendência de Saldo (vencido há até 24h) • ${deadlineInfo.delayLabel}`
+            ? `Pendência de Saldo (vencido há até 48h) • ${deadlineInfo.delayLabel}`
             : `Adiantamento vencido (até 6h) • ${deadlineInfo.delayLabel}`
           : isSaldoInstallment && isSaldoPendingState
           ? 'Pendência de Saldo'
@@ -1283,7 +1283,7 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
 
       const title =
         isSaldoInstallment && deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
-          ? `ALERTA VERMELHO: Saldo atrasado (> 24h) — Frete ${freight.protocol}`
+          ? `ALERTA VERMELHO: Saldo atrasado (> 48h) — Frete ${freight.protocol}`
           : !isSaldoInstallment && deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
           ? `ALERTA VERMELHO: Adiantamento atrasado (> 6h) — Frete ${freight.protocol}`
           : isSaldoInstallment && !isPaid && deadlineInfo.dotColor === 'yellow'

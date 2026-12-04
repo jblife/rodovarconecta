@@ -1,3 +1,4 @@
+import './lib/cryptoPolyfill';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { appQueryClient } from './lib/freightQueryCache';
 import { GlobalLoading } from './components/GlobalLoading';
