@@ -89,6 +89,14 @@ const FAQ_CATEGORIES: FaqCategory[] = [
 
 const FAQ_ITEMS: FaqItem[] = [
   {
+    id: 'faq-etapas-frete',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'O que significa cada etapa do frete?',
+    answer:
+      'Aguardando ida à coleta: liberado pela Expedição, o motorista ainda não saiu para buscar a carga. Indo para a coleta: motorista a caminho. Na coleta (carregando): caminhão sendo carregado. Carregado, aguardando documentos: espera CT-e, MDF-e e CIOT da Emissão. Em viagem: na estrada até a entrega. Na entrega (descarregando): chegou ao destino. Entregue, falta o canhoto: falta conferir o comprovante. Finalizado: entrega comprovada, o Financeiro conclui os pagamentos. No detalhe de cada frete, a linha do tempo mostra onde ele está, o próximo passo e quem cuida.',
+  },
+  {
     id: 'faq-centro-logistico',
     category: 'Fretes e Operações',
     featured: true,
@@ -554,7 +562,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         level: 'Operacional',
         duration: '5 min',
         steps: [
-          '1. Abra "Fretes Ativos" e clique em um card na etapa "Novo para carregar" ou "Em transporte".',
+          '1. Abra "Fretes Ativos" e clique em um card na etapa "Aguardando ida à coleta" (motorista ainda não saiu para buscar a carga) ou "Em viagem".',
           '2. Confira na aba "Resumo" e "Cliente" os dados completos do embarcador, CNPJ e telefone.',
           '3. Acesse a aba "Acompanhamento", informe o endereço atualizado, horário real do evento e localização real comunicada pelo motorista.',
           '4. Ao terminar o carregamento, escolha "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)" e informe as NF-e: o frete vai para a fila da Emissão de Documentos.',
@@ -1571,7 +1579,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
           '1. Comercial (Contratação): registre cliente, origem comercial (FreteBras, Cliente Direto, Contrato ou Outras) e modalidade de execução (Frota Própria, Terceirizado, Autônomo ou Veículo Contratado).',
           '2. Múltiplas Paradas e 2 Motoristas: na ficha do Comercial, adicione pontos extras de coleta e/ou entrega para o mesmo motorista e, quando necessário, cadastre um segundo motorista no mesmo frete.',
           '3. Expedição (Conferência e Liberação): confira os 5 itens do checklist operacional (motorista, veículo, condições/documentos, videochamada e envio da Ordem de Coleta) antes de liberar ao Monitoramento.',
-          '4. Monitoramento (Fretes Ativos): acompanhe cada etapa da viagem (Novo p/ carregar → Em deslocamento → No local de coleta → Em transporte → No local de entrega → Entregue → Finalizado) com registro real de localização e ocorrências.',
+          '4. Monitoramento (Fretes Ativos): acompanhe cada etapa da viagem (Aguardando ida à coleta → Indo para a coleta → Na coleta → Carregado, aguardando documentos → Em viagem → Na entrega → Entregue → Finalizado) com registro real de localização e ocorrências.',
           '5. Reabertura e Auditoria: qualquer devolução à Expedição, alteração pós-fechamento ou reabertura exige justificativa registrada automaticamente no histórico do frete.',
         ],
       },

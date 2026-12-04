@@ -1,3 +1,4 @@
+import { MON_STAGE_INFO } from '../lib/freightJourney';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
 import {CustomerCover} from './CustomerCover';
@@ -166,50 +167,50 @@ const MONITORING_STAGES_ORDER: {
 }[] = [
   {
     id: 'NOVO_PARA_CARREGAR',
-    label: 'Novo para carregar',
-    shortLabel: 'Novo p/ carregar',
+    label: MON_STAGE_INFO.NOVO_PARA_CARREGAR.label,
+    shortLabel: MON_STAGE_INFO.NOVO_PARA_CARREGAR.curto,
     badgeStyle: 'bg-blue-100 text-blue-900 border-blue-300',
   },
   {
     id: 'EM_DESLOCAMENTO_COLETA',
-    label: 'Em deslocamento para coleta',
-    shortLabel: 'Desloc. coleta',
+    label: MON_STAGE_INFO.EM_DESLOCAMENTO_COLETA.label,
+    shortLabel: MON_STAGE_INFO.EM_DESLOCAMENTO_COLETA.curto,
     badgeStyle: 'bg-sky-100 text-sky-900 border-sky-300',
   },
   {
     id: 'NO_LOCAL_COLETA',
-    label: 'No local de coleta',
-    shortLabel: 'No local coleta',
+    label: MON_STAGE_INFO.NO_LOCAL_COLETA.label,
+    shortLabel: MON_STAGE_INFO.NO_LOCAL_COLETA.curto,
     badgeStyle: 'bg-indigo-100 text-indigo-900 border-indigo-300',
   },
   {
     id: 'AGUARDANDO_EMISSAO',
-    label: 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)',
-    shortLabel: 'Aguard. emissão',
+    label: MON_STAGE_INFO.AGUARDANDO_EMISSAO.label,
+    shortLabel: MON_STAGE_INFO.AGUARDANDO_EMISSAO.curto,
     badgeStyle: 'bg-orange-100 text-orange-900 border-orange-300',
   },
   {
     id: 'CARREGADO_EM_TRANSPORTE',
-    label: 'Em transporte (viagem liberada)',
-    shortLabel: 'Em transporte',
+    label: MON_STAGE_INFO.CARREGADO_EM_TRANSPORTE.label,
+    shortLabel: MON_STAGE_INFO.CARREGADO_EM_TRANSPORTE.curto,
     badgeStyle: 'bg-amber-100 text-amber-900 border-amber-300',
   },
   {
     id: 'NO_LOCAL_ENTREGA',
-    label: 'No local de entrega',
-    shortLabel: 'No local entrega',
+    label: MON_STAGE_INFO.NO_LOCAL_ENTREGA.label,
+    shortLabel: MON_STAGE_INFO.NO_LOCAL_ENTREGA.curto,
     badgeStyle: 'bg-purple-100 text-purple-900 border-purple-300',
   },
   {
     id: 'ENTREGUE',
-    label: 'Entregue',
-    shortLabel: 'Entregue',
+    label: MON_STAGE_INFO.ENTREGUE.label,
+    shortLabel: MON_STAGE_INFO.ENTREGUE.curto,
     badgeStyle: 'bg-teal-100 text-teal-900 border-teal-300',
   },
   {
     id: 'FINALIZADO',
-    label: 'Finalizado',
-    shortLabel: 'Finalizado',
+    label: MON_STAGE_INFO.FINALIZADO.label,
+    shortLabel: MON_STAGE_INFO.FINALIZADO.curto,
     badgeStyle: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   },
 ];

@@ -77,9 +77,9 @@ export function parseBrl(input: string): number {
 
 export const MON_LABEL: Record<string, string> = {
   NAO_LIBERADO: 'Na Expedição',
-  NOVO_PARA_CARREGAR: 'Novo para carregar',
+  NOVO_PARA_CARREGAR: 'Aguardando ida à coleta',
   EM_DESLOCAMENTO_COLETA: 'Indo para a coleta',
-  NO_LOCAL_COLETA: 'No local de coleta',
+  NO_LOCAL_COLETA: 'Na coleta (carregando)',
   AGUARDANDO_EMISSAO: 'Carregado · documentos',
   CARREGADO_EM_TRANSPORTE: 'Em transporte',
   NO_LOCAL_ENTREGA: 'No local de entrega',

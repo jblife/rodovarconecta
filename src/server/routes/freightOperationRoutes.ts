@@ -1822,7 +1822,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
         const stageLabels: Record<MonitoringFreightStatus, string> = {
           NAO_LIBERADO: 'Não liberado',
-          NOVO_PARA_CARREGAR: 'Novo para carregar',
+          NOVO_PARA_CARREGAR: 'Aguardando ida à coleta',
           EM_DESLOCAMENTO_COLETA: 'Em deslocamento para coleta',
           NO_LOCAL_COLETA: 'No local de coleta',
           AGUARDANDO_EMISSAO: 'Carregado — aguardando emissão de documentos',

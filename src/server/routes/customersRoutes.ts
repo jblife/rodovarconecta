@@ -40,7 +40,7 @@ export const OPERATIONAL_LABEL: Record<string, string> = {
 };
 
 export const MONITORING_LABEL: Record<string, string> = {
-  NOVO_PARA_CARREGAR: 'Novo para carregar',
+  NOVO_PARA_CARREGAR: 'Aguardando ida à coleta',
   EM_DESLOCAMENTO_COLETA: 'Indo para a coleta',
   NO_LOCAL_COLETA: 'No local da coleta',
   AGUARDANDO_EMISSAO: 'Carregado, aguardando documentos',

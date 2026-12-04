@@ -40,7 +40,7 @@ export const MACRO_FLOW_STAGES: Stage[] = [
       'Divide o pagamento do motorista por percentual (70/30, 80/20, 50/50, 100% ou personalizado).',
       'Fecha o checklist 5/5, anexa os documentos do motorista e do veículo e gera a Ordem de Coleta.',
     ],
-    handoff: 'Botão "Liberar para Monitoramento": o frete aparece em Fretes Ativos como "Novo para carregar".',
+    handoff: 'Botão "Liberar para Monitoramento": o frete aparece em Fretes Ativos como "Aguardando ida à coleta".',
     notice: 'O Monitoramento passa a ver o frete na fila de coleta.',
   },
   {
@@ -52,7 +52,7 @@ export const MACRO_FLOW_STAGES: Stage[] = [
     tone: 'blue',
     section: 'fretes_ativos',
     pageLabel: 'Fretes Ativos',
-    status: ['Novo para carregar', 'Em deslocamento para coleta', 'No local de coleta', 'Carregado — aguardando emissão'],
+    status: ['Aguardando ida à coleta', 'Indo para a coleta', 'Na coleta (carregando)', 'Carregado, aguardando documentos'],
     does: [
       'Acompanha o motorista até a coleta e registra cada etapa com o horário real do evento.',
       'Quando o caminhão termina de carregar, marca "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)".',
