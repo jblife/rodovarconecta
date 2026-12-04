@@ -78,6 +78,25 @@ const EXAMPLES: { stage: Stage; cliente: string; origem: string; destino: string
 
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const pdf = (texto: string) => 'data:application/pdf;base64,' + Buffer.from(`%PDF-1.4\n${texto}\n%%EOF`).toString('base64');
+/** CPF e CNPJ de exemplo com dígitos verificadores válidos (o sistema recusa números inventados). */
+function validCpf(seed: number): string {
+  const b = Array.from({ length: 9 }, (_, i) => (seed * 7 + i * 3 + 1) % 10);
+  if (b.every((x) => x === b[0])) b[0] = (b[0] + 1) % 10;
+  for (const len of [9, 10]) {
+    const sum = b.slice(0, len).reduce((acc, d, i) => acc + d * (len + 1 - i), 0);
+    b.push(((sum * 10) % 11) % 10);
+  }
+  return b.join('');
+}
+function validCnpj(seed: number): string {
+  const b = [...Array.from({ length: 8 }, (_, i) => (seed * 3 + i * 7 + 2) % 10), 0, 0, 0, 1];
+  for (const w of [[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]]) {
+    const r = w.reduce((acc, wi, i) => acc + wi * b[i], 0) % 11;
+    b.push(r < 2 ? 0 : 11 - r);
+  }
+  const d = b.join('');
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+}
 const digits = (n: number, seed: number) => Array.from({ length: n }, (_, i) => String((seed * 7 + i * 3) % 10)).join('');
 
 let seq = 0;
@@ -174,7 +193,7 @@ async function seed() {
       const at = (st: Stage) => target >= ORDER.indexOf(st);
       const created = await api<any>(s.comercial, 'POST', '/api/meus-fretes', {
         cliente: ex.cliente,
-        clienteCnpj: `${digits(2, i)}.${digits(3, i + 1)}.${digits(3, i + 2)}/0001-${digits(2, i + 3)}`,
+        clienteCnpj: validCnpj(i + 1),
         clienteTelefone: '71999990000',
         origemCidadeUf: ex.origem,
         destinoCidadeUf: ex.destino,
@@ -196,7 +215,7 @@ async function seed() {
         await api(s.expedicao, 'POST', mf('/claim'), {});
         await api(s.expedicao, 'PUT', mf('/operational'), {
           motoristaNome: ex.motorista,
-          motoristaCpf: `${digits(11, i + 5)}`,
+          motoristaCpf: validCpf(i + 5),
           motoristaTelefone: '71988887777',
           transportadorNome: ex.frota ? 'RODOVAR Frota Própria' : 'Transportes Parceiros (Demo)',
           placaVeiculo: ex.placa,
@@ -271,7 +290,7 @@ async function seedTrips(s: Record<string, Session>, monitorId: string) {
     n += 1;
     const r = await api<any>(s[who], 'POST', '/api/meus-fretes', {
       cliente,
-      clienteCnpj: `${digits(2, n + 40)}.${digits(3, n + 41)}.${digits(3, n + 42)}/0001-${digits(2, n + 43)}`,
+      clienteCnpj: validCnpj(n + 40),
       clienteTelefone: '71999990000',
       origemCidadeUf: 'Feira de Santana/BA',
       destinoCidadeUf: destino,
@@ -291,7 +310,7 @@ async function seedTrips(s: Record<string, Session>, monitorId: string) {
     const t = await api<any>(s.expedicao, 'POST', '/api/viagens', {
       freightIds: fretes.map((f) => f.id),
       motoristaNome: motorista,
-      motoristaCpf: digits(11, valor % 97),
+      motoristaCpf: validCpf(valor % 97),
       motoristaTelefone: '71977776666',
       transportadorNome: 'Transportes Parceiros (Demo)',
       placaVeiculo: placa,
@@ -303,7 +322,7 @@ async function seedTrips(s: Record<string, Session>, monitorId: string) {
     for (const f of fretes) {
       await api(s.expedicao, 'PUT', `/api/meus-fretes/${f.id}/operational`, {
         motoristaNome: motorista,
-        motoristaCpf: digits(11, valor % 97),
+        motoristaCpf: validCpf(valor % 97),
         motoristaTelefone: '71977776666',
         transportadorNome: 'Transportes Parceiros (Demo)',
         placaVeiculo: placa,

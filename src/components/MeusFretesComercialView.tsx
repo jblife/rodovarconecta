@@ -1,3 +1,4 @@
+import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
 import { monStageLabel } from '../lib/freightJourney';
 import { FreightJourneyCard } from './FreightJourneyCard';
 import { ViagemBadge } from './viagens/ViagemBadge';
@@ -2472,6 +2473,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     maxLength={18}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  <DocHint kind="cpfCnpj" value={formState.clienteCnpj} />
+                  <CnpjLookupHint value={formState.clienteCnpj} />
                 </div>
 
                 {/* Contato do Cliente */}
@@ -2488,6 +2491,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Nome / WhatsApp / Telefone"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
                 </div>
               </div>
 
@@ -2669,6 +2673,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Rodovia, Km, Galpão / CD de coleta"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
                   />
+                  <CepAddressHelper onAddress={(endereco) => setFormState((s) => ({ ...s, enderecoColeta: endereco }))} />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">

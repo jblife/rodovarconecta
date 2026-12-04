@@ -1,4 +1,5 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
+import { firstInvalidDoc } from '../../lib/brDocs.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { MANDATORY_FREIGHT_DOC_LABELS, MANDATORY_FREIGHT_DOC_TYPES, buildAndValidatePaymentConfig, effectiveExpeditionChecklist, expeditionPaymentMode, formatBRLFromCentavos, hasDriverDocumentAttachment, hasVideochamadaProofOrDispensation } from '../../lib/expeditionValidation.ts';
@@ -74,6 +75,20 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
       const body = req.body || {};
       if (app.locals.checkDriverBinding && ['motoristaCpf','motoristaNome','motoristaTelefone'].some(field=>body[field]!==undefined) && !app.locals.checkDriverBinding(req,res,body.motoristaCpf??freight.motoristaCpf??'')) return;
+      // Documentos do motorista e do veículo precisam ser válidos (não aceita números inventados)
+      {
+        const docErr = firstInvalidDoc([
+          { label: 'CPF do motorista', kind: 'cpf', value: body.motoristaCpf },
+          { label: 'Telefone do motorista', kind: 'phone', value: body.motoristaTelefone },
+          { label: 'Placa do veículo', kind: 'placa', value: body.placaVeiculo },
+          { label: 'Placa da carreta', kind: 'placa', value: body.placaCarreta },
+          { label: 'CPF/CNPJ do proprietário', kind: 'cpfCnpj', value: body.transportadorDocumento },
+        ]);
+        if (docErr) {
+          res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+          return;
+        }
+      }
 
       if (body.enderecoEntrega !== undefined && String(body.enderecoEntrega).trim() !== (freight.enderecoEntrega || '')) {
         res.status(403).json({error:'O endereço detalhado de entrega deve ser registrado pelo Monitoramento.',code:'DELIVERY_ADDRESS_MONITORING_ONLY'});

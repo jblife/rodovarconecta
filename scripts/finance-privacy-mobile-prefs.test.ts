@@ -247,7 +247,7 @@ test('fluxo integrado: redação financeira na API, upload WebP/PNG mobile, ocor
           `/api/meus-fretes/${freightId}/operational`,
           {
             motoristaNome: 'João Motorista',
-            motoristaCpf: '12345678901',
+            motoristaCpf: '52998224725',
             motoristaTelefone: '71988887777',
             transportadorNome: 'Rodovar Frota',
             placaVeiculo: 'RDV1A23',

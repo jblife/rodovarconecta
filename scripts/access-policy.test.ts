@@ -81,7 +81,7 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.equal((await call('dir','?area=COMERCIAL')).status,403);
     assert.equal((await call('mon','?area=EXPEDICAO')).status,403);
     ok(await call('exp','/'+id+'/claim',{}));
-    const operational={motoristaNome:'Motorista de teste',motoristaCpf:'12345678901',motoristaTelefone:'11999999999',transportadorNome:'Transportador de teste',placaVeiculo:'ABC1234',valorContratadoCentavos:80000,condicoesPagamento:'70% Adiantamento / 30% Saldo',condicoesOperacionais:'Pagamento conforme contrato',checklistFechamento:{motoristaConfirmado:true,veiculoConfirmado:true,condicoesConferidas:true,documentosConferidos:true}};
+    const operational={motoristaNome:'Motorista de teste',motoristaCpf: '52998224725',motoristaTelefone:'11987654321',transportadorNome:'Transportador de teste',placaVeiculo:'ABC1234',valorContratadoCentavos:80000,condicoesPagamento:'70% Adiantamento / 30% Saldo',condicoesOperacionais:'Pagamento conforme contrato',checklistFechamento:{motoristaConfirmado:true,veiculoConfirmado:true,condicoesConferidas:true,documentosConferidos:true}};
     assert.equal((await call('exp','/'+id+'/operational',{enderecoEntrega:'Endereço indevido na Expedição'},'PUT')).status,403);
     assert.equal(ok(await call('exp','/'+id)).freight.enderecoEntrega||'', '');
     ok(await call('exp','/'+id+'/operational',operational,'PUT'));

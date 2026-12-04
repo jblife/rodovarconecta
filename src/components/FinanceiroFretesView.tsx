@@ -1,3 +1,4 @@
+import { PixHint } from './ui/SmartFields';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { FinancePanelHeader, FinancePaymentInsights } from './FinancePanelExtras';
 import { UnitSelect } from './UnitSelect';
@@ -3544,6 +3545,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                       placeholder="Ex: 000.000.000-00"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#15191D] tabular-nums"
                     />
+                    <PixHint type={tipoChavePix} value={chavePix} />
                   </div>
                 </div>
               </div>

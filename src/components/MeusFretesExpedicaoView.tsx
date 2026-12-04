@@ -1,3 +1,5 @@
+import { CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { formatCPF, formatCpfOrCnpj, formatPhoneBR } from '../lib/brDocs';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
 import { isManagerRole } from '../lib/permissions';
@@ -3312,10 +3314,11 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                         type="text"
                         id="exp-driver-cpf"
                         value={opMotoristaCpf}
-                        onChange={(e) => setOpMotoristaCpf(e.target.value)}
+                        onChange={(e) => setOpMotoristaCpf(formatCPF(e.target.value))}
                         placeholder="000.000.000-00"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="cpf" value={opMotoristaCpf} />
                     </div>
 
                     <div>
@@ -3326,10 +3329,11 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                         type="text"
                         id="exp-driver-phone"
                         value={opMotoristaTelefone}
-                        onChange={(e) => setOpMotoristaTelefone(e.target.value)}
+                        onChange={(e) => setOpMotoristaTelefone(formatPhoneBR(e.target.value))}
                         placeholder="(71) 9 8845-1290"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="phone" value={opMotoristaTelefone} />
                     </div>
 
                     <div>
@@ -3352,10 +3356,12 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                       <input
                         type="text"
                         value={opTransportadorDoc}
-                        onChange={(e) => setOpTransportadorDoc(e.target.value)}
+                        onChange={(e) => setOpTransportadorDoc(formatCpfOrCnpj(e.target.value))}
                         placeholder="00.000.000/0001-00"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="cpfCnpj" value={opTransportadorDoc} />
+                      <CnpjLookupHint value={opTransportadorDoc} onFound={(r) => { if (!opTransportadorNome.trim()) setOpTransportadorNome(r.razaoSocial); }} />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -3371,6 +3377,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           placeholder="ABC-1D23"
                           className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-mono uppercase font-bold focus:outline-none focus:border-[#FFD400]"
                         />
+                        <DocHint kind="placa" value={opPlacaVeiculo} />
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3383,6 +3390,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           placeholder="XYZ-9E87"
                           className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-mono uppercase focus:outline-none focus:border-[#FFD400]"
                         />
+                        <DocHint kind="placa" value={opPlacaCarreta} />
                       </div>
                     </div>
                   </div>

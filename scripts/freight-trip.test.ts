@@ -106,7 +106,7 @@ test('Viagem consolidada: 2 vendedores, 1 motorista, rateio, MDF-e único e bloq
 
     // Expedição aplica o motorista em cada frete pela rota normal (com a parte do rateio) e libera
     for (const f of [a, b]) {
-      ok(await call('exp', `/api/meus-fretes/${f.id}/operational`, { motoristaNome: 'José Roberto', motoristaCpf: '12345678901', motoristaTelefone: '71999990000', transportadorNome: 'Parceiro', placaVeiculo: 'ABC1D23', valorContratadoCentavos: created.rateio[f.id], condicoesPagamento: '70% Adiantamento / 30% Saldo', condicoesOperacionais: 'Conferido', checklistFechamento: { motoristaConfirmado: true, veiculoConfirmado: true, condicoesConferidas: true, documentosConferidos: true } }, 'PUT'));
+      ok(await call('exp', `/api/meus-fretes/${f.id}/operational`, { motoristaNome: 'José Roberto', motoristaCpf: '52998224725', motoristaTelefone: '71999990000', transportadorNome: 'Parceiro', placaVeiculo: 'ABC1D23', valorContratadoCentavos: created.rateio[f.id], condicoesPagamento: '70% Adiantamento / 30% Saldo', condicoesOperacionais: 'Conferido', checklistFechamento: { motoristaConfirmado: true, veiculoConfirmado: true, condicoesConferidas: true, documentosConferidos: true } }, 'PUT'));
       ok(await call('exp', `/api/meus-fretes/${f.id}/attachments`, { category: 'DOC_MOTORISTA_CNH_RG', label: 'CNH', fileName: 'cnh.png', dataUrl: png }));
       ok(await call('exp', `/api/meus-fretes/${f.id}/attachments`, { category: 'COMPROVANTE_VIDEOCHAMADA', label: 'Videochamada', fileName: 'v.png', dataUrl: png }));
       for (const action of ['REGISTRAR_VIDEOCHAMADA', 'EMITIR_ORDEM', 'CONFIRMAR_ENVIO_ORDEM_MOTORISTA', 'LIBERAR_PARA_MONITORAMENTO']) {
