@@ -1,3 +1,4 @@
+import { MeusContracheques } from './rh/RhPessoasView';
 import {CorporateModal} from './ui/CorporateModal';
 import {DriverCenter} from './DriverCenter';
 import {MonitoringGrantToggle} from './MonitoringGrantToggle';
@@ -3808,6 +3809,8 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
   // ============================================================================
   if (activeSection === 'perfil') {
     return (
+      <>
+      <MeusContracheques />
       <SocialProfileView
         currentUser={currentUser}
         systemConfig={systemConfig}
@@ -3820,6 +3823,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
         employees={employees}
         onDownloadFunctionalSheet={handleDownloadEmployeeFunctionalSheetTxt}
       />
+      </>
     );
 
     const effectiveAvatarSrc = resolveAvatarUrl(

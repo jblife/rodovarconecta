@@ -164,6 +164,12 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
     description: 'Entradas, saídas, estoque endereçado e transferências entre Salvador-BA e Guarulhos-SP.',
     badgeCategory: 'Operação',
   },
+  {
+    id: 'rh_pessoas',
+    label: 'RH · Gestão de Pessoas',
+    description: 'Ficha do colaborador com foto, contrato e contracheques digitais.',
+    badgeCategory: 'Gestão',
+  },
 ];
 
 export const ALL_MODULE_IDS = AVAILABLE_MODULES.map((m) => m.id);
@@ -283,6 +289,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   if (moduleId === 'perfil' || moduleId === 'ajuda' || moduleId === 'mensagens') return true;
   // Página inicial e Mural de avisos são padrão para todos os usuários
   if (moduleId === 'inicio' || moduleId === 'comunicados') return true;
+  // RH · Gestão de Pessoas (dados pessoais e salário, LGPD): perfil RH, Diretoria, Administrador ou liberação manual
+  if (moduleId === 'rh_pessoas') return employee.accessLevel === 'ADMINISTRADOR' || employee.accessLevel === 'DIRETORIA' || prof === 'RH' || prof === 'DIRETORIA' || manualGrant(employee, moduleId);
   // Páginas fora do padrão do setor: só com liberação manual do Administrador
   if (prof && PROFILE_BLOCKED_PAGES[prof]?.includes(moduleId) && !isManagerRole(employee)) return manualGrant(employee, moduleId);
   // Atendimento RH: exclusivo do perfil RH (nem o Administrador entra; ele acompanha em Minhas Solicitações)

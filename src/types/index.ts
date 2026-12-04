@@ -24,6 +24,7 @@ export type MenuSection =
   | 'motoristas_bloqueados'
   | 'escritorio_gerente'
   | 'atendimento_rh'
+  | 'rh_pessoas'
   | 'comunicados'
   | 'fretes_comercial'
   | 'fretes_expedicao'

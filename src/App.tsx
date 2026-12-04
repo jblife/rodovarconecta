@@ -70,6 +70,7 @@ const SectorNotificationFlowView = lazy(() =>
 // Mural em pacote próprio (leve): não depende de baixar o módulo grande ModulesView
 const loadMuralModule = () => import('./components/MuralPremium');
 const MotoristasBloqueadosView = lazy(() => import('./components/MotoristasBloqueadosView').then((m) => ({ default: m.MotoristasBloqueadosView })));
+const RhPessoasView = lazy(() => import('./components/rh/RhPessoasView').then((m) => ({ default: m.RhPessoasView })));
 const EscritorioGerenteView = lazy(() => import('./components/EscritorioGerenteView').then((m) => ({ default: m.EscritorioGerenteView })));
 const TvBoardView = lazy(() => import('./components/TvBoardView').then((m) => ({ default: m.TvBoardView })));
 const ClientesView = lazy(() => import('./components/ClientesView').then((m) => ({ default: m.ClientesView })));
@@ -230,6 +231,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   motoristas_bloqueados: '/motoristas-bloqueados',
   escritorio_gerente: '/escritorio-gerente',
   atendimento_rh: '/atendimento-rh',
+  rh_pessoas: '/rh',
   comunicados: '/comunicados',
   fretes_comercial: '/comercial',
   fretes_expedicao: '/expedicao',
@@ -260,6 +262,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/motoristas-bloqueados') return 'motoristas_bloqueados';
   if (clean === '/escritorio-gerente') return 'escritorio_gerente';
   if (clean === '/atendimento-rh') return 'atendimento_rh';
+  if (clean === '/rh' || clean === '/rh-pessoas') return 'rh_pessoas';
   if (clean === '/comunicados') return 'comunicados';
   if (clean === '/comercial' || clean === '/fretes-comercial') return 'fretes_comercial';
   if (clean === '/expedicao' || clean === '/fretes-expedicao') return 'fretes_expedicao';
@@ -2764,6 +2767,7 @@ export default function App() {
     { id: 'frota_rodovar', label: 'Frota Rodovar', icon: Truck },
     { id: 'autorizacoes_coleta', label: 'Autorizações de Coleta', icon: ClipboardCheck },
     { id: 'atendimento_rh', label: 'Atendimento RH', icon: UserCheck },
+    { id: 'rh_pessoas', label: 'RH · Pessoas', icon: Users },
     {
       id: 'solicitacoes',
       label: 'Minhas Solicitações',
@@ -3092,6 +3096,10 @@ export default function App() {
       ) : activeSection === 'motoristas_bloqueados' ? (
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
           <MotoristasBloqueadosView currentUser={currentUser} />
+        </Suspense>
+      ) : activeSection === 'rh_pessoas' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
+          <RhPessoasView currentUser={currentUser} />
         </Suspense>
       ) : activeSection === 'escritorio_gerente' ? (
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
