@@ -65,7 +65,15 @@ const nowBr = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahi
 
 /** Campos que contam para "cadastro completo". */
 const REQUIRED: (keyof RhEmployee)[] = ['nome', 'cpf', 'nascimento', 'telefone', 'email', 'endereco', 'cargo', 'setor', 'unidade', 'admissao', 'fotoId'];
-export const completeness = (e: RhEmployee) => Math.round((REQUIRED.filter((k) => String(e[k] ?? '').trim()).length / REQUIRED.length) * 100);
+export const completeness = (e: RhEmployee, temFotoConta = false) =>
+  Math.round((REQUIRED.filter((k) => (k === 'fotoId' && temFotoConta) || String(e[k] ?? '').trim()).length / REQUIRED.length) * 100);
+
+/** Foto que o próprio colaborador escolheu na conta (Meu perfil). Vale para o cartão do RH. */
+export const accountPhotoOf = (e: Pick<RhEmployee, 'userId'>, users: Employee[]): string | undefined => {
+  const u = e.userId ? users.find((x) => x.id === e.userId) : undefined;
+  const a = String(u?.avatar || '').trim();
+  return u?.hasCustomAvatar && a.startsWith('/uploads/') ? a : undefined;
+};
 
 /** Contas de pessoas (fica de fora o Administrador e a conta da TV do galpão). */
 const isPerson = (x: Employee) => x.accessLevel !== 'ADMINISTRADOR' && String(x.accessProfile || '').toUpperCase() !== 'PAINEL_TV' && !/painel tv/i.test(String(x.department || ''));
@@ -109,12 +117,16 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
     return { id, bytes: buf.length };
   };
 
-  const view = (e: RhEmployee, showSalary: boolean) => ({
+  const view = (e: RhEmployee, showSalary: boolean) => {
+    const fotoConta = accountPhotoOf(e, getUsers());
+    return {
     ...e,
+    fotoConta,
     salarioCentavos: showSalary ? e.salarioCentavos : undefined,
-    completo: completeness(e),
+    completo: completeness(e, !!fotoConta),
     contracheques: store.payslips.filter((p) => p.employeeId === e.id).sort((a, b) => b.competencia.localeCompare(a.competencia)),
-  });
+    };
+  };
 
   // Painel do RH: colaboradores, indicadores e usuários do sistema ainda sem ficha
   app.get('/api/rh/painel', requireApprovedSession, guard, (req: any, res: any) => {
@@ -139,7 +151,7 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
         afastados: ativos.filter((e) => e.status === 'AFASTADO').length,
         aniversariantes: ativos.filter((e) => (e.nascimento || '').slice(5, 7) === mes).length,
         contrachequesMes: ativos.filter((e) => store.payslips.some((p) => p.employeeId === e.id && p.competencia === competencia)).length,
-        cadastrosIncompletos: ativos.filter((e) => completeness(e) < 100).length,
+        cadastrosIncompletos: ativos.filter((e) => completeness(e, !!accountPhotoOf(e, getUsers())) < 100).length,
       },
     });
   });

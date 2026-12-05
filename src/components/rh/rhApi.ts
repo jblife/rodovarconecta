@@ -34,6 +34,8 @@ export interface RhEmployee {
   userId?: string;
   nome: string;
   fotoId?: string;
+  /** Foto escolhida pelo colaborador na própria conta (tem prioridade no cartão). */
+  fotoConta?: string;
   cpf?: string;
   rg?: string;
   nascimento?: string;

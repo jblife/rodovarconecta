@@ -11,8 +11,9 @@ import {
   type RhContrato, type RhEmployee, type RhPainel, type RhStatus,
 } from './rhApi';
 
-export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoId' | 'status'>; size?: number }) {
-  const url = useRhFile(e.fotoId);
+export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoId' | 'fotoConta' | 'status'>; size?: number }) {
+  const fichaUrl = useRhFile(e.fotoConta ? undefined : e.fotoId);
+  const url = e.fotoConta || fichaUrl;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       {url ? (
@@ -266,7 +267,7 @@ function FichaModal({ employee, competenciaAtual, onClose, onSaved }: { employee
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const fotoRef = useRef<HTMLInputElement>(null);
-  const fotoUrl = useRhFile(employee?.fotoId);
+  const fotoUrl = useRhFile(employee?.fotoConta ? undefined : employee?.fotoId);
   const set = (k: keyof typeof EMPTY, v: string) => setF((s) => ({ ...s, [k]: v }));
 
   useEffect(() => {
@@ -293,7 +294,7 @@ function FichaModal({ employee, competenciaAtual, onClose, onSaved }: { employee
     }
   };
 
-  const shown = foto || fotoUrl;
+  const shown = foto || employee?.fotoConta || fotoUrl;
   return (
     <div className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden" onClick={onClose}>
       <div className="w-full sm:max-w-3xl max-h-[94dvh] flex flex-col bg-slate-50 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -315,6 +316,7 @@ function FichaModal({ employee, competenciaAtual, onClose, onSaved }: { employee
                   <span className="text-[10px] font-black text-white/70">{employee.completo}% completo</span>
                 </div>
               )}
+              {employee?.fotoConta && !foto && <div className="mt-1 text-[10px] text-white/50">Foto da conta do colaborador · ele troca em Meu perfil</div>}
             </div>
           </div>
           {employee && (
