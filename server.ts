@@ -93,6 +93,7 @@ import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
 import { registerNewsRobot } from './src/server/newsRobot.ts';
 import { registerRouteWeather } from './src/server/routeWeather.ts';
+import { registerRoadDistance } from './src/server/roadDistance.ts';
 import { countPendingCollectionAuthorizations, setLogisticsHubNotifier } from './src/server/logisticsHubEngine.ts';
 import { pushPortalNotification } from './src/server/unifiedFreightEngine.ts';
 import { countOpenRhRequests } from './src/server/requestQueue.ts';
@@ -2836,6 +2837,7 @@ export function createExpressApp(): express.Express {
     if (n >= 0 && (dbState as any).migrations?.profileDefaults_2026_11_29) { saveDatabase(dbState); if (n) console.log(`Páginas padrão aplicadas a ${n} usuário(s).`); }
   }, 15_000).unref?.();
   registerRouteWeather(app, requireApprovedSession);
+  registerRoadDistance(app, requireApprovedSession, DATA_DIR);
   registerFreightDeletePassword(app, { dbState, requireApprovedSession, requireAdminSession, saveDatabaseAsync, appendAuditLog });
   setLogisticsHubNotifier(pushPortalNotification, () => (Array.isArray(dbState.users) ? dbState.users : []));
   // Serve static files from /public (including /uploads, /assets, /icons, /manifest.json, /sw.js)

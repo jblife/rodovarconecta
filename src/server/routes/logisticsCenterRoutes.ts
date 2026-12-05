@@ -234,6 +234,18 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     const trf = S.transferencias.filter((t) => t.origem === unit || t.destino === unit);
     const dwell = here.map((v) => hoursSince(v.entradaEmIso, now));
     const alertas: { tipo: string; texto: string; volumeId?: string; transferenciaId?: string }[] = [];
+    // Frete já em viagem/entregue/cancelado mas a mercadoria ainda consta no galpão: dado real divergente
+    const SAIU_OP: Record<string, string> = { EM_TRANSPORTE: 'em viagem', CONCLUIDO: 'entregue', CANCELADO: 'cancelado' };
+    const SAIU_MON: Record<string, string> = { CARREGADO_EM_TRANSPORTE: 'em viagem', NO_LOCAL_ENTREGA: 'no local de entrega', ENTREGUE: 'entregue', FINALIZADO: 'finalizado' };
+    let freteJaSaiu = 0;
+    for (const v of here) {
+      const fr = v.freightId ? (freightsIndex.get(v.freightId) as UnifiedFreightRecord | undefined) : undefined;
+      const sit = fr ? SAIU_MON[String(fr.situacaoMonitoramento || '')] || SAIU_OP[String(fr.situacaoOperacional || '')] : '';
+      if (fr && sit) {
+        freteJaSaiu += 1;
+        alertas.push({ tipo: 'FRETE_SAIU', texto: `${v.codigo}: o frete ${fr.protocol} já está ${sit}, mas a mercadoria ainda consta no galpão (${v.endereco || 'sem endereço'}). Registre a saída ou confira.`, volumeId: v.id });
+      }
+    }
     for (const v of here) {
       const h = hoursSince(v.entradaEmIso, now);
       if (v.status === 'AVARIADO') alertas.push({ tipo: 'AVARIA', texto: `${v.codigo} avariado: ${v.avaria || 'em análise'}`, volumeId: v.id });
@@ -262,7 +274,9 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
         parados72h: dwell.filter((h) => h > 72).length,
         avariados: here.filter((v) => v.status === 'AVARIADO').length,
         semEndereco: here.filter((v) => v.status === 'RECEBIDO').length,
+        freteJaSaiu,
       },
+      atualizadoEmIso: new Date(now).toISOString(),
       volumes: here.map((v) => view(v, now)).sort((a, b) => b.entradaEmIso.localeCompare(a.entradaEmIso)),
       movimentos: movs.slice(-60).reverse(),
       transferencias: trf

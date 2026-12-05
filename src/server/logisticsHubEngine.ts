@@ -45,6 +45,7 @@ import {
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
 import { scheduleJsonFileWrite } from './localJsonWriter.ts';
 import { persistSystemAssetToNeon, getSystemAssetFromNeon } from '../../neon.ts';
+import { cachedRoadLeg } from './roadDistance.ts';
 
 // Avisos no sino (injetados pelo server.ts para evitar import circular)
 type HubNotify = (p: { recipientId: string; title: string; subtitle: string; targetSection: any; targetId?: string; dedupeKey: string; dotColor?: 'red' | 'yellow' | 'blue' }) => void;
@@ -925,6 +926,9 @@ export function calculateRoadLegDistanceAndTime(
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const straightKm = R * c;
+  // Distância real pelas rodovias (OpenStreetMap), quando já calculada; senão agenda o cálculo
+  const real = straightKm >= 4 ? cachedRoadLeg({ lat: lat1, lon: lng1 }, { lat: lat2, lon: lng2 }) : null;
+  if (real) return { distanciaKm: real.km, tempoMinutos: Math.max(25, Math.round(real.horasCaminhao * 60) + 25) };
   // Se mesma cidade/coordenada muito próxima, considera deslocamento urbano mínimo de 18 km
   const roadKm = straightKm < 4 ? 18 : Math.round(straightKm * 1.26);
   // Perfil caminhão: 58 km/h em rodovia ou 28 km/h em trecho curto urbano + 25 min operação de parada

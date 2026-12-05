@@ -234,10 +234,17 @@ export function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] 
   return [...shop.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/** Muda quando qualquer frete entra, sai (excluído), é alterado, ou quando vira o dia (janela de 48h). */
 function versionOf(freights: UnifiedFreightRecord[]): string {
-  let latest = '';
-  for (const f of freights) if (String(f.updatedAtIso || '') > latest) latest = String(f.updatedAtIso || '');
-  return `${freights.length}:${latest}`;
+  let h = 2166136261;
+  for (const f of freights) {
+    const sig = `${f.id}@${f.updatedAtIso || ''}`;
+    let x = 0;
+    for (let i = 0; i < sig.length; i++) x = (Math.imul(x, 31) + sig.charCodeAt(i)) | 0;
+    h = (h ^ x) >>> 0; // XOR: não depende da ordem
+  }
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
+  return `${freights.length}:${h.toString(36)}:${day}`;
 }
 
 function canhotosOf(freightId: string) {

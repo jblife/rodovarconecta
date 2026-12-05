@@ -3,7 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Boxes, Clock, MapPin, Navigation, Route, Truck, Weight } from 'lucide-react';
 import { lcUnit, type LcUnitId } from '../../lib/logisticsCenter';
-import { haversineKm, locateCity, roadEstimate, type CityPoint } from '../../lib/brCities';
+import { haversineKm, locateCity, type CityPoint } from '../../lib/brCities';
+import { kmText, roadKey, useRoadDistances, type RoadInfo } from '../../lib/roadDistanceClient';
 import { horas, kg, type LcTransferRow, type LcVolumeRow } from './lcApi';
 
 // Contorno simplificado do Brasil (lng, lat)
@@ -15,7 +16,7 @@ const TONE: Record<Tone, { line: string; chip: string; label: string }> = {
   atencao: { line: '#f59e0b', chip: 'bg-amber-100 text-amber-900', label: 'Atenção' },
   critico: { line: '#ef4444', chip: 'bg-red-100 text-red-700', label: 'Parado +72h' },
 };
-const dist = (km: number) => (km < 30 ? 'entrega local' : `~${km.toLocaleString('pt-BR')} km`);
+const dist = (r: { local: boolean; road?: RoadInfo }) => (r.local ? 'entrega local' : kmText(r.road));
 const worst = (a: Tone, b: Tone): Tone => (a === 'critico' || b === 'critico' ? 'critico' : a === 'atencao' || b === 'atencao' ? 'atencao' : 'ok');
 
 interface RouteGroup {
@@ -28,8 +29,11 @@ interface RouteGroup {
   peso: number;
   maxHoras: number;
   tone: Tone;
-  km: number;
-  horasEstrada: number;
+  /** km real pelas rodovias (OpenStreetMap); null enquanto calcula ou sem rota. */
+  km: number | null;
+  horasEstrada: number | null;
+  road?: RoadInfo;
+  local: boolean;
   origens: CityPoint[];
 }
 
@@ -38,7 +42,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
   const hub: CityPoint = { label: u.cidadeUf, cidade: u.cidadeUf.split('/')[0], uf: u.uf, lat: u.lat, lng: u.lng, aproximada: false };
   const [selKey, setSelKey] = useState('');
 
-  const { routes, semCidade } = useMemo(() => {
+  const { routes: baseRoutes, semCidade } = useMemo(() => {
     const map = new Map<string, RouteGroup>();
     const sem: LcVolumeRow[] = [];
     for (const v of volumes) {
@@ -50,8 +54,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
       const key = dest.label.toLowerCase();
       let g = map.get(key);
       if (!g) {
-        const est = roadEstimate(haversineKm(hub, dest));
-        g = { key, dest, volumes: [], clientes: [], fretes: [], qtd: 0, peso: 0, maxHoras: 0, tone: 'ok', km: est.km, horasEstrada: est.horas, origens: [] };
+        g = { key, dest, volumes: [], clientes: [], fretes: [], qtd: 0, peso: 0, maxHoras: 0, tone: 'ok', km: null, horasEstrada: null, local: haversineKm(hub, dest) < 25, origens: [] };
         map.set(key, g);
       }
       g.volumes.push(v);
@@ -68,6 +71,17 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [volumes, unit]);
 
+  // Km e horas REAIS pelas rodovias (OpenStreetMap), calculados no servidor e atualizados sozinhos
+  const pares = useMemo(() => baseRoutes.map((r) => ({ origem: u.cidadeUf, destino: r.dest.label })), [baseRoutes, u.cidadeUf]);
+  const road = useRoadDistances(pares);
+  const routes = baseRoutes.map((r) => {
+    const info = road.get(roadKey(u.cidadeUf, r.dest.label));
+    const c = info?.coordDestino;
+    const dest = c && r.dest.aproximada ? { ...r.dest, lat: c.lat, lng: c.lon, aproximada: false } : r.dest;
+    const ok = info?.status === 'ok' && info.km !== undefined;
+    const local = ok ? info!.km! < 30 : r.local;
+    return { ...r, dest, road: info, local, km: ok ? info!.km! : null, horasEstrada: ok ? info!.horasCaminhao ?? null : null };
+  });
   const sel = routes.find((r) => r.key === selKey) || null;
   const moving = transfers.filter((t) => t.status === 'EM_TRANSITO' && (t.origem === unit || t.destino === unit));
 
@@ -97,19 +111,19 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
   // na vertical para não se sobreporem.
   const LW = 214;
   const LH = 40;
-  const local = routes.filter((r) => r.km < 30);
+  const local = routes.filter((r) => r.local);
   const raw = [
     {
       key: '__hub', route: false, hub: true, px: hubP[0], py: hubP[1], color: '#FFD400',
       title: `Galpão ${u.cidadeUf}`,
       sub: local.length ? `+ entrega local: ${local.reduce((n, r) => n + (r.fretes.length || r.volumes.length), 0)} frete(s) · ${kg(local.reduce((n, r) => n + r.peso, 0))}` : `${routes.length} rota(s) saindo daqui`,
     },
-    ...routes.filter((r) => r.km >= 30).map((r) => {
+    ...routes.filter((r) => !r.local).map((r) => {
       const [x, y] = P(r.dest.lat, r.dest.lng);
       return {
         key: r.key, route: true, hub: false, px: x, py: y, color: TONE[r.tone].line,
         title: `${r.dest.label}${r.dest.aproximada ? '*' : ''}`,
-        sub: `${r.fretes.length || r.volumes.length} frete(s) · ${kg(r.peso)} · ${dist(r.km)}`,
+        sub: `${r.fretes.length || r.volumes.length} frete(s) · ${kg(r.peso)} · ${dist(r)}`,
       };
     }),
   ];
@@ -133,7 +147,9 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
   const totPeso = routes.reduce((n, r) => n + r.peso, 0);
   const totFretes = new Set(volumes.map((v) => v.protocolo || v.id)).size;
   const criticos = routes.filter((r) => r.tone === 'critico').length;
-  const kmMedio = routes.length ? Math.round(routes.reduce((n, r) => n + r.km, 0) / routes.length) : 0;
+  const comKm = routes.filter((r) => !r.local && r.km !== null);
+  const kmMedio = comKm.length ? Math.round(comKm.reduce((n, r) => n + (r.km || 0), 0) / comKm.length) : 0;
+  const calculando = routes.some((r) => !r.local && (!r.road || r.road.status === 'pendente'));
 
   return (
     <div className="space-y-4 lc-rise">
@@ -144,7 +160,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
           [<Truck key="i" className="w-4 h-4" />, 'Fretes no galpão', String(totFretes)],
           [<Boxes key="i" className="w-4 h-4" />, 'Volumes', String(totQtd)],
           [<Weight key="i" className="w-4 h-4" />, 'Peso a despachar', kg(totPeso)],
-          [<Navigation key="i" className="w-4 h-4" />, 'Distância média', kmMedio ? `${kmMedio.toLocaleString('pt-BR')} km` : '—'],
+          [<Navigation key="i" className="w-4 h-4" />, 'Distância média (estrada)', kmMedio ? `${kmMedio.toLocaleString('pt-BR')} km` : calculando ? 'calculando…' : '—'],
           [<AlertTriangle key="i" className="w-4 h-4" />, 'Rotas paradas +72h', String(criticos)],
         ].map(([icon, label, value], i) => (
           <div key={i} className={`rounded-2xl border p-3 ${i === 5 && criticos ? 'bg-red-50 border-red-200' : 'bg-white border-slate-200'}`}>
@@ -197,14 +213,14 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
               })}
 
               {/* Rotas do galpão até cada destino (linha mais grossa = mais peso) */}
-              {routes.filter((r) => r.km >= 30).map((r) => {
+              {routes.filter((r) => !r.local).map((r) => {
                 const b = P(r.dest.lat, r.dest.lng);
                 const c = curve(hubP, b);
                 const active = !sel || sel.key === r.key;
                 const w = 2 + (r.peso / maxPeso) * 5;
                 return (
                   <g key={r.key} onClick={() => setSelKey(sel?.key === r.key ? '' : r.key)} style={{ cursor: 'pointer' }} opacity={active ? 1 : 0.18}>
-                    <title>{`${u.cidadeUf} → ${r.dest.label}: ${r.clientes.join(', ')} · ${r.qtd} vol. · ${kg(r.peso)} · ${dist(r.km)}`}</title>
+                    <title>{`${u.cidadeUf} → ${r.dest.label}: ${r.clientes.join(', ')} · ${r.qtd} vol. · ${kg(r.peso)} · ${dist(r)}`}</title>
                     <path d={c.d} fill="none" stroke={TONE[r.tone].line} strokeWidth={w} strokeLinecap="round" opacity=".9" markerEnd="url(#rm-arrow)" />
                     <path d={c.d} fill="none" stroke="transparent" strokeWidth="18" />
                     <circle cx={b[0]} cy={b[1]} r="5.5" fill={TONE[r.tone].line} stroke="#0f172a" strokeWidth="2" />
@@ -248,7 +264,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
           {semCidade.length > 0 && (
             <p className="text-[11px] text-amber-300 mt-2">⚠ {semCidade.length} mercadoria(s) sem cidade/UF válida no destino (ex.: “{semCidade[0].destino || 'vazio'}”). Corrija o destino para aparecer no mapa.</p>
           )}
-          {routes.some((r) => r.dest.aproximada) && <p className="text-[11px] text-slate-400 mt-1">Cidades marcadas com * estão no ponto da capital do estado (posição aproximada). Distâncias e horas são estimativas de estrada.</p>}
+          <p className="text-[11px] text-slate-400 mt-1">Km e horas reais pelas rodovias (OpenStreetMap), calculados para cada rota e atualizados sozinhos. Horas = direção de caminhão, sem as pausas obrigatórias.{routes.some((r) => r.dest.aproximada) ? ' Cidades com * ainda não foram localizadas e aparecem na capital do estado.' : ''}</p>
         </section>
 
         {/* Lista de rotas */}
@@ -268,7 +284,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
                     <span><b className="block text-slate-900">{r.fretes.length || r.volumes.length}</b>{r.fretes.length ? 'fretes' : 'sem frete'}</span>
                     <span><b className="block text-slate-900">{r.qtd}</b>volumes</span>
                     <span><b className="block text-slate-900">{kg(r.peso)}</b>peso</span>
-                    <span><b className="block text-slate-900">{dist(r.km)}</b>{r.km < 30 ? 'mesma cidade' : `${r.horasEstrada} h`}</span>
+                    <span><b className="block text-slate-900">{dist(r)}</b>{r.local ? 'mesma cidade' : r.horasEstrada !== null ? `${r.horasEstrada.toLocaleString('pt-BR')} h de direção` : 'pela estrada'}</span>
                   </div>
                 </button>
               </li>
@@ -282,7 +298,7 @@ export function RotasMap({ unit, volumes, transfers, onOpenVolume }: { unit: LcU
         <section className="rounded-3xl bg-white border border-slate-200 p-4">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <h3 className="text-base font-black text-slate-900 flex items-center gap-2"><MapPin className="w-4 h-4 text-[#B8860B]" /> {u.cidadeUf} → {sel.dest.label}</h3>
-            <span className="text-xs text-slate-500">{sel.km < 30 ? 'Entrega local' : `~${sel.km.toLocaleString('pt-BR')} km de estrada · cerca de ${sel.horasEstrada} h de viagem`} · {sel.qtd} volumes · {kg(sel.peso)}</span>
+            <span className="text-xs text-slate-500">{sel.local ? 'Entrega local' : sel.km !== null ? `${sel.km.toLocaleString('pt-BR')} km pela estrada · ${sel.horasEstrada?.toLocaleString('pt-BR')} h de direção de caminhão` : `Distância: ${kmText(sel.road)}`} · {sel.qtd} volumes · {kg(sel.peso)}</span>
             {sel.origens.length > 0 && <span className="text-xs text-slate-500">· veio de {sel.origens.map((o) => o.label).join(', ')}</span>}
           </div>
           <div className="overflow-x-auto">

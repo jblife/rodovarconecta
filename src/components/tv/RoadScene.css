@@ -288,3 +288,7 @@
 @keyframes rs-door-open{0%{transform:scaleY(1)}15%,80%{transform:scaleY(.25)}100%{transform:scaleY(1)}}
 .rs-shop-door{transform-origin:top}
 .rs-shop.is-opening{z-index:4}
+
+/* Etiqueta do frete em cada caminhão da estrada (um caminhão por frete real) */
+.rs-fleet-tag{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;padding:.12em .55em;border-radius:99px;background:rgba(5,7,13,.78);border:1px solid var(--tone,#FFD400);color:var(--tone,#FFD400);font:800 clamp(9px,.62vw,13px)/1.2 'JetBrains Mono',Consolas,monospace;letter-spacing:.02em}
+.rs-vehicle--far .rs-fleet-tag{font-size:clamp(8px,.55vw,12px)}

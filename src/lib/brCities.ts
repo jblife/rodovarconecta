@@ -1,5 +1,5 @@
 // Coordenadas aproximadas (lat, lng) das capitais e das principais cidades atendidas,
-// para desenhar o Mapa de rotas sem depender de serviço externo.
+// para desenhar o Mapa de rotas. O km de estrada é real e vem do servidor (src/server/roadDistance.ts).
 // Cidade que não está na lista usa a capital do estado (marcada como "aproximada").
 
 export const UF_CAPITAL: Record<string, [string, number, number]> = {
@@ -76,10 +76,4 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   const dLng = toRad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
-}
-
-/** Estimativa de estrada: linha reta × 1,25 e média de 60 km/h. */
-export function roadEstimate(km: number): { km: number; horas: number } {
-  const road = Math.round(km * 1.25);
-  return { km: road, horas: Math.max(1, Math.round(road / 60)) };
 }

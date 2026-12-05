@@ -1,13 +1,14 @@
 import { progBadge, type FreightMonitora } from '../lib/monitora2xr';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CalendarClock, MapPin, Maximize2, Minimize2, Moon, Pause, Phone, Play, Sun, Sunrise, Truck as TruckIcon, User, Wrench, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Clock, MapPin, Maximize2, Minimize2, Moon, Navigation, Pause, Phone, Play, Route as RouteIcon, Sun, Sunrise, Truck as TruckIcon, User, Wrench, X } from 'lucide-react';
+import { kmText, roadKey, useRoadDistances } from '../lib/roadDistanceClient';
 import { getAuthHeaders } from '../lib/serverApi';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import { RodovarLogo } from './RodovarLogo';
 import './TvBoardView.css';
 import { boardStatus, type Tone } from '../lib/tvBoardStatus';
-import { RoadScene, useSceneClock } from './tv/RoadScene';
+import { FLEET_PER_LANE, RoadScene, useSceneClock, type SceneFleetTruck } from './tv/RoadScene';
 import { skyAt } from '../lib/tvScene';
 import { normalizePlate, type WorkshopItem, type WorkshopStatus } from '../lib/tvWorkshop';
 
@@ -309,6 +310,23 @@ export function TvBoardView() {
   const countdown = selectedRow && selectedRow.st.tone !== 'done' ? deliveryCountdown(selectedRow.entregaPrevistaIso) : null;
   const ticker = decorated.filter((r) => r.st.tone !== 'prep' && r.st.tone !== 'deal').slice(0, 14);
 
+  // Um caminhão na estrada para cada frete ativo (entra quando o frete é criado, sai quando é excluído,
+  // entregue ou vai para a oficina). Faixa da frente: em viagem; faixa do fundo: coleta e preparação.
+  const fleetAll = useMemo<SceneFleetTruck[]>(
+    () =>
+      decorated
+        .filter((r) => r.st.tone !== 'done' && !r.veiculoStatus)
+        .map((r) => ({ id: r.id, protocol: r.protocol, tone: r.st.tone, lane: r.st.tone === 'route' || r.st.tone === 'alert' ? ('near' as const) : ('far' as const), kindIndex: hashIndex(r.id) })),
+    [decorated]
+  );
+  const fleet = useMemo(() => fleetAll.filter((t) => t.id !== selectedId), [fleetAll, selectedId]);
+  const fleetHidden = Math.max(0, fleetAll.filter((t) => t.lane === 'near').length - FLEET_PER_LANE) + Math.max(0, fleetAll.filter((t) => t.lane === 'far').length - FLEET_PER_LANE);
+
+  // Distância REAL pela estrada do frete escolhido (OpenStreetMap)
+  const pares = useMemo(() => (selectedRow ? [{ origem: selectedRow.origem, destino: selectedRow.destino }] : []), [selectedRow?.origem, selectedRow?.destino]);
+  const roads = useRoadDistances(pares);
+  const road = selectedRow ? roads.get(roadKey(selectedRow.origem, selectedRow.destino)) : undefined;
+
   return (
     <div ref={rootRef} className={`tvb ${fullscreen ? 'is-fullscreen' : ''}`}>
       <div className="tvb-bg" aria-hidden="true" />
@@ -358,6 +376,7 @@ export function TvBoardView() {
           minutes={sceneMinutes}
           weather={null}
           workshop={oficina}
+          fleet={fleet}
           highlight={
             selectedRow
               ? { protocol: selectedRow.protocol, label: selectedRow.st.label, tone: selectedRow.st.tone, kindIndex: hashIndex(selectedRow.id), workshopKey: selectedShop?.key }
@@ -369,57 +388,83 @@ export function TvBoardView() {
           <span>{dayCycle ? 'Ciclo do dia' : 'Agora'} · {String(Math.floor(sceneMinutes / 60)).padStart(2, '0')}:{String(Math.floor(sceneMinutes % 60)).padStart(2, '0')} · {sky.phase}</span>
         </div>
         {!selectedId && <div className="tvb-scene-hint">Toque em um frete para ver a entrega e o motorista</div>}
-        {selectedId && selectedRow && (
-          <aside className={`tvb-wx tvb-info tvb-info--${selectedRow.st.tone}`}>
-            <button type="button" className="tvb-wx-close" onClick={() => selectFreight(selectedId)} aria-label="Fechar detalhes"><X size={16} /></button>
-            <div className="tvb-wx-head">
-              <span className="tvb-wx-proto">{selectedRow.protocol}</span>
-              <strong>{selectedRow.cliente}</strong>
-              <small>{city(selectedRow.origem)} → {city(selectedRow.destino)}</small>
-            </div>
-            <div className="tvb-info-status">
-              <span className="tvb-status">{selectedRow.st.tone === 'alert' && <AlertTriangle size={13} />}{selectedRow.st.label}</span>
-              <div className="tvb-track"><div className="tvb-track-fill" style={{ width: `${selectedRow.st.progress}%` }} /></div>
-            </div>
-            {selectedShop && <p className="tvb-info-shop"><Wrench size={14} /> Veículo na oficina · {selectedShop.label}</p>}
-            {selectedRow.st.tone !== 'done' && (
-              <div className="tvb-info-veh">
-                <small><Wrench size={12} /> Situação do veículo</small>
-                <div className="tvb-veh-btns">
-                  {([['', 'Rodando'], ['PARADO', 'Parado'], ['MANUTENCAO', 'Manutenção'], ['QUEBRADO', 'Quebrado']] as const).map(([v, label]) => (
-                    <button
-                      key={v || 'ok'}
-                      type="button"
-                      disabled={vehBusy}
-                      className={`tvb-veh-btn is-${(v || 'ok').toLowerCase()} ${(selectedRow.veiculoStatus || '') === v ? 'is-on' : ''}`}
-                      onClick={() => void setVehicleStatus(selectedRow.id, v)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {vehError && <span className="tvb-veh-err">{vehError}</span>}
-              </div>
-            )}
-            <div className="tvb-info-block">
-              <small><CalendarClock size={13} /> {selectedRow.st.tone === 'done' ? 'Entregue em' : 'Previsão de entrega'}</small>
-              <b>{dateBr(selectedRow.st.tone === 'done' ? selectedRow.entregaComprovadaEm || selectedRow.entregaPrevistaIso : selectedRow.entregaPrevistaIso)}</b>
-              <span>
-                {selectedRow.st.tone === 'done' ? 'Concluída' : weekdayBr(selectedRow.entregaPrevistaIso)}
-                {countdown && <em className={countdown.late ? 'is-late' : ''}>{countdown.text}</em>}
-              </span>
-              <span className="tvb-info-sub">Coleta {dateBr(selectedRow.dataColetaIso)}</span>
-            </div>
-            <div className="tvb-info-block">
-              <small><User size={13} /> Motorista</small>
-              <b className="tvb-info-name">{selectedRow.motorista || 'A definir'}</b>
-              <span><TruckIcon size={13} /> {selectedRow.placa || 'Placa não informada'}</span>
-              {selectedRow.motoristaTelefone && <span><Phone size={13} /> {selectedRow.motoristaTelefone}</span>}
-              {selectedRow.ultimaLocalizacao && <span className="tvb-info-sub"><MapPin size={12} /> {selectedRow.ultimaLocalizacao}</span>}
-            </div>
-          </aside>
-        )}
+        <div className="tvb-scene-count">
+          <TruckIcon size={13} /> {fleetAll.length} frete(s) ativo(s) na estrada{fleetHidden > 0 ? ` · +${fleetHidden} fora da tela` : ''}
+        </div>
       </div>
+
+      {selectedId && selectedRow && (
+        <div className="tvb-modal" role="dialog" aria-modal="true" aria-label={`Frete ${selectedRow.protocol}`} onClick={(e) => { if (e.target === e.currentTarget) selectFreight(selectedId); }}>
+          <section className={`tvb-card tvb-info--${selectedRow.st.tone}`}>
+            <header className="tvb-card-head">
+              <span className="tvb-card-logo"><CarrierBrandLogo brand={(selectedRow.empresaMarca as any) || 'RODOVAR'} size="sm" /></span>
+              <div className="tvb-card-title">
+                <span className="tvb-wx-proto">{selectedRow.protocol}{selectedRow.viagemProtocolo ? ` · 🔗 ${selectedRow.viagemProtocolo}` : ''}</span>
+                <strong>{selectedRow.cliente}</strong>
+                <small>{city(selectedRow.origem)} <span aria-hidden="true">→</span> {city(selectedRow.destino)}</small>
+              </div>
+              <span className="tvb-status tvb-card-status">{selectedRow.st.tone === 'alert' && <AlertTriangle size={14} />}{selectedRow.st.label}</span>
+              <button type="button" className="tvb-wx-close" onClick={() => selectFreight(selectedId)} aria-label="Fechar detalhes"><X size={18} /></button>
+            </header>
+
+            <div className="tvb-card-progress">
+              <span>Coleta {dateBr(selectedRow.dataColetaIso)}</span>
+              <div className="tvb-track"><div className="tvb-track-fill" style={{ width: `${selectedRow.st.progress}%` }} /><span className="tvb-track-truck" style={{ left: `${selectedRow.st.progress}%` }}><TruckIcon size={16} /></span></div>
+              <span>Entrega {dateBr(selectedRow.entregaPrevistaIso)}</span>
+            </div>
+
+            <div className="tvb-card-grid">
+              <div className="tvb-info-block">
+                <small><CalendarClock size={13} /> {selectedRow.st.tone === 'done' ? 'Entregue em' : 'Previsão de entrega'}</small>
+                <b>{dateBr(selectedRow.st.tone === 'done' ? selectedRow.entregaComprovadaEm || selectedRow.entregaPrevistaIso : selectedRow.entregaPrevistaIso)}</b>
+                <span>
+                  {selectedRow.st.tone === 'done' ? 'Concluída' : weekdayBr(selectedRow.entregaPrevistaIso)}
+                  {countdown && <em className={countdown.late ? 'is-late' : ''}>{countdown.text}</em>}
+                </span>
+                <span className="tvb-info-sub">Coleta {dateBr(selectedRow.dataColetaIso)} · {weekdayBr(selectedRow.dataColetaIso)}</span>
+              </div>
+              <div className="tvb-info-block">
+                <small><User size={13} /> Motorista e veículo</small>
+                <b className="tvb-info-name">{selectedRow.motorista || 'A definir'}</b>
+                <span><TruckIcon size={13} /> {selectedRow.placa || 'Placa não informada'}</span>
+                {selectedRow.motoristaTelefone && <span><Phone size={13} /> {selectedRow.motoristaTelefone}</span>}
+                <span className="tvb-info-sub"><MapPin size={12} /> {selectedRow.ultimaLocalizacao || 'Sem localização informada'}</span>
+              </div>
+              <div className="tvb-info-block">
+                <small><RouteIcon size={13} /> Rota pela estrada</small>
+                <b>{kmText(road)}</b>
+                {road?.status === 'ok' && road.horasCaminhao !== undefined && road.km !== undefined && road.km >= 30 && <span><Clock size={13} /> {road.horasCaminhao.toLocaleString('pt-BR')} h de direção</span>}
+                <span className="tvb-info-sub"><Navigation size={12} /> Distância real (OpenStreetMap)</span>
+                <span className="tvb-info-sub">Atualizado {selectedRow.atualizadoEm ? new Date(selectedRow.atualizadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+              </div>
+            </div>
+
+            <footer className="tvb-card-foot">
+              {selectedShop && <p className="tvb-info-shop"><Wrench size={14} /> Veículo na oficina · {selectedShop.label}</p>}
+              {selectedRow.st.tone !== 'done' && (
+                <div className="tvb-info-veh">
+                  <small><Wrench size={12} /> Situação do veículo</small>
+                  <div className="tvb-veh-btns">
+                    {([['', 'Rodando'], ['PARADO', 'Parado'], ['MANUTENCAO', 'Manutenção'], ['QUEBRADO', 'Quebrado']] as const).map(([v, label]) => (
+                      <button
+                        key={v || 'ok'}
+                        type="button"
+                        disabled={vehBusy}
+                        className={`tvb-veh-btn is-${(v || 'ok').toLowerCase()} ${(selectedRow.veiculoStatus || '') === v ? 'is-on' : ''}`}
+                        onClick={() => void setVehicleStatus(selectedRow.id, v)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {vehError && <span className="tvb-veh-err">{vehError}</span>}
+                </div>
+              )}
+              <span className="tvb-card-auto">Fecha sozinho em 60 s</span>
+            </footer>
+          </section>
+        </div>
+      )}
 
       <section className="tvb-board" aria-label="Lista de fretes">
         <div className="tvb-row tvb-row--head" role="row">

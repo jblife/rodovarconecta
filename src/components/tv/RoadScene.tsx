@@ -23,6 +23,8 @@ const LAMPS = [6, 22, 38, 54, 70, 86];
 
 interface FleetItem {
   id: string;
+  protocol?: string;
+  tone?: string;
   kind: TruckKind;
   color: number;
   lane: 'near' | 'far';
@@ -39,6 +41,29 @@ const FLEET: FleetItem[] = [
   { id: 'd', kind: 'graneleiro', color: 0, lane: 'far', duration: 39, delay: -17 },
   { id: 'f', kind: 'toco', color: 2, lane: 'far', duration: 39, delay: -30 },
 ];
+
+/** Um caminhão na estrada para cada frete real (near = em viagem, far = indo coletar / em preparação). */
+export interface SceneFleetTruck {
+  id: string;
+  protocol: string;
+  tone: string;
+  lane: 'near' | 'far';
+  kindIndex: number;
+}
+export const FLEET_PER_LANE = 4;
+
+/** Distribui os caminhões dos fretes com o mesmo espaçamento em cada faixa (ninguém atravessa ninguém). */
+export function fleetFromFreights(trucks: SceneFleetTruck[]): FleetItem[] {
+  const out: FleetItem[] = [];
+  for (const lane of ['near', 'far'] as const) {
+    const list = trucks.filter((t) => t.lane === lane).slice(0, FLEET_PER_LANE);
+    const duration = lane === 'near' ? 30 : 39;
+    list.forEach((t, i) =>
+      out.push({ id: t.id, protocol: t.protocol, tone: t.tone, kind: TRUCK_KINDS[t.kindIndex % TRUCK_KINDS.length], color: t.kindIndex % 3, lane, duration, delay: -((duration * i) / list.length) - (lane === 'far' ? 4 : 0) })
+    );
+  }
+  return out;
+}
 
 /** Minutos do dia no horário da Bahia; no modo "ciclo do dia" percorre 24 h em 2 minutos. */
 export function useSceneClock(accelerated: boolean) {
@@ -117,13 +142,17 @@ export function RoadScene({
   weather,
   highlight,
   workshop = [],
+  fleet,
 }: {
   minutes: number;
   weather: SceneWeather | null;
+  /** Caminhões dos fretes reais; sem esta lista a cena usa a frota decorativa. */
+  fleet?: SceneFleetTruck[];
   highlight?: { protocol: string; label: string; tone: string; kindIndex: number; workshopKey?: string } | null;
   workshop?: SceneWorkshopVehicle[];
 }) {
   const sky = useMemo(() => skyAt(minutes), [minutes]);
+  const trucks = useMemo(() => (fleet ? fleetFromFreights(fleet) : FLEET), [fleet]);
   const w = weather || { kind: 'clear' as const, intensity: 0, windKmh: 8 };
   const night = sky.darkness > 0.55;
   const cloudTone = w.kind === 'storm' ? 0.6 : w.kind === 'rain' || w.kind === 'drizzle' ? 0.38 : w.kind === 'fog' ? 0.15 : 0;
@@ -256,9 +285,10 @@ export function RoadScene({
         ))}
         <div className="rs-wet" />
         <div className="rs-truckline rs-truckline--far">
-          {FLEET.filter((f) => f.lane === 'far').map((f) => (
-            <div key={f.id} className="rs-vehicle rs-vehicle--far" style={{ animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s` }}>
+          {trucks.filter((f) => f.lane === 'far').map((f) => (
+            <div key={f.id} className={`rs-vehicle rs-vehicle--far ${f.tone ? `tone-${f.tone}` : ''}`} style={{ animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s` }}>
               <div className="rs-body">
+                {f.protocol && <span className="rs-fleet-tag">{f.protocol}</span>}
                 <i className="rs-beam" />
                 <RodovarTruck kind={f.kind} colorIndex={f.color} night={night} facing={f.lane === 'far' ? 'left' : 'right'} />
               </div>
@@ -266,9 +296,10 @@ export function RoadScene({
           ))}
         </div>
         <div className="rs-truckline rs-truckline--near">
-          {FLEET.filter((f) => f.lane === 'near').map((f) => (
-            <div key={f.id} className="rs-vehicle" style={{ animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s` }}>
+          {trucks.filter((f) => f.lane === 'near').map((f) => (
+            <div key={f.id} className={`rs-vehicle ${f.tone ? `tone-${f.tone}` : ''}`} style={{ animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s` }}>
               <div className="rs-body">
+                {f.protocol && <span className="rs-fleet-tag">{f.protocol}</span>}
                 <i className="rs-beam" />
                 <RodovarTruck kind={f.kind} colorIndex={f.color} night={night} facing={f.lane === 'far' ? 'left' : 'right'} />
               </div>
