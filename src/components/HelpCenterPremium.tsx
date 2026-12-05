@@ -755,7 +755,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         steps: [
           '1. No topo, escolha o galpão em que você está: Salvador (BA) ou Guarulhos (SP).',
           '2. Os 3 botões grandes são o que você mais vai usar: verde "Registrar entrada" (chegou carga), azul "Registrar saída" (carga foi embora) e roxo "Transferir" (mandar para a outra filial).',
-          '3. As abas embaixo mostram o galpão: "Mapa Vivo" (o desenho do galpão), "Estoque" (lista de tudo guardado), "Entradas e saídas" (o que aconteceu hoje), "Transferências" e "Alertas".',
+          '3. As abas embaixo mostram o galpão: "Mapa Vivo" (o desenho do galpão), "Mapa de rotas" (para quais cidades vai o que está guardado), "Estoque" (lista de tudo guardado), "Entradas e saídas" (o que aconteceu hoje), "Transferências" e "Alertas".',
           '4. O galpão é dividido em ruas: Rua A guarda o que é entregue aqui no estado; Ruas B, C e D guardam o que vai para outras regiões; TRF guarda o que vai para a outra filial; e há a área de avarias.',
           '5. Para achar qualquer mercadoria, use a busca no topo: etiqueta, número do frete (RDV), CT-e, nota, cliente ou placa.',
         ],
@@ -816,6 +816,21 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '5. Precisa da etiqueta? Clique em "Imprimir".',
         ],
         expectedResult: 'Tudo fica registrado no "Histórico completo" da mercadoria, com data, hora e quem fez.',
+      },
+      {
+        id: 'lc-6',
+        title: 'Mapa de rotas: para onde vai o que está guardado',
+        level: 'Operacional',
+        duration: '2 min',
+        steps: [
+          '1. Abra a aba "Mapa de rotas". O galpão é o ponto amarelo; cada linha vai até uma cidade de destino.',
+          '2. Linha mais grossa = mais peso para aquela cidade. A cor mostra há quanto tempo a carga está parada: verde em dia, amarelo de 1 a 3 dias, vermelho mais de 3 dias.',
+          '3. A linha tracejada cinza mostra de onde a carga veio até o galpão. A roxa é transferência entre filiais a caminho.',
+          '4. No alto aparecem os totais: rotas, fretes, volumes, peso a despachar, distância média e rotas paradas.',
+          '5. Toque numa rota (no mapa ou na lista ao lado) para ver os fretes dela: cliente, mercadoria, CT-e/nota, volumes, peso, onde está guardado e há quanto tempo. Toque no frete para abrir a ficha completa.',
+          '6. Use para montar a carga: junte as rotas próximas e despache primeiro as vermelhas.',
+        ],
+        expectedResult: 'Você enxerga de uma vez para quais cidades precisa mandar caminhão e o que está atrasado.',
       },
       {
         id: 'lc-5',

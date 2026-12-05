@@ -25,58 +25,10 @@ import { LC_STATUS_LABEL, LC_UNITS, lcUnit, otherUnit, type LcUnitId } from '../
 import { emitPortalToast } from '../ui/GlobalToastViewport';
 import { RADAR_STYLE, horas, kg, lcReq, type LcDashboard, type LcTransferRow, type LcVolumeRow } from './lcApi';
 import { EntradaModal, LcPhoto, ReceberModal, SaidaModal, TransferModal, VolumeDrawer } from './LcModals';
+import { RotasMap } from './RotasMap';
 import './CentroLogistico.css';
 
-type Tab = 'mapa' | 'estoque' | 'movimentos' | 'transferencias' | 'alertas';
-
-// Mapa estilizado do Brasil (lng, lat) para o painel de transferências
-const BR: [number, number][] = [[-73, -7.5], [-70, -4], [-69.5, 1], [-64, 2], [-60, 5], [-52, 4], [-50, 1.8], [-48, -1], [-44, -2.5], [-40, -2.8], [-35.5, -5.2], [-34.8, -7.5], [-35.5, -9.5], [-37.5, -11.5], [-38.5, -13], [-39, -17.5], [-40.5, -20.5], [-41.5, -22.5], [-44.5, -23.3], [-47.5, -24.8], [-48.5, -26.5], [-48.6, -28.5], [-50, -30.5], [-52.5, -33.7], [-53.5, -33.5], [-57.5, -30.2], [-55.5, -28], [-54.5, -25.6], [-58, -22], [-57.5, -18], [-60, -16], [-65, -12.5], [-69.5, -11], [-72.5, -9.5]];
-const px = (lng: number, lat: number): [number, number] => [(lng + 75) * 8, (6 - lat) * 8];
-
-function TransferMap({ transfers, unit }: { transfers: LcTransferRow[]; unit: LcUnitId }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(t);
-  }, []);
-  const ssa = px(LC_UNITS[0].lng, LC_UNITS[0].lat);
-  const gru = px(LC_UNITS[1].lng, LC_UNITS[1].lat);
-  const ctrl: [number, number] = [(ssa[0] + gru[0]) / 2 + 46, (ssa[1] + gru[1]) / 2 - 10];
-  const at = (t: number, from: [number, number], to: [number, number]): [number, number] => [
-    (1 - t) ** 2 * from[0] + 2 * (1 - t) * t * ctrl[0] + t ** 2 * to[0],
-    (1 - t) ** 2 * from[1] + 2 * (1 - t) * t * ctrl[1] + t ** 2 * to[1],
-  ];
-  const moving = transfers.filter((t) => t.status === 'EM_TRANSITO');
-  return (
-    <svg viewBox="0 0 330 330" className="w-full h-auto" role="img" aria-label="Mapa das transferências entre Guarulhos e Salvador">
-      <defs>
-        <linearGradient id="lc-br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1e293b" /><stop offset="1" stopColor="#0f172a" /></linearGradient>
-      </defs>
-      <polygon points={BR.map(([lng, lat]) => px(lng, lat).join(',')).join(' ')} fill="url(#lc-br)" stroke="#334155" strokeWidth="1.2" />
-      <path d={`M${gru[0]},${gru[1]} Q${ctrl[0]},${ctrl[1]} ${ssa[0]},${ssa[1]}`} fill="none" stroke="#FFD400" strokeWidth="2.2" className="lc-route" opacity=".85" />
-      {[[gru, 'GRU-SP', LC_UNITS[1].id], [ssa, 'SSA-BA', LC_UNITS[0].id]].map(([p, label, id]: any) => (
-        <g key={label}>
-          <circle cx={p[0]} cy={p[1]} r="11" fill="#FFD400" opacity=".25" className="lc-pin-glow" />
-          <circle cx={p[0]} cy={p[1]} r="5.5" fill={id === unit ? '#FFD400' : '#e2e8f0'} stroke="#0f172a" strokeWidth="2" />
-          <text x={label === 'SSA-BA' ? p[0] - 10 : p[0] + 9} y={label === 'SSA-BA' ? p[1] - 9 : p[1] + 4} textAnchor={label === 'SSA-BA' ? 'end' : 'start'} fill="#f8fafc" fontSize="11" fontWeight="900">{label}</text>
-        </g>
-      ))}
-      {moving.map((t) => {
-        const total = Math.max(1, Date.parse(t.previsaoChegadaIso) - Date.parse(t.saidaEmIso));
-        const prog = Math.min(0.97, Math.max(0.03, (now - Date.parse(t.saidaEmIso)) / total));
-        const from = t.origem === 'GRU-SP' ? gru : ssa;
-        const to = t.origem === 'GRU-SP' ? ssa : gru;
-        const [x, y] = at(prog, from, to);
-        return (
-          <g key={t.id} transform={`translate(${x},${y})`}>
-            <rect x="-16" y="-9" width="32" height="18" rx="5" fill="#FFD400" stroke="#0f172a" strokeWidth="1.5" />
-            <text x="0" y="4" textAnchor="middle" fontSize="8" fontWeight="900" fill="#0f172a">{t.codigo}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+type Tab = 'mapa' | 'rotas' | 'estoque' | 'movimentos' | 'transferencias' | 'alertas';
 
 export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) {
   const initialUnit: LcUnitId = /guarulhos|sp/i.test(String((currentUser as any).location || '')) ? 'GRU-SP' : 'SSA-BA';
@@ -231,6 +183,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
       <nav className="flex flex-wrap gap-1.5" aria-label="Seções do Centro Logístico">
         {([
           ['mapa', 'Mapa Vivo'],
+          ['rotas', 'Mapa de rotas'],
           ['estoque', `Estoque (${dash.volumes.length})`],
           ['movimentos', 'Entradas e saídas'],
           ['transferencias', `Transferências (${dash.transferencias.filter((t) => t.status === 'EM_TRANSITO').length})`],
@@ -315,9 +268,31 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
               )}
             </section>
             <section className="rounded-3xl bg-slate-950 border border-slate-800 p-4 text-white">
-              <h3 className="text-sm font-black mb-1 flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-[#FFD400]" /> Transferências SP ⇄ BA</h3>
-              <TransferMap transfers={dash.transferencias} unit={unit} />
-              {chegando.length > 0 && <p className="text-xs text-[#FFD400] font-bold">{chegando.length} transferência(s) chegando em {u.cidadeUf}.</p>}
+              <h3 className="text-sm font-black mb-2 flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-[#FFD400]" /> Para onde vai o que está guardado</h3>
+              <ul className="space-y-1.5">
+                {Object.entries(
+                  dash.volumes.reduce<Record<string, { n: number; kg: number; clientes: Set<string> }>>((acc, v) => {
+                    const k = v.destino || 'Sem destino';
+                    acc[k] ||= { n: 0, kg: 0, clientes: new Set() };
+                    acc[k].n += Number(v.quantidade || 0);
+                    acc[k].kg += Number(v.pesoKg || 0);
+                    acc[k].clientes.add(v.cliente);
+                    return acc;
+                  }, {})
+                )
+                  .sort((a, b) => b[1].kg - a[1].kg)
+                  .slice(0, 6)
+                  .map(([dest, r]) => (
+                    <li key={dest} className="rounded-xl bg-white/5 border border-white/10 px-3 py-2">
+                      <p className="text-xs font-black">{u.cidadeUf.split('/')[0]} → {dest}</p>
+                      <p className="text-[11px] text-slate-300 truncate">{[...r.clientes].join(' · ')}</p>
+                      <p className="text-[11px] text-slate-400">{r.n} volume(s) · {kg(r.kg)}</p>
+                    </li>
+                  ))}
+                {dash.volumes.length === 0 && <li className="text-xs text-slate-400">Nada guardado no momento.</li>}
+              </ul>
+              <button type="button" onClick={() => setTab('rotas')} className="mt-3 w-full px-3 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black">Abrir mapa de rotas completo</button>
+              {chegando.length > 0 && <p className="text-xs text-[#FFD400] font-bold mt-2">{chegando.length} transferência(s) chegando em {u.cidadeUf}.</p>}
             </section>
           </aside>
         </div>
@@ -405,9 +380,12 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
         </section>
       )}
 
+      {/* MAPA DE ROTAS */}
+      {tab === 'rotas' && <RotasMap unit={unit} volumes={dash.volumes} transfers={dash.transferencias} onOpenVolume={setVolumeId} />}
+
       {/* TRANSFERÊNCIAS */}
       {tab === 'transferencias' && (
-        <div className="grid gap-4 xl:grid-cols-[1fr_380px] lc-rise">
+        <div className="lc-rise">
           <section className="space-y-3">
             {dash.transferencias.length === 0 && <p className="rounded-3xl bg-white border border-slate-200 p-6 text-sm text-slate-500">Nenhuma transferência entre as unidades ainda.</p>}
             {dash.transferencias.map((t) => {
@@ -435,10 +413,6 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                 </article>
               );
             })}
-          </section>
-          <section className="rounded-3xl bg-slate-950 border border-slate-800 p-4 text-white h-fit">
-            <h3 className="text-sm font-black mb-1">Rota GRU-SP ⇄ SSA-BA</h3>
-            <TransferMap transfers={dash.transferencias} unit={unit} />
           </section>
         </div>
       )}
