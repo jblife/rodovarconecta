@@ -836,6 +836,9 @@ export function getMissingMandatoryDocumentsErrors(
  * - Atraso superior a 24 horas após o vencimento (atraso > 24h): dotColor = 'red', paymentStatus = 'ATRASADO_CRITICO'
  * - Pago: dotColor = 'blue', paymentStatus = 'PAGO' (encerra alertas de atraso)
  */
+/** Prazo para pagar o saldo do motorista depois da entrega (definição da RODOVAR em 03/12/2026). */
+export const SALDO_PRAZO_HORAS = 48;
+
 export function evaluateFinancialObligationDeadline(params: {
   vencimentoIso?: string;
   pago?: boolean;
@@ -1108,7 +1111,7 @@ export function evaluateFreightSaldoAlert(
     vencimentoIso: dueDateRef,
     pago: false,
     isPendingSaldo: hasPendingSaldoState,
-    criticalThresholdHours: 24,
+    criticalThresholdHours: SALDO_PRAZO_HORAS,
     nowMs,
   });
 

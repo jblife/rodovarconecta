@@ -1,3 +1,7 @@
+import { MonitoraBadges } from './monitora/MonitoraBadges';
+import { MON_STAGE_INFO } from '../lib/freightJourney';
+import { ViagemBadge } from './viagens/ViagemBadge';
+import { ViagensPainel } from './viagens/ViagensPainel';
 import {CustomerCover} from './CustomerCover';
 import { EmissionStatusBox } from './EmissionStatusBox';
 import { isEmissionComplete } from '../lib/documentEmission';
@@ -35,11 +39,13 @@ import {
   Upload,
   User,
   X,
-  ClipboardPaste,
   Mail,
   FileText,
   Trash2,
+  MessageCircle,
+  IdCard,
 } from 'lucide-react';
+import { DriverPhoto } from './drivers/DriverPhoto';
 import {
   CarrierBrand,
   Employee,
@@ -106,10 +112,8 @@ import {
   formatSituacaoMonitoramentoLabel,
 } from './MeusFretesComercialView';
 import { OrdemColetaModal } from './OrdemColetaDocument';
-import { ImportFreightScriptModal } from './ImportFreightScriptModal';
 import { ExportFreightScriptModal } from './ExportFreightScriptModal';
 import { FreightCteAndFleetPanel } from './FreightCteAndFleetPanel';
-import { ParsedTrafficScript } from '../lib/carrierLogos';
 import { CorporateModal } from './ui/CorporateModal';
 import {
   COMMERCIAL_ORIGIN_LABELS,
@@ -164,50 +168,50 @@ const MONITORING_STAGES_ORDER: {
 }[] = [
   {
     id: 'NOVO_PARA_CARREGAR',
-    label: 'Novo para carregar',
-    shortLabel: 'Novo p/ carregar',
+    label: MON_STAGE_INFO.NOVO_PARA_CARREGAR.label,
+    shortLabel: MON_STAGE_INFO.NOVO_PARA_CARREGAR.curto,
     badgeStyle: 'bg-blue-100 text-blue-900 border-blue-300',
   },
   {
     id: 'EM_DESLOCAMENTO_COLETA',
-    label: 'Em deslocamento para coleta',
-    shortLabel: 'Desloc. coleta',
+    label: MON_STAGE_INFO.EM_DESLOCAMENTO_COLETA.label,
+    shortLabel: MON_STAGE_INFO.EM_DESLOCAMENTO_COLETA.curto,
     badgeStyle: 'bg-sky-100 text-sky-900 border-sky-300',
   },
   {
     id: 'NO_LOCAL_COLETA',
-    label: 'No local de coleta',
-    shortLabel: 'No local coleta',
+    label: MON_STAGE_INFO.NO_LOCAL_COLETA.label,
+    shortLabel: MON_STAGE_INFO.NO_LOCAL_COLETA.curto,
     badgeStyle: 'bg-indigo-100 text-indigo-900 border-indigo-300',
   },
   {
     id: 'AGUARDANDO_EMISSAO',
-    label: 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)',
-    shortLabel: 'Aguard. emissão',
+    label: MON_STAGE_INFO.AGUARDANDO_EMISSAO.label,
+    shortLabel: MON_STAGE_INFO.AGUARDANDO_EMISSAO.curto,
     badgeStyle: 'bg-orange-100 text-orange-900 border-orange-300',
   },
   {
     id: 'CARREGADO_EM_TRANSPORTE',
-    label: 'Em transporte (viagem liberada)',
-    shortLabel: 'Em transporte',
+    label: MON_STAGE_INFO.CARREGADO_EM_TRANSPORTE.label,
+    shortLabel: MON_STAGE_INFO.CARREGADO_EM_TRANSPORTE.curto,
     badgeStyle: 'bg-amber-100 text-amber-900 border-amber-300',
   },
   {
     id: 'NO_LOCAL_ENTREGA',
-    label: 'No local de entrega',
-    shortLabel: 'No local entrega',
+    label: MON_STAGE_INFO.NO_LOCAL_ENTREGA.label,
+    shortLabel: MON_STAGE_INFO.NO_LOCAL_ENTREGA.curto,
     badgeStyle: 'bg-purple-100 text-purple-900 border-purple-300',
   },
   {
     id: 'ENTREGUE',
-    label: 'Entregue',
-    shortLabel: 'Entregue',
+    label: MON_STAGE_INFO.ENTREGUE.label,
+    shortLabel: MON_STAGE_INFO.ENTREGUE.curto,
     badgeStyle: 'bg-teal-100 text-teal-900 border-teal-300',
   },
   {
     id: 'FINALIZADO',
-    label: 'Finalizado',
-    shortLabel: 'Finalizado',
+    label: MON_STAGE_INFO.FINALIZADO.label,
+    shortLabel: MON_STAGE_INFO.FINALIZADO.curto,
     badgeStyle: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   },
 ];
@@ -331,7 +335,7 @@ function FreightCard({
         </span>
       </div>
     )}
-    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}</div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
+    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></div><span className="fa-status"><StatusIcon size={13} />{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</span></div>
     <div className="flex flex-wrap items-center gap-1 px-0.5">
       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].badgeClass}`}>
         {COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].short}
@@ -358,6 +362,102 @@ function FreightCard({
     {f.ocorrenciasAbertasCount > 0 && <p className="fa-card-warning"><AlertCircle size={12} />{f.ocorrenciasAbertasCount} ocorrência(s) em aberto</p>}
     <div className="fa-card-footer"><div className="fa-card-operator"><span className="fa-label">Operador responsável</span><strong title={f.monitoramentoResponsavelNome || undefined}>{f.monitoramentoResponsavelNome || 'Não atribuído'}</strong></div><div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">{onDelete && <button type="button" onClick={(e) => { e.stopPropagation(); onDelete(); }} className="p-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer" title="Excluir frete permanentemente" aria-label={`Excluir frete ${f.protocol}`}><Trash2 size={14} /></button>}{onViewScript && <button type="button" onClick={(e) => { e.stopPropagation(); onViewScript(); }} className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[#080B0D] text-[11px] font-extrabold cursor-pointer" title="Gerar script para Rodovar Monitora" aria-label={`Ver script do frete ${f.protocol}`}><FileText size={13} />Ver Script</button>}<ShareTrackingButton freightId={f.id} protocol={f.protocol} cliente={f.clienteNomeFantasia || f.cliente} destino={f.destinoCidadeUf} /><button type="button" className="fa-details-button" onClick={onOpen} aria-label={`Ver detalhes do frete ${f.protocol}`} aria-expanded={selected} aria-controls="active-freight-detail"><Eye size={14} />Ver detalhes</button></div></div>
   </article>;
+}
+
+const onlyDigits = (v?: string) => String(v || '').replace(/\D/g, '');
+const fmtCpf = (v?: string) => {
+  const d = onlyDigits(v);
+  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : v || '';
+};
+const waLink = (tel?: string) => {
+  const d = onlyDigits(tel);
+  return d.length >= 10 ? `https://wa.me/${d.startsWith('55') ? d : `55${d}`}` : '';
+};
+
+/** Topo da janela do frete (Plus 2028): ficha do motorista com foto, rota e datas. */
+function FreightHero({ freight: f, canEditPhoto }: { freight: UnifiedFreightRecord; canEditPhoto?: boolean }) {
+  const wa = waLink(f.motoristaTelefone);
+  const cell = (label: string, value: React.ReactNode, icon: React.ReactNode) => (
+    <div className="flex items-center gap-3 min-w-0">
+      <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">{icon}</span>
+      <div className="min-w-0">
+        <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+        <strong className="block text-base font-extrabold text-[#0F1419] truncate">{value}</strong>
+      </div>
+    </div>
+  );
+  return (
+    <section className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
+      {/* Ficha do motorista */}
+      <div className="relative overflow-hidden rounded-3xl bg-[radial-gradient(130%_160%_at_0%_0%,#1E2833_0%,#0B1015_60%,#05080B_100%)] text-white p-5 sm:p-6 shadow-lg">
+        <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-[#FFD400]/10 blur-2xl" aria-hidden="true" />
+        <div className="relative flex flex-col sm:flex-row gap-5 sm:items-center">
+          <DriverPhoto cpf={f.motoristaCpf} nome={f.motoristaNome} size={124} editable={canEditPhoto} />
+          <div className="min-w-0 flex-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-[#FFD400]">
+              <IdCard className="w-3.5 h-3.5" /> Ficha do motorista
+            </span>
+            <h3 className="mt-1 text-2xl sm:text-[28px] leading-tight font-black tracking-tight break-words">
+              {f.motoristaNome || 'Motorista não informado'}
+            </h3>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
+              {f.motoristaCpf && <span>CPF <strong className="text-white font-mono">{fmtCpf(f.motoristaCpf)}</strong></span>}
+              {f.motoristaCnh && <span>CNH <strong className="text-white font-mono">{f.motoristaCnh}</strong></span>}
+              {f.transportadorNome && <span>Transportador <strong className="text-white">{f.transportadorNome}</strong></span>}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {f.motoristaTelefone && (
+                <a href={`tel:${onlyDigits(f.motoristaTelefone)}`} className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-4 py-2.5 text-sm font-extrabold transition">
+                  <Phone className="w-4 h-4 text-[#FFD400]" /> {f.motoristaTelefone}
+                </a>
+              )}
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2.5 text-sm font-extrabold transition">
+                  <MessageCircle className="w-4 h-4" /> WhatsApp
+                </a>
+              )}
+              <span className="inline-flex items-center gap-2 rounded-xl bg-[#FFD400] text-[#080B0D] px-4 py-2.5 text-sm font-black font-mono">
+                <Truck className="w-4 h-4" /> {f.placaVeiculo || 'Sem placa'}
+                {f.placaCarreta ? ` · ${f.placaCarreta}` : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+        {!f.motoristaNome && (
+          <p className="relative mt-4 text-sm text-slate-300">A Expedição ainda não informou o motorista deste frete.</p>
+        )}
+      </div>
+
+      {/* Rota e datas */}
+      <div className="rounded-3xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col gap-5">
+        <div className="flex items-stretch gap-3">
+          <div className="flex flex-col items-center pt-1.5" aria-hidden="true">
+            <span className="w-3.5 h-3.5 rounded-full border-[3px] border-[#080B0D] bg-white" />
+            <span className="flex-1 w-0.5 my-1 bg-gradient-to-b from-[#080B0D] to-[#FFD400]" />
+            <MapPin className="w-5 h-5 text-[#E5A800]" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-4">
+            <div>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Coleta</span>
+              <strong className="block text-xl sm:text-2xl font-black text-[#0F1419] break-words">{f.origemCidadeUf || '—'}</strong>
+              {f.enderecoColeta && <span className="block text-sm text-slate-500 break-words">{f.enderecoColeta}</span>}
+            </div>
+            <div>
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Entrega</span>
+              <strong className="block text-xl sm:text-2xl font-black text-[#0F1419] break-words">{f.destinoCidadeUf || '—'}</strong>
+              {f.enderecoEntrega && <span className="block text-sm text-slate-500 break-words">{f.enderecoEntrega}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+          {cell('Data da coleta', formatIsoDateBr(f.dataColetaIso), <Calendar size={18} />)}
+          {cell('Previsão de entrega', formatIsoDateBr(f.dataEntregaPrevistaIso), <Flag size={18} className="text-rose-600" />)}
+          {cell('Cliente', f.clienteNomeFantasia || f.cliente || '—', <Building2 size={18} />)}
+          {cell('Monitoramento', f.monitoramentoResponsavelNome || 'Não atribuído', <User size={18} />)}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function FreightOverview({
@@ -417,7 +517,7 @@ function FreightOverview({
             </span>
             <div className="min-w-0">
               <span className="block text-xs text-slate-500 font-medium">Protocolo</span>
-              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}</strong>
+              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></strong>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
@@ -476,10 +576,8 @@ function FreightOverview({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="flex items-start gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-amber-50 border border-amber-300 text-slate-800 flex items-center justify-center shrink-0">
-              <User size={16} />
-            </span>
-            <div className="min-w-0">
+            <DriverPhoto cpf={f.motoristaCpf} nome={f.motoristaNome} size={44} />
+            <div className="min-w-0 pl-1">
               <span className="block text-xs text-slate-500 font-medium">Motorista</span>
               <strong className="text-sm font-bold text-[#15191D] block break-words">
                 {f.motoristaNome || 'Não informado'}
@@ -677,7 +775,6 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [orderModalFreight, setOrderModalFreight] = useState<UnifiedFreightRecord | null>(null);
   const [scriptExportFreight, setScriptExportFreight] = useState<UnifiedFreightRecord | null>(null);
-  const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
   const [confirmDeleteFreight, setConfirmDeleteFreight] = useState<UnifiedFreightRecord | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -695,7 +792,6 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
       return {};
     }
   });
-  const canImportComercialScript = useMemo(() => canAccessComercialFreights(currentUser), [currentUser]);
 
   const isOperationalProfile = useMemo(
     () =>
@@ -1707,16 +1803,6 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                 <span>Ir para Expedição</span>
               </button>
             )}
-            {canImportComercialScript && (
-              <button
-                type="button"
-                onClick={() => setIsScriptModalOpen(true)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-white/95 text-slate-950 px-3 py-1 rounded-lg hover:bg-white transition cursor-pointer"
-              >
-                <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>Importar Script</span>
-              </button>
-            )}
           </div>
           <p className="text-xs text-gray-200 font-medium mt-1">
             Acompanhamento em tempo real da coleta à entrega dos fretes liberados pela Expedição
@@ -1753,6 +1839,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Viagens consolidadas: linha do tempo de paradas e ações em lote */}
+      <ViagensPainel currentUser={currentUser} modo="MONITORAMENTO" />
 
       {/* 2. TOP SUMMARY CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -2357,7 +2446,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       return (
                         <tr key={f.id} className={rowClass}>
                           <td className="py-2.5 px-3.5 font-mono font-black text-[#080B0D] whitespace-nowrap">
-                            {f.protocol}
+                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} />
                           </td>
                           <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                             {f.motoristaNome || 'Não informado'}
@@ -2471,8 +2560,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           <CorporateModal
             isOpen={Boolean(selectedFreight)}
             onClose={closeDetailModal}
-            maxWidth="5xl"
-            icon={<Truck className="w-5 h-5" />}
+            maxWidth="6xl"
+            variant="plus"
+            icon={<Truck className="w-6 h-6" />}
             title={`Detalhes do Frete — ${selectedFreight.protocol}`}
             badge={
               <div className="flex flex-wrap items-center gap-2">
@@ -2581,61 +2671,13 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </div>
             }
           >
-            <div id="active-freight-content" className="space-y-3.5">
-              {/* 4 Indicadores Rápidos no Topo */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <Calendar size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Data da Coleta</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {formatIsoDateBr(selectedFreight.dataColetaIso)}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-rose-600 flex items-center justify-center shrink-0">
-                    <Flag size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Previsão de Entrega</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {formatIsoDateBr(selectedFreight.dataEntregaPrevistaIso)}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <Truck size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Veículo</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] font-mono truncate">
-                      {selectedFreight.placaVeiculo || 'Não informado'}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                    <User size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">Motorista</span>
-                    <strong className="block text-xs sm:text-sm font-extrabold text-[#15191D] truncate">
-                      {selectedFreight.motoristaNome || 'Não informado'}
-                    </strong>
-                  </div>
-                </div>
-              </div>
+            <div id="active-freight-content" className="space-y-5 [&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[44px] [&_input]:text-[15px] [&_select]:min-h-[44px] [&_select]:text-[15px] [&_textarea]:text-[15px]">
+              {/* Painel principal (Plus 2028): motorista com foto, rota e datas em destaque */}
+              <FreightHero freight={selectedFreight} canEditPhoto={isOperationalProfile} />
 
               {/* Barra de Abas Clara */}
               <div
-                className="flex items-end gap-1 border-b border-slate-200 overflow-x-auto -mx-1 px-1"
+                className="sticky -top-4 sm:-top-7 z-10 flex items-center gap-1.5 overflow-x-auto bg-white/95 backdrop-blur rounded-2xl border border-slate-200 p-1.5 shadow-sm"
                 role="group"
                 aria-label="Seções dos detalhes do frete"
               >
@@ -2654,10 +2696,10 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     aria-pressed={activeTab === tab.id}
                     aria-controls="active-freight-content"
                     onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                    className={`shrink-0 px-3.5 py-2.5 -mb-px text-[13px] font-bold border-b-2 transition cursor-pointer whitespace-nowrap ${
+                    className={`shrink-0 px-4 sm:px-5 py-2.5 rounded-xl text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
                       activeTab === tab.id
-                        ? 'border-[#FFD400] text-[#080B0D]'
-                        : 'border-transparent text-slate-500 hover:text-[#080B0D] hover:border-slate-300'
+                        ? 'bg-[#080B0D] text-[#FFD400] shadow'
+                        : 'text-slate-600 hover:text-[#080B0D] hover:bg-slate-100'
                     }`}
                   >
                     {tab.label}
@@ -2667,18 +2709,18 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 
               {/* Etapas do Monitoramento — Visão Clara e Compacta */}
               <section
-                className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-2xs"
+                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm"
                 aria-label="Etapas do monitoramento"
               >
                 <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <p className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                     Etapas do monitoramento
                   </p>
                   <span className="text-xs font-semibold text-slate-500">
                     Etapa atual: <strong className="text-[#15191D]">{formatSituacaoMonitoramentoLabel(selectedFreight.situacaoMonitoramento)}</strong>
                   </span>
                 </div>
-                <ol className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+                <ol className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
                   {MONITORING_STAGES_ORDER.map((st, idx) => {
                     const currentIdx = MONITORING_STAGES_ORDER.findIndex(
                       (s) => s.id === selectedFreight.situacaoMonitoramento
@@ -2690,7 +2732,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         key={st.id}
                         data-state={isCurrent ? 'current' : isDone ? 'done' : 'pending'}
                         aria-current={isCurrent ? 'step' : undefined}
-                        className={`flex items-center gap-2 p-2 rounded-xl border text-[11px] transition ${
+                        className={`flex items-center gap-2.5 px-3 py-3 rounded-xl border text-[13px] transition ${
                           isCurrent
                             ? 'bg-[#FFFBEB] border-[#FFD400] text-[#080B0D] font-bold shadow-2xs'
                             : isDone
@@ -2699,7 +2741,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         }`}
                       >
                         <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${
                             isCurrent
                               ? 'bg-[#FFD400] text-[#080B0D]'
                               : isDone
@@ -2708,7 +2750,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                           }`}
                           aria-hidden="true"
                         >
-                          {isDone ? <Check size={11} /> : idx + 1}
+                          {isDone ? <Check size={14} /> : idx + 1}
                         </span>
                         <span className="leading-tight">{st.shortLabel}</span>
                       </li>
@@ -3781,77 +3823,6 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           onClose={() => setOrderModalFreight(null)}
         />
       )}
-      <ImportFreightScriptModal
-        isOpen={isScriptModalOpen}
-        onClose={() => setIsScriptModalOpen(false)}
-        importDirectLabel="Importar para Meus Fretes"
-        onImportDirect={async (parsed: Partial<ParsedTrafficScript>) => {
-          const valorCobradoClienteCentavos =
-            parsed.valorFreteEmpresa && parsed.valorFreteEmpresa > 0
-              ? Math.round(parsed.valorFreteEmpresa * 100)
-              : 0;
-          const valorContratadoCentavos =
-            parsed.valorFreteMotorista && parsed.valorFreteMotorista > 0
-              ? Math.round(parsed.valorFreteMotorista * 100)
-              : 0;
-          const res = await apiCreateCommercialFreight({
-            empresaMarca:
-              parsed.empresaMarca === 'VL TRANSPORTES' || parsed.empresaMarca === 'RCK FLUX LOG LTDA' || parsed.empresaMarca === 'RODOVAR'
-                ? parsed.empresaMarca
-                : 'RODOVAR',
-            unidadeOperacional:
-              parsed.unidadeOperacional ||
-              ((currentUser.location || 'BA - Salvador') as OperationalUnit),
-            cliente: (parsed.cliente || '').trim(),
-            clienteCnpj: (parsed.clienteCnpj || '').trim(),
-            clienteContato: (parsed.telefoneCliente || '').trim(),
-            origemCidadeUf: (parsed.origem || '').trim(),
-            enderecoColeta: (parsed.enderecoColeta || '').trim(),
-            destinoCidadeUf: (parsed.destino || '').trim(),
-            enderecoEntrega: (parsed.enderecoEntrega || '').trim(),
-            tipoCarga: (parsed.tipoCarga || '').trim(),
-            pesoKg: parsed.pesoKg || 0,
-            volumes: parsed.volumes || 0,
-            veiculoNecessario: (parsed.veiculoNecessario || '').trim(),
-            dataColetaIso: parsed.dataColetaIso || '',
-            janelaColetaInicio: '',
-            janelaColetaFim: '',
-            dataEntregaPrevistaIso: '',
-            janelaEntregaInicio: '',
-            janelaEntregaFim: '',
-            valorCobradoClienteCentavos,
-            valorContratadoCentavos,
-            condicoesComerciais: parsed.condicoesPagamento || '',
-            condicoesOperacionais: '',
-            condicoesPagamento: parsed.condicoesPagamento || '',
-            observacoes: parsed.observacoes || '',
-            comercialScriptRef: parsed.comercialResponsavel || '',
-            motoristaNome: parsed.motoristaNome || '',
-            motoristaCpf: parsed.motoristaCpf || '',
-            motoristaTelefone: parsed.motoristaTelefone || '',
-            emergenciaNome: parsed.emergenciaNome || '',
-            emergenciaTelefone: parsed.emergenciaTelefone || '',
-            placaVeiculo: parsed.placaVeiculo || '',
-            favorecidoPagamento: parsed.favorecido || '',
-            tipoChavePix: parsed.tipoChavePix || '',
-            chavePix: parsed.chavePix || '',
-            bancoPagamento: parsed.banco || '',
-            confirmAndSendToExpedicao: false,
-            idempotencyKey: `ativos-script-import-${currentUser.id}-${Date.now()}`,
-          });
-          if (!res.ok || !res.freight) {
-            throw new Error(res.error || 'Não foi possível importar o frete pelo script.');
-          }
-          await appQueryClient.invalidateQueries({ queryKey: freightQueryKeys.userRoot(currentUser.id) });
-          showToast(
-            `Frete ${res.freight.protocol} importado para Meus Fretes — Comercial!`,
-            { type: 'transfer', title: 'Importado' }
-          );
-          if (onSwitchToComercial) {
-            onSwitchToComercial();
-          }
-        }}
-      />
 
       {scriptExportFreight && (
         <ExportFreightScriptModal

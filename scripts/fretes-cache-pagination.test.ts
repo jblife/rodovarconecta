@@ -125,8 +125,8 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
         `/${id}/operational`,
         {
           motoristaNome: `Motorista ${idx}`,
-          motoristaCpf: '12345678901',
-          motoristaTelefone: '71999999999',
+          motoristaCpf: '52998224725',
+          motoristaTelefone: '71987654321',
           transportadorNome: 'Trans Opt Ltda',
           placaVeiculo: `RDO${String(idx).padStart(4, '0')}`,
           valorContratadoCentavos: 100000,

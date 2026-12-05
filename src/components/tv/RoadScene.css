@@ -1,57 +1,199 @@
-/* Cena da estrada do Painel TV: céu pela hora do dia, clima da rota e frota RODOVAR */
-.rs{position:relative;height:clamp(190px,19vw,380px);border-radius:20px;overflow:hidden;isolation:isolate;border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 0 60px rgba(0,0,0,.35)}
-.rs-sky{position:absolute;inset:0;background:linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 52%,var(--sky-bottom) 72%);transition:background 2s linear}
-.rs--storm .rs-sky{filter:saturate(.4) brightness(.55)}
-.rs--rain .rs-sky,.rs--drizzle .rs-sky{filter:saturate(.55) brightness(.75)}
-.rs--fog .rs-sky{filter:saturate(.3) brightness(.9)}
-.rs--clouds .rs-sky{filter:saturate(.8)}
+/* Cena da estrada do Painel TV — edição 2027: céu atmosférico, paisagem baiana em camadas e rodovia realista */
+.rs{
+  --scene-h:clamp(190px,19vw,380px);
+  --cloud-w:clamp(150px,15vw,320px);
+  --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --hill-top:color-mix(in srgb,#4f8f52 calc((1 - var(--dark)) * 100%),#1a3326);
+  --hill-bot:color-mix(in srgb,#21492a calc((1 - var(--dark)) * 100%),#08140e);
+  --veg:color-mix(in srgb,#1b4424 calc((1 - var(--dark)) * 100%),#0b1a14);
+  position:relative;height:var(--scene-h);border-radius:20px;overflow:hidden;isolation:isolate;
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 30px 60px -30px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.03);
+  background:#05070d;
+}
 
-.rs-stars{position:absolute;inset:0 0 40% 0;opacity:calc((var(--dark) - .45) * 1.8);background-image:radial-gradient(1.4px 1.4px at 8% 18%,#fff,transparent),radial-gradient(1px 1px at 17% 40%,#fff,transparent),radial-gradient(1.6px 1.6px at 29% 12%,#fff,transparent),radial-gradient(1px 1px at 41% 30%,#cfe3ff,transparent),radial-gradient(1.3px 1.3px at 53% 8%,#fff,transparent),radial-gradient(1px 1px at 63% 36%,#fff,transparent),radial-gradient(1.5px 1.5px at 74% 20%,#fff,transparent),radial-gradient(1px 1px at 86% 10%,#ffe9c2,transparent),radial-gradient(1.2px 1.2px at 94% 32%,#fff,transparent),radial-gradient(1px 1px at 35% 48%,#fff,transparent),radial-gradient(1px 1px at 69% 52%,#fff,transparent);animation:rs-twinkle 4s ease-in-out infinite alternate}
-@keyframes rs-twinkle{to{filter:brightness(1.6)}}
-.rs--rain .rs-stars,.rs--storm .rs-stars,.rs--fog .rs-stars{opacity:0}
+/* ---------- Céu ---------- */
+.rs-sky{position:absolute;inset:0;background:
+  radial-gradient(120% 70% at var(--glow-x) 66%,color-mix(in srgb,var(--sky-bottom) 70%,transparent),transparent 70%),
+  linear-gradient(180deg,var(--sky-top) 0%,color-mix(in srgb,var(--sky-top) 45%,var(--sky-mid)) 28%,var(--sky-mid) 50%,var(--sky-bottom) 66%,color-mix(in srgb,var(--sky-bottom) 70%,#fff) 72%);
+  transition:background 2s linear}
+.rs--storm .rs-sky{filter:saturate(.35) brightness(.5)}
+.rs--rain .rs-sky,.rs--drizzle .rs-sky{filter:saturate(.5) brightness(.72)}
+.rs--fog .rs-sky{filter:saturate(.3) brightness(.92)}
+.rs--clouds .rs-sky{filter:saturate(.82)}
 
-.rs-sun,.rs-moon{position:absolute;left:var(--sun-x);top:var(--sun-y);width:clamp(34px,3.6vw,70px);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);transition:left 1.5s linear,top 1.5s linear}
-.rs-sun{background:radial-gradient(circle,#fff 0 28%,var(--sun-color) 55%,transparent 72%);box-shadow:0 0 60px 30px color-mix(in srgb,var(--sun-color) 55%,transparent),0 0 160px 70px color-mix(in srgb,var(--sun-color) 25%,transparent)}
-.rs-moon{left:var(--moon-x);top:var(--moon-y);width:clamp(26px,2.6vw,50px);background:radial-gradient(circle at 35% 35%,#fffdf2,#d9d4c2 60%,#a8a290);box-shadow:0 0 40px 14px rgba(255,250,220,.25)}
-.rs-moon::after{content:'';position:absolute;inset:18% 20% auto auto;width:22%;height:22%;border-radius:50%;background:rgba(0,0,0,.12)}
-.rs--rain .rs-sun,.rs--storm .rs-sun,.rs--fog .rs-sun,.rs--clouds .rs-sun{opacity:.35;filter:blur(3px)}
+.rs-milkyway{position:absolute;inset:-30% -10% 30% -10%;opacity:calc(var(--stars) * .85);pointer-events:none;
+  background:linear-gradient(118deg,transparent 36%,rgba(140,160,230,.07) 44%,rgba(225,215,255,.16) 49%,rgba(255,226,200,.1) 52%,rgba(140,160,230,.07) 57%,transparent 64%);filter:blur(5px)}
+.rs-milkyway::after{content:'';position:absolute;inset:0;background:var(--noise);opacity:.5;mix-blend-mode:screen;
+  -webkit-mask:linear-gradient(118deg,transparent 41%,#000 49%,transparent 58%);mask:linear-gradient(118deg,transparent 41%,#000 49%,transparent 58%)}
+
+.rs-stars{position:absolute;left:0;top:0;width:100%;height:70%;opacity:var(--stars);transition:opacity 2s;pointer-events:none}
+.rs-stars-g{animation:rs-twinkle 3.2s ease-in-out infinite alternate}
+.rs-stars-g1{animation-duration:4.6s;animation-delay:-1.2s}
+.rs-stars-g2{animation-duration:2.4s;animation-delay:-.6s}
+@keyframes rs-twinkle{from{opacity:1}to{opacity:.35}}
+
+.rs-meteors{position:absolute;inset:0;opacity:var(--stars);pointer-events:none}
+.rs-meteor{position:absolute;left:18%;top:6%;width:clamp(70px,8vw,160px);height:1.6px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(210,225,255,.5) 70%,#fff);
+  filter:drop-shadow(0 0 4px rgba(200,220,255,.9));opacity:0;animation:rs-meteor 14s linear infinite}
+.rs-meteor--2{left:55%;top:3%;animation-duration:23s;animation-delay:-9s}
+@keyframes rs-meteor{0%{transform:translate(0,0) rotate(20deg);opacity:0}1%{opacity:1}5%{transform:translate(24vw,9vw) rotate(20deg);opacity:0}100%{opacity:0}}
+
+.rs-horizon{position:absolute;left:var(--glow-x);top:68%;width:110%;height:80%;transform:translate(-50%,-50%);pointer-events:none;mix-blend-mode:screen;
+  background:radial-gradient(ellipse at center,rgba(var(--sun-rgb),.75) 0%,rgba(var(--sun-rgb),.28) 28%,transparent 62%);
+  opacity:calc(var(--golden) * .95 + (1 - var(--dark)) * .12);transition:opacity 2s,left 1.5s linear}
+
+.rs-sun{position:absolute;left:var(--sun-x);top:var(--sun-y);width:clamp(30px,3.2vw,62px);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(circle,#fff 0 34%,#fffbea 46%,var(--sun-color) 63%,transparent 72%);
+  box-shadow:0 0 50px 22px rgba(var(--sun-rgb),.55),0 0 140px 60px rgba(var(--sun-rgb),.22),0 0 320px 120px rgba(var(--sun-rgb),.1);
+  transition:left 1.5s linear,top 1.5s linear}
+.rs-sun-rays{position:absolute;inset:-260%;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(var(--sun-rgb),.16) 0 3deg,transparent 3deg 11deg,rgba(255,255,255,.08) 11deg 12.5deg,transparent 12.5deg 19deg);
+  -webkit-mask:radial-gradient(circle,#000 10%,transparent 58%);mask:radial-gradient(circle,#000 10%,transparent 58%);animation:rs-rot 120s linear infinite}
+@keyframes rs-rot{to{transform:rotate(360deg)}}
+.rs--rain .rs-sun,.rs--storm .rs-sun,.rs--fog .rs-sun{opacity:.28;filter:blur(4px)}
+.rs--clouds .rs-sun{opacity:.75}
+.rs--rain .rs-sun-rays,.rs--storm .rs-sun-rays,.rs--fog .rs-sun-rays{display:none}
+
+/* Reflexo de lente: fantasmas na linha sol → centro */
+.rs-flare{position:absolute;inset:0;pointer-events:none;opacity:var(--flare);mix-blend-mode:screen;transition:opacity 2s}
+.rs-flare i{position:absolute;left:calc(var(--sun-x) + (50% - var(--sun-x)) * var(--k) * 2);top:calc(var(--sun-y) + (46% - var(--sun-y)) * var(--k) * 2);
+  width:calc(clamp(18px,2vw,40px) * var(--s));aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(circle,rgba(var(--sun-rgb),.0) 40%,rgba(var(--sun-rgb),.22) 62%,rgba(160,200,255,.14) 72%,transparent 74%)}
+.rs-flare i:nth-child(2){background:radial-gradient(circle,rgba(255,255,255,.35),rgba(var(--sun-rgb),.15) 60%,transparent 70%)}
+
+.rs-moon{position:absolute;left:var(--moon-x);top:var(--moon-y);width:clamp(24px,2.4vw,48px);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:
+    radial-gradient(circle at 63% 40%,rgba(110,104,86,.38) 0 9%,transparent 10.5%),
+    radial-gradient(circle at 31% 64%,rgba(110,104,86,.32) 0 7%,transparent 8.5%),
+    radial-gradient(circle at 57% 71%,rgba(110,104,86,.28) 0 5%,transparent 6.5%),
+    radial-gradient(circle at 42% 27%,rgba(110,104,86,.25) 0 4%,transparent 5.5%),
+    radial-gradient(ellipse 30% 22% at 40% 48%,rgba(130,124,105,.25),transparent 80%),
+    radial-gradient(circle at 36% 34%,#fffef6,#ece7d5 45%,#bdb6a0 80%,#8f8874);
+  box-shadow:0 0 22px 6px rgba(255,248,222,.4),0 0 90px 30px rgba(190,210,255,.14),inset -4px -3px 8px rgba(0,0,0,.25);
+  transition:left 1.5s linear,top 1.5s linear}
+.rs-moon::before{content:'';position:absolute;inset:-160%;border-radius:50%;background:radial-gradient(circle,transparent 30%,rgba(215,228,255,.07) 34%,transparent 44%)}
 .rs--rain .rs-moon,.rs--storm .rs-moon,.rs--fog .rs-moon{opacity:.15}
+.rs--clouds .rs-moon{opacity:.7}
 
-.rs-clouds{position:absolute;inset:0 0 35% 0;pointer-events:none}
-.rs-cloud{position:absolute;left:-30%;width:clamp(120px,14vw,280px);height:clamp(36px,3.6vw,70px);border-radius:999px;background:color-mix(in srgb,#ffffff calc((1 - var(--cloud-tone)) * 100%),#3b4252);opacity:calc(.8 - var(--dark) * .45);filter:blur(2px);animation:rs-cloud linear infinite;transform-origin:center}
-.rs-cloud::before,.rs-cloud::after{content:'';position:absolute;border-radius:50%;background:inherit}
-.rs-cloud::before{width:45%;height:150%;left:15%;top:-60%}
-.rs-cloud::after{width:35%;height:120%;left:48%;top:-40%}
-@keyframes rs-cloud{from{left:-30%}to{left:115%}}
-.rs--storm .rs-cloud,.rs--rain .rs-cloud{filter:blur(3px) brightness(.85)}
+/* Nuvens volumétricas em duas profundidades */
+.rs-clouds{position:absolute;inset:0 0 30% 0;pointer-events:none}
+.rs-cloud-track{position:absolute;inset:0;animation:rs-drift linear infinite;will-change:transform}
+@keyframes rs-drift{from{transform:translateX(-28%)}to{transform:translateX(108%)}}
+.rs-cloud{position:absolute;left:0;height:auto;overflow:visible;filter:drop-shadow(0 0 14px var(--cl-rim)) blur(.5px)}
+.rs-clouds--far{opacity:calc(.62 - var(--dark) * .2)}
+.rs-clouds--far .rs-cloud{filter:blur(1.4px)}
+.rs-clouds--near{opacity:calc(.94 - var(--dark) * .3)}
+.rs--rain .rs-clouds,.rs--storm .rs-clouds{opacity:1}
 
-.rs-mountains,.rs-hills{position:absolute;left:0;right:0;width:100%}
-.rs-mountains{bottom:36%;height:34%}
-.rs-mountains path{fill:color-mix(in srgb,#4b6a8f calc((1 - var(--dark)) * 100%),#0b1224);opacity:.85}
-.rs-hills{bottom:33%;height:22%}
-.rs-hills path{fill:color-mix(in srgb,#2f6b3d calc((1 - var(--dark)) * 100%),#06120b)}
-.rs--fog .rs-mountains,.rs--fog .rs-hills{opacity:.35;filter:blur(2px)}
-.rs-trees{position:absolute;left:0;right:0;bottom:36%;height:9%;background:radial-gradient(ellipse 18px 22px at 10px 100%,color-mix(in srgb,#1f5a2e calc((1 - var(--dark)) * 100%),#030a05) 98%,transparent) 0 0/46px 100% repeat-x;opacity:.9}
+/* Avião noturno e pássaros diurnos */
+.rs-plane{position:absolute;inset:0;opacity:var(--lights);pointer-events:none;animation:rs-plane 95s linear infinite}
+@keyframes rs-plane{from{transform:translate(-4%,0)}to{transform:translate(104%,-6%)}}
+.rs-plane-body{position:absolute;left:0;top:15%;width:6px;height:2px;border-radius:2px;background:rgba(200,210,230,.4)}
+.rs-strobe{position:absolute;left:-1px;top:-1px;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 2px #fff;animation:rs-strobe 1.4s steps(1) infinite}
+.rs-nav{position:absolute;right:-2px;top:-1px;width:3px;height:3px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 5px 1px #ff3b3b;animation:rs-strobe 1.4s steps(1) -.7s infinite}
+@keyframes rs-strobe{0%{opacity:1}12%{opacity:.1}}
+.rs-birds{position:absolute;left:0;top:18%;width:clamp(60px,5vw,110px);opacity:clamp(0,calc(1 - var(--dark) * 2.6),1);pointer-events:none;animation:rs-birds 70s linear infinite}
+.rs-birds svg{width:100%;overflow:visible}
+@keyframes rs-birds{from{transform:translate(-120%,10px)}to{transform:translate(clamp(1200px,100vw,4000px),-20px)}}
+.rs-bird{fill:none;stroke:rgba(25,30,45,.75);stroke-width:1.4;stroke-linecap:round;animation:rs-flap .9s ease-in-out infinite alternate}
+@keyframes rs-flap{to{transform:scaleY(-.6)}}
+.rs--rain .rs-birds,.rs--storm .rs-birds,.rs--fog .rs-birds{display:none}
 
-/* Postes */
-.rs-lamps{position:absolute;left:0;right:0;bottom:36%;height:34%;pointer-events:none}
-.rs-lamp{position:absolute;bottom:0;width:3px;height:100%;background:linear-gradient(#475569,#1f2937)}
-.rs-lamp::before{content:'';position:absolute;top:0;left:0;width:22px;height:3px;background:#475569;border-radius:2px}
-.rs-lamp::after{content:'';position:absolute;top:2px;left:16px;width:10px;height:5px;border-radius:0 0 6px 6px;background:#9ca3af;transition:background 1s,box-shadow 1s}
-.rs-lamp-glow{position:absolute;top:6px;left:-28px;width:96px;height:calc(100% + 60%);background:radial-gradient(ellipse at 50% 0%,rgba(255,214,120,.55),rgba(255,190,80,.12) 45%,transparent 70%);opacity:0;transition:opacity 2s;mix-blend-mode:screen}
-.lamps-on .rs-lamp::after{background:#ffe7a3;box-shadow:0 0 14px 6px rgba(255,220,140,.8)}
-.lamps-on .rs-lamp-glow{opacity:1}
+/* ---------- Paisagem ---------- */
+.rs-mtn,.rs-hills,.rs-skyline,.rs-treeline{position:absolute;left:0;width:100%;pointer-events:none}
+.rs-mtn--far{bottom:35%;height:46%}
+.rs-mtn--near{bottom:35%;height:34%}
+.rs-mtn-fill{transition:fill 2s}
+.rs-mtn--far .rs-mtn-fill{fill:color-mix(in srgb,var(--sky-bottom) 55%,color-mix(in srgb,#4d6e99 calc((1 - var(--dark)) * 100%),#1c2a48))}
+.rs-mtn--near .rs-mtn-fill{fill:color-mix(in srgb,var(--sky-bottom) 28%,color-mix(in srgb,#2f5070 calc((1 - var(--dark)) * 100%),#111c33))}
+.rs-mtn-rim{fill:none;stroke:var(--rim);stroke-width:1.4;vector-effect:non-scaling-stroke;opacity:var(--rim-o)}
+.rs--fog .rs-mtn,.rs--rain .rs-mtn--far{opacity:.35;filter:blur(2px)}
 
-/* Pista */
-.rs-road{position:absolute;left:0;right:0;bottom:0;height:36%;background:linear-gradient(180deg,#2b2f36,#1d2026 40%,#15171b);box-shadow:inset 0 6px 10px rgba(0,0,0,.4)}
-.rs-guard{position:absolute;top:-6px;left:0;right:0;height:6px;background:repeating-linear-gradient(90deg,#9ca3af 0 40px,#6b7280 40px 44px);opacity:.75}
-.rs-lane{position:absolute;left:0;right:0;height:3px}
-.rs-lane--edge-top{top:6%;background:#e5e7eb;opacity:.55}
-.rs-lane--edge-bottom{bottom:6%;background:#e5e7eb;opacity:.55}
-.rs-lane--center{top:47%;background:repeating-linear-gradient(90deg,#FFD400 0 46px,transparent 46px 96px);animation:rs-lane 1.1s linear infinite;box-shadow:0 0 6px rgba(255,212,0,.35)}
-@keyframes rs-lane{to{background-position:-96px 0}}
-.rs-wet{position:absolute;inset:0;opacity:0;background:linear-gradient(180deg,transparent,rgba(160,190,230,.12) 50%,rgba(255,255,255,.05));transition:opacity 1.5s}
+.rs-skyline{bottom:36%;height:21%}
+.rs-bld{fill:color-mix(in srgb,var(--sky-bottom) 42%,color-mix(in srgb,#3c4c66 calc((1 - var(--dark)) * 100%),#050912))}
+.rs-windows{opacity:var(--lights);transition:opacity 2s}
+.rs-beacon-red{fill:#ff3030;opacity:calc(.2 + var(--lights) * .8);animation:rs-beacon 1.6s steps(2,end) infinite}
+.rs--fog .rs-skyline{opacity:.25}
+
+.rs-haze{position:absolute;left:0;right:0;bottom:34%;height:20%;pointer-events:none;
+  background:linear-gradient(0deg,color-mix(in srgb,var(--sky-bottom) 65%,transparent),transparent);opacity:calc(.7 - var(--dark) * .35)}
+
+.rs-turbines{position:absolute;inset:0;pointer-events:none}
+.rs-turbine{position:absolute;bottom:42%;width:auto;aspect-ratio:60/120;transform:translateX(-50%);overflow:visible}
+.rs-turbine-body{fill:color-mix(in srgb,var(--sky-bottom) 30%,color-mix(in srgb,#eef2f7 calc((1 - var(--dark)) * 100%),#1d2433))}
+.rs-turbine-rotor{transform-box:view-box;transform-origin:30px 40px;animation:rs-rot calc(7s / var(--wind)) linear infinite}
+.rs-av-light{fill:#ff2a2a;opacity:calc(var(--lights) * .95);animation:rs-beacon 1.5s steps(2,end) infinite;filter:drop-shadow(0 0 2px #ff2a2a)}
+.rs--fog .rs-turbines{opacity:.3}
+
+.rs-hills{bottom:34%;height:21%}
+.rs-treeline{bottom:35.5%;height:11%}
+.rs-treeline path{fill:var(--veg)}
+.rs-palms{position:absolute;inset:0;pointer-events:none}
+.rs-palm{position:absolute;bottom:35.5%;width:auto;aspect-ratio:80/120;overflow:visible}
+.rs-palm path,.rs-palm circle{fill:color-mix(in srgb,var(--veg) 80%,#000)}
+.rs-palm-crown{transform-box:view-box;transform-origin:46px 31px;animation:rs-sway calc(5s / var(--wind)) ease-in-out infinite alternate}
+@keyframes rs-sway{from{transform:rotate(-2.5deg)}to{transform:rotate(3deg)}}
+
+/* ---------- Postes de LED ---------- */
+.rs-lamps{position:absolute;left:0;right:0;bottom:36%;height:36%;pointer-events:none}
+.rs-lamp{position:absolute;bottom:0;height:100%;aspect-ratio:60/200}
+.rs-lamp-pole{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rs-lamp-pole path,.rs-lamp-pole rect{fill:color-mix(in srgb,#8794a6 calc((1 - var(--dark)) * 100%),#1b2230)}
+.rs-lamp-pole .rs-lamp-led{fill:#8b95a5;transition:fill 1s}
+.lamps-on .rs-lamp-pole .rs-lamp-led{fill:#fff7e3;filter:drop-shadow(0 0 3px #ffe9b8) drop-shadow(0 0 10px rgba(255,225,170,.8))}
+.rs-lamp-cone{position:absolute;left:75%;top:6.2%;width:460%;height:94%;transform:translateX(-50%);pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(180deg,rgba(255,238,205,.34),rgba(255,228,185,.1) 55%,rgba(255,220,170,0));
+  clip-path:polygon(46% 0,54% 0,96% 100%,4% 100%);
+  -webkit-mask:radial-gradient(60% 120% at 50% 0,#000 30%,transparent 100%);mask:radial-gradient(60% 120% at 50% 0,#000 30%,transparent 100%);
+  filter:blur(7px);opacity:0;transition:opacity 2s}
+.lamps-on .rs-lamp-cone{opacity:1}
+.rs--fog .rs-lamp-cone,.rs--rain .rs-lamp-cone,.rs--storm .rs-lamp-cone{background:linear-gradient(180deg,rgba(255,238,205,.55),rgba(255,228,185,.2) 60%,rgba(255,220,170,.04))}
+
+/* ---------- Rodovia ---------- */
+.rs-road{position:absolute;left:0;right:0;bottom:0;height:36%;
+  background:var(--noise),linear-gradient(180deg,#363a42 0%,#272a31 22%,#1d1f25 60%,#141519 100%);
+  background-size:180px 180px,100% 100%;background-blend-mode:overlay,normal;
+  box-shadow:inset 0 8px 14px -6px rgba(0,0,0,.55)}
+.rs-road-shade{position:absolute;inset:0;background:#02040b;opacity:calc(var(--dark) * .45);pointer-events:none}
+.rs-wear{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 15%,rgba(0,0,0,.2) 20%,transparent 26%,transparent 31%,rgba(0,0,0,.16) 35%,transparent 40%,transparent 57%,rgba(0,0,0,.22) 64%,transparent 70%,transparent 76%,rgba(0,0,0,.18) 81%,transparent 86%)}
+.rs-sheen{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--sky-bottom) 32%,transparent),transparent 45%),radial-gradient(60% 50% at var(--glow-x) 0%,rgba(var(--sun-rgb),calc(var(--golden) * .35)),transparent 70%);
+  opacity:calc(.55 - var(--dark) * .35)}
+.rs-shoulder{position:absolute;left:0;right:0;pointer-events:none}
+.rs-shoulder--top{top:0;height:7%;background:linear-gradient(180deg,#4a4f58,#2f333a)}
+.rs-shoulder--bottom{bottom:0;height:9%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 3px,transparent 3px 10px),linear-gradient(180deg,#2a2d33,#191b20)}
+
+/* Defensa metálica com refletores */
+.rs-guard{--gh:clamp(6px,.7vw,13px);position:absolute;left:0;right:0;top:calc(var(--gh) * -1.9);height:calc(var(--gh) * 1.9);z-index:1;pointer-events:none;
+  background:
+    linear-gradient(180deg,#e3e8ee 0%,#9aa3b0 30%,#5f6876 52%,#a9b2bf 78%,#6a7280 100%) top/100% 56% no-repeat,
+    repeating-linear-gradient(90deg,#3b414b 0 4px,transparent 4px 70px);
+  filter:brightness(calc(1 - var(--dark) * .62))}
+.rs-guard::after{content:'';position:absolute;left:0;right:0;top:16%;height:24%;
+  background:radial-gradient(circle,#ffb43a 0 38%,transparent 42%) 33px 0/70px 100% repeat-x;
+  opacity:calc(.35 + var(--lights) * .65);filter:drop-shadow(0 0 3px rgba(255,170,40,calc(var(--lights) * .9)))}
+
+/* Faixas: bordas brancas e eixo amarelo tracejado com tachões refletivos */
+.rs-lane{position:absolute;left:0;right:0;pointer-events:none}
+.rs-lane--edge-top{top:7%;height:2px;background:#eef1f4;opacity:.75}
+.rs-lane--edge-bottom{bottom:9%;height:3px;background:#eef1f4;opacity:.8;box-shadow:0 0 6px rgba(255,255,255,calc(var(--lights) * .25))}
+.rs-lane--center{top:47%;height:4px;background:repeating-linear-gradient(90deg,#ffcf0a 0 52px,transparent 52px 110px);opacity:.88;box-shadow:0 0 6px rgba(255,200,0,calc(.1 + var(--lights) * .2))}
+.rs-studs{position:absolute;left:0;right:0;top:calc(47% - 1px);height:6px;pointer-events:none;
+  background:radial-gradient(circle,#ffe7a0 0 34%,#b8860b 42%,transparent 50%) 75px 0/110px 100% repeat-x;
+  opacity:calc(.4 + var(--lights) * .6);filter:drop-shadow(0 0 3px rgba(255,200,60,calc(var(--lights) * .85)))}
+
+/* Poças de luz dos postes no asfalto (e reflexo na pista molhada) */
+.rs-pool{position:absolute;top:3%;width:calc(var(--scene-h) * 1.15);height:58%;transform:translateX(-50%);pointer-events:none;mix-blend-mode:screen;
+  background:radial-gradient(ellipse at 50% 22%,rgba(255,232,190,.34),rgba(255,222,175,.1) 45%,transparent 70%);opacity:0;transition:opacity 2s}
+.lamps-on .rs-pool{opacity:1}
+.rs-pool::after{content:'';position:absolute;left:50%;top:10%;width:7%;height:130%;transform:translateX(-50%);border-radius:50%;
+  background:linear-gradient(180deg,rgba(255,236,200,.6),rgba(255,226,180,.12) 70%,transparent);filter:blur(4px);opacity:0;transition:opacity 1.5s}
+.rs--rain .rs-pool::after,.rs--storm .rs-pool::after,.rs--drizzle .rs-pool::after{opacity:1}
+
+.rs-wet{position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(160,190,230,.14) 50%,rgba(255,255,255,.06));transition:opacity 1.5s}
 .rs--rain .rs-wet,.rs--storm .rs-wet,.rs--drizzle .rs-wet{opacity:1}
+.rs--rain .rs-sheen,.rs--storm .rs-sheen,.rs--drizzle .rs-sheen{opacity:.75}
 
 /* Veículos */
 .rs-truckline{position:absolute;left:0;right:0;pointer-events:none}
@@ -118,7 +260,12 @@
 .rs-shop-more{position:absolute;right:6px;top:20%;padding:.2em .55em;border-radius:99px;background:#FFD400;color:#111;font:900 clamp(8px,.66vw,13px)/1.2 Inter,Arial,sans-serif}
 
 /* Escuridão e clima */
-.rs-night-tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,.15),rgba(2,6,23,.5));opacity:calc(var(--dark) * .9);pointer-events:none;transition:opacity 2s}
+.rs-night-tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0) 30%,rgba(2,6,23,.45) 64%);opacity:calc(var(--dark) * .8);pointer-events:none;transition:opacity 2s}
+/* Acabamento de câmera: vinheta, granulação fina e borda de vidro */
+.rs-post{position:absolute;inset:0;pointer-events:none;z-index:7;border-radius:inherit;
+  background:radial-gradient(130% 120% at 50% 42%,transparent 58%,rgba(0,0,0,.42) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.04)}
+.rs-post::after{content:'';position:absolute;inset:0;background:var(--noise);background-size:180px 180px;opacity:.06;mix-blend-mode:overlay}
 .rs-fog{position:absolute;inset:0;pointer-events:none;opacity:var(--fog-opacity);background:linear-gradient(180deg,rgba(220,226,235,.25),rgba(220,226,235,.75) 55%,rgba(220,226,235,.45));filter:blur(6px);transition:opacity 1.5s;animation:rs-fog 14s ease-in-out infinite alternate}
 .is-night .rs-fog{background:linear-gradient(180deg,rgba(90,100,120,.25),rgba(90,100,120,.65) 55%,rgba(90,100,120,.4))}
 @keyframes rs-fog{to{transform:translateX(-4%)}}

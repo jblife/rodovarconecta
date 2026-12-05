@@ -1,3 +1,7 @@
+import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { monStageLabel } from '../lib/freightJourney';
+import { FreightJourneyCard } from './FreightJourneyCard';
+import { ViagemBadge } from './viagens/ViagemBadge';
 import {DriverLookupButton} from './DriverCenter';
 import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
@@ -241,32 +245,8 @@ export function formatSituacaoOperacionalLabel(status?: string): string {
 }
 
 export function formatSituacaoMonitoramentoLabel(status?: string): string {
-  switch (status) {
-    case 'NAO_LIBERADO':
-      return 'Aguardando liberação da Expedição';
-    case 'NOVO_PARA_CARREGAR':
-      return 'Novo para carregar';
-    case 'EM_DESLOCAMENTO_COLETA':
-      return 'Em deslocamento para coleta';
-    case 'NO_LOCAL_COLETA':
-      return 'No local de coleta';
-    case 'AGUARDANDO_EMISSAO':
-      return 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)';
-    case 'CARREGADO_EM_TRANSPORTE':
-      return 'Em transporte (viagem liberada)';
-    case 'NO_LOCAL_ENTREGA':
-      return 'No local de entrega';
-    case 'ENTREGUE':
-      return 'Entregue';
-    case 'FINALIZADO':
-      return 'Finalizado';
-    case 'DEVOLVIDO_EXPEDICAO':
-      return 'Devolvido à Expedição';
-    case 'CANCELADO':
-      return 'Cancelado';
-    default:
-      return status || '—';
-  }
+  // Nomes claros e iguais em todas as telas (ex.: "Aguardando ida à coleta")
+  return monStageLabel(status);
 }
 
 export function formatSituacaoFinanceiraLabel(status?: string): string {
@@ -1884,7 +1864,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                           {/* Top Row: Protocol & Pickup Date */}
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-base text-slate-900 tracking-tight">
-                              {f.protocol}
+                              {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
                             </span>
                             <span className="text-xs text-slate-400 tabular-nums">
                               {formatFullDatePtBr(f.dataColetaIso)}
@@ -2110,7 +2090,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       onClick={() => loadFreightDetails(f.id)}
                       className="hover:bg-slate-50/90 cursor-pointer transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}</td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{f.cliente}</div>
                         <div className="text-xs text-slate-500">
@@ -2493,6 +2473,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     maxLength={18}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  <DocHint kind="cpfCnpj" value={formState.clienteCnpj} />
+                  <CnpjLookupHint value={formState.clienteCnpj} />
                 </div>
 
                 {/* Contato do Cliente */}
@@ -2509,6 +2491,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Nome / WhatsApp / Telefone"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
                 </div>
               </div>
 
@@ -2690,6 +2673,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Rodovia, Km, Galpão / CD de coleta"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
                   />
+                  <CepAddressHelper onAddress={(endereco) => setFormState((s) => ({ ...s, enderecoColeta: endereco }))} />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3350,7 +3334,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   </div>
                   <div className="flex items-center gap-2.5">
                     <h2 className="text-xl font-bold text-slate-900">
-                      Frete {detailFreight.protocol}
+                      Frete {detailFreight.protocol}<ViagemBadge protocolo={detailFreight.viagemProtocolo} ordem={detailFreight.viagemOrdem} />
                     </h2>
                     {renderCardStatusPill(detailFreight)}
                     {detailFreight.situacaoComercial === 'CANCELADO' && canCancel && (
@@ -3452,33 +3436,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         </div>
                       )}
 
-                      {/* 4 Separated Statuses (Comercial / Expedição / Monitoramento / Financeiro) */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Etapa Comercial</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoComercialLabel(detailFreight.situacaoComercial)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Etapa Expedição</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoOperacionalLabel(detailFreight.situacaoOperacional)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Monitoramento</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoMonitoramentoLabel(detailFreight.situacaoMonitoramento)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Financeiro</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoFinanceiraLabel(detailFreight.situacaoFinanceira)}
-                          </div>
-                        </div>
-                      </div>
+                      {/* Onde está o frete: linha do tempo, agora, próximo passo e quem cuida */}
+                      <FreightJourneyCard freight={detailFreight} />
 
                       {/* Um Frete, Três Responsáveis */}
                       <div className="p-4 rounded-xl bg-slate-900 text-white grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">

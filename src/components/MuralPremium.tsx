@@ -1,4 +1,4 @@
-import {compareRecent} from '../lib/activityOrder';
+import {compareRecent,compareInternalFirst} from '../lib/activityOrder';
 import {CorporatePolls} from './CorporatePolls';
 import {optimizedAsset} from '../lib/optimizedAsset';
 import {useNotificationRecord} from '../hooks/useNotificationRecord';
@@ -31,10 +31,10 @@ export function MuralPremium({currentUser,initial,onHydrated,economicMode=true}:
  useEffect(()=>{if(economicMode)return;const timer=setInterval(()=>{if(document.visibilityState==='visible')void load().catch(e=>setError((e as Error).message));},20000);return()=>clearInterval(timer);},[currentUser.id,economicMode]);
  const run=async(fn:()=>Promise<void>)=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError((e as Error).message);}finally{inFlight.current=false;setBusy(false);}};
  const active=rows.filter(a=>!a.archived&&!a.draft),pending=(a:any)=>a.requireReadConfirmation&&!a.readReceipts.some((r:any)=>r.userId===currentUser.id),read=(a:any)=>a.readReceipts.some((r:any)=>r.userId===currentUser.id);
- const featured=active.filter(a=>a.featured===true || (a.featured===undefined && a.pinned)),featuredAnn=featured[slide%Math.max(1,featured.length)];
+ const featured=active.filter(a=>a.featured===true || (a.featured===undefined && a.pinned)).sort((a,b)=>compareInternalFirst(a,b)),featuredAnn=featured[slide%Math.max(1,featured.length)];
  useEffect(()=>{if(paused||interacting||featured.length<2)return;const timer=setInterval(()=>setSlide(s=>(s+1)%featured.length),6500);return()=>clearInterval(timer);},[paused,interacting,featured.length]);
  const matches=(a:any,c:string)=>c==='Todos'||c==='Fixados'&&a.pinned||c==='Importantes'&&(a.priority==='Importante'||a.category==='Importante')||c==='Urgentes'&&(a.priority==='Urgente'||a.category==='Urgente')||a.category===c;
- const filtered=rows.filter(a=>(scope==='archive'?a.archived:scope==='draft'?a.draft:!a.archived&&!a.draft)&&(scope!=='pending'||pending(a))&&(scope!=='mine'||a.authorId===currentUser.id||a.authorName===currentUser.name)&&matches(a,category)&&(!search||[a.title,a.summary,a.content,a.authorName,a.department].join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')))).sort((a,b)=>(order==='priority'?['Urgente','Importante','Normal'].indexOf(a.priority)-['Urgente','Importante','Normal'].indexOf(b.priority):0)||compareRecent(a,b)*(order==='old'?-1:1));
+ const filtered=rows.filter(a=>(scope==='archive'?a.archived:scope==='draft'?a.draft:!a.archived&&!a.draft)&&(scope!=='pending'||pending(a))&&(scope!=='mine'||a.authorId===currentUser.id||a.authorName===currentUser.name)&&matches(a,category)&&(!search||[a.title,a.summary,a.content,a.authorName,a.department].join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')))).sort((a,b)=>compareInternalFirst(a,b,(x,y)=>(order==='priority'?['Urgente','Importante','Normal'].indexOf(x.priority)-['Urgente','Importante','Normal'].indexOf(y.priority):0)||compareRecent(x,y)*(order==='old'?-1:1)));
  const {id:notificationRecordId,revision:notificationRevision}=useNotificationRecord();
  useEffect(()=>{if(notificationRecordId&&rows.some(a=>a.id===notificationRecordId)){setSelected(notificationRecordId);setDetailTab('Comunicado');}},[notificationRecordId,notificationRevision,rows.length]);
  const detail=rows.find(a=>a.id===selected),pages=Math.max(1,Math.ceil(filtered.length/6)),currentPage=Math.min(page,pages);

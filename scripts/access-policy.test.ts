@@ -81,7 +81,7 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.equal((await call('dir','?area=COMERCIAL')).status,403);
     assert.equal((await call('mon','?area=EXPEDICAO')).status,403);
     ok(await call('exp','/'+id+'/claim',{}));
-    const operational={motoristaNome:'Motorista de teste',motoristaCpf:'12345678901',motoristaTelefone:'11999999999',transportadorNome:'Transportador de teste',placaVeiculo:'ABC1234',valorContratadoCentavos:80000,condicoesPagamento:'70% Adiantamento / 30% Saldo',condicoesOperacionais:'Pagamento conforme contrato',checklistFechamento:{motoristaConfirmado:true,veiculoConfirmado:true,condicoesConferidas:true,documentosConferidos:true}};
+    const operational={motoristaNome:'Motorista de teste',motoristaCpf: '52998224725',motoristaTelefone:'11987654321',transportadorNome:'Transportador de teste',placaVeiculo:'ABC1234',valorContratadoCentavos:80000,condicoesPagamento:'70% Adiantamento / 30% Saldo',condicoesOperacionais:'Pagamento conforme contrato',checklistFechamento:{motoristaConfirmado:true,veiculoConfirmado:true,condicoesConferidas:true,documentosConferidos:true}};
     assert.equal((await call('exp','/'+id+'/operational',{enderecoEntrega:'Endereço indevido na Expedição'},'PUT')).status,403);
     assert.equal(ok(await call('exp','/'+id)).freight.enderecoEntrega||'', '');
     ok(await call('exp','/'+id+'/operational',operational,'PUT'));
@@ -131,6 +131,17 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.equal(closed.freight.situacaoMonitoramento,'FINALIZADO');assert.notEqual(closed.freight.situacaoFinanceira,'QUITADO');
     assert.equal(ok(await call('com1','/'+id)).freight.situacaoMonitoramento,'FINALIZADO');
     assert.equal(ok(await call('exp','/'+id)).freight.situacaoMonitoramento,'FINALIZADO');
+    // Baixa: quem emitiu (Emissão) encerra o MDF-e e baixa o CT-e depois da entrega; o Financeiro não faz isso
+    const notesOf=async(uid:string)=>(((await (await fetch(base+'/api/meus-fretes/notifications',{headers:{'x-test-user':uid}})).json()).notifications)||[]).filter((n:any)=>n.targetId===id);
+    assert.equal((await notesOf('emi')).filter((n:any)=>String(n.dedupeKey||'').startsWith('emissao-baixa:')).length,1);
+    assert.equal((await notesOf('fin')).some((n:any)=>/baixa/i.test(n.title||'')),false);
+    const filaBaixa=await (await fetch(base+'/api/emissao/fila',{headers:{'x-test-user':'emi'}})).json();
+    assert.equal(filaBaixa.rows.find((r:any)=>r.id===id).baixaPendente,true);
+    const baixa=async(uid:string)=>{const r=await fetch(base+'/api/emissao/'+id+'/baixa',{method:'POST',headers:{'Content-Type':'application/json','x-test-user':uid},body:JSON.stringify({observacao:'Protocolo 123'})});return {status:r.status,body:await r.json()};};
+    assert.equal((await baixa('fin')).status,403);
+    assert.equal((await baixa('mon')).status,403);
+    const baixada=ok(await baixa('emi'));
+    assert.equal(baixada.row.baixaPendente,false);assert.equal(baixada.row.emissao.baixa.observacao,'Protocolo 123');
     const financial=await fetch(base+'/api/pagamentos/fretes',{headers:{'x-test-user':'fin'}});assert.equal(financial.status,200);
     const projected=(await financial.json()).freights.filter((f:any)=>f.id===id);assert.equal(projected.length,1);assert.equal(projected[0].code,created.freight.protocol);assert.equal(projected[0].valorTotal,800);assert.equal(projected[0].adiantamentoPago,false);assert.equal(projected[0].saldoPago,false);
     // Lê pela API (o arquivo em disco fica na pasta do primeiro teste que carregou o motor no mesmo processo).
@@ -188,4 +199,15 @@ test('RH: duas notificações, fila compartilhada, claim concorrente, isolamento
     assert.ok(persisted.notifications.filter((n:any)=>n.recipientId==='rh1').every((n:any)=>n.read));
     assert.equal((await call(winner,`/api/requests/${id}/response`,{note:'Não alterar histórico encerrado'},'reply-2')).status,409);
   } finally {await new Promise<void>(r=>server.close(()=>r()));delete process.env.RODOVAR_DATA_ROOT;}
+});
+
+import { canViewFinanceiroPageValues } from '../src/lib/permissions';
+test('Página Financeiro: valores para Financeiro, Diretoria, gerentes e Monitoramento; Comercial e Expedição não', () => {
+  const u = (over: any): any => ({ id: 'x', name: 'x', login: 'x', email: 'x@rodovar.com.br', active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', ...over });
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'MONITORAMENTO', department: 'Monitoramento' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessLevel: 'DIRETORIA', accessProfile: 'DIRETORIA' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'FINANCEIRO', department: 'Financeiro' })), true);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'COMERCIAL', department: 'Comercial' })), false);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'EXPEDICAO', department: 'Expedição' })), false);
+  assert.equal(canViewFinanceiroPageValues(u({ accessProfile: 'MONITORAMENTO', active: false })), false);
 });

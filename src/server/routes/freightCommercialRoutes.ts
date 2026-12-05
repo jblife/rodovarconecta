@@ -1,4 +1,5 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
+import { firstInvalidDoc } from '../../lib/brDocs.ts';
 import { isKnownUnitName } from './unitsRoutes.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
@@ -44,6 +45,14 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
     if (idemKey === '__HANDLED__') return;
 
     const body = req.body || {};
+    // Documento do cliente precisa ser válido (CPF ou CNPJ)
+    {
+      const docErr = firstInvalidDoc([{ label: 'CPF/CNPJ do cliente', kind: 'cpfCnpj', value: body.clienteCnpj }]);
+      if (docErr) {
+        res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+        return;
+      }
+    }
     const cliente = String(body.cliente || '').trim();
     const origemCidadeUf = String(body.origemCidadeUf || '').trim();
     const destinoCidadeUf = String(body.destinoCidadeUf || '').trim();
@@ -387,6 +396,14 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
       }
 
       const body = req.body || {};
+      // Documento do cliente precisa ser válido (CPF ou CNPJ)
+      {
+        const docErr = firstInvalidDoc([{ label: 'CPF/CNPJ do cliente', kind: 'cpfCnpj', value: body.clienteCnpj }]);
+        if (docErr) {
+          res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+          return;
+        }
+      }
       if (typeof body.baseRevision === 'number' && body.baseRevision !== freight.revision) {
         res.status(409).json({
           error:

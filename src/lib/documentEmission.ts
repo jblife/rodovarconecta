@@ -74,3 +74,16 @@ export function formatWait(min: number): string {
   const m = min % 60;
   return h < 24 ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
+
+/** Etapas do Monitoramento em que a carga já foi entregue e a baixa pode ser feita. */
+export const BAIXA_STAGES: readonly string[] = ['ENTREGUE', 'FINALIZADO'];
+
+/**
+ * Baixa pendente: carga entregue, documentos completos e CT-e ou MDF-e realmente emitido
+ * (se os dois foram dispensados não há o que encerrar). Quem dá a baixa é a Emissão.
+ */
+export function needsBaixa(e: FreightDocumentEmission | null | undefined, situacaoMonitoramento?: string): boolean {
+  if (!e || e.baixa || !isEmissionComplete(e)) return false;
+  if (!BAIXA_STAGES.includes(String(situacaoMonitoramento || ''))) return false;
+  return e.docs.CTE?.status === 'EMITIDO' || e.docs.MDFE?.status === 'EMITIDO';
+}

@@ -41,7 +41,7 @@ import {
   type WorkspaceQuickAction,
   type WorkspaceSummaryItem,
 } from '../lib/homeData.ts';
-import { compareRecent } from '../lib/activityOrder.ts';
+import { compareInternalFirst } from '../lib/activityOrder.ts';
 import {
   canUserAccessFreightRecord,
   getFreightsDataVersion,
@@ -354,7 +354,7 @@ export function buildWorkspaceHomePayload(
         paymentActionItems.push({
           id: `act-pay-sal-${pf.id}`,
           category: 'PAGAMENTOS',
-          categoryLabel: 'Saldo > 24h',
+          categoryLabel: 'Saldo > 48h',
           title: `Saldo atrasado (> 24h) — ${pf.code}`,
           subtitle: `${valText}${pf.cliente} · ${saldoAlert.delayLabel || `Venc. ${saldoAlert.vencimentoFormatted}`}`,
           severity: 'urgente',
@@ -834,6 +834,9 @@ export function buildWorkspaceHomePayload(
   // 6. AUTHORIZED QUICK ACTIONS
   // --------------------------------------------------------------------------
   const quickActions: WorkspaceQuickAction[] = [];
+  // Páginas novas (dez/2026) em destaque para quem tem acesso
+  if (hasPagePermission(user, 'monitora_2xr')) quickActions.push({ id: 'qa-monitora', label: 'MONITORA 2XR', description: 'Fila ao vivo, chapa, munk e lembretes', iconKey: 'monitora', targetSection: 'monitora_2xr' });
+  if (hasPagePermission(user, 'rh_pessoas')) quickActions.push({ id: 'qa-rh', label: 'RH · Gestão de Pessoas', description: 'Fichas, fotos e contracheques', iconKey: 'rh', targetSection: 'rh_pessoas' });
   if (canComercial) {
     quickActions.push({
       id: 'qa-novo-frete',
@@ -1063,7 +1066,7 @@ export function buildWorkspaceHomePayload(
             (isPublisher || matchesSectorAudience(a.targetAudience, user))
           );
         })
-        .sort(compareRecent)
+        .sort((a, b) => compareInternalFirst(a, b))
         .slice(0, 8)
     : [];
 

@@ -5,6 +5,18 @@ import type { Express } from 'express';
 import type { Employee } from '../types/index.ts';
 import { hasPagePermission } from '../lib/permissions.ts';
 import { getFreightSubDocSnapshot, getUnifiedFreightsSnapshot, pushPortalNotification } from './unifiedFreightEngine.ts';
+import { emissionPendingDocs, emissionWaitMinutes, needsBaixa } from '../lib/documentEmission.ts';
+import { deliveryDayIso, isDelivered } from '../lib/deliveryDate.ts';
+import { buildWorkshop } from './routes/customersRoutes.ts';
+import { getTripsSnapshot } from './routes/tripRoutes.ts';
+import { tripDeliveryProgress, tripStatus } from '../lib/freightTrip.ts';
+
+// Etapas do Monitoramento (a situação operacional fica "LIBERADO_MONITORAMENTO" em todas elas)
+const MON_COLETA = ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA'];
+const MON_VIAGEM = ['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA'];
+const MON_ABERTO = [...MON_COLETA, 'AGUARDANDO_EMISSAO', ...MON_VIAGEM];
+const EXPEDICAO = ['DISPONIVEL_FILA', 'RECEBIDO', 'EM_PREPARACAO', 'AGUARDANDO_FECHAMENTO', 'DEVOLVIDO_CORRECAO', 'FECHADO'];
+const DEFAULT_UNIT = 'BA - Salvador';
 
 export const GALPAO_CHECKLIST = [
   { key: 'abertura', label: 'Abertura do galpão e ronda de segurança' },
@@ -41,8 +53,12 @@ export function registerManagerOffice(app: Express, deps: { db: any; save: () =>
   app.get('/api/escritorio', requireApprovedSession, guard, (req: any, res: any) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const u = req.sessionUser as Employee;
-    const freights = getUnifiedFreightsSnapshot().filter((f) => f.situacaoOperacional !== 'CANCELADO');
+    const allFreights = getUnifiedFreightsSnapshot().filter((f) => f.situacaoOperacional !== 'CANCELADO');
+    const unidades = [...new Set(allFreights.map((f) => f.unidadeOperacional || DEFAULT_UNIT))].sort();
+    const unidade = String(req.query?.unidade || '').trim();
+    const freights = unidade ? allFreights.filter((f) => (f.unidadeOperacional || DEFAULT_UNIT) === unidade) : allFreights;
     const day = today();
+    const cutoff48 = new Date(Date.now() - 48 * 3600_000).toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
     const ocorrencias: any[] = [];
     const resolvidas: any[] = [];
     for (const f of freights) {
@@ -75,23 +91,57 @@ export function registerManagerOffice(app: Express, deps: { db: any; save: () =>
     ocorrencias.sort((a, b) => sev[a.gravidade] - sev[b.gravidade] || String(a.criadaEmIso).localeCompare(String(b.criadaEmIso)));
     resolvidas.sort((a, b) => String(b.criadaEmIso).localeCompare(String(a.criadaEmIso)));
     const st = (s: string) => freights.filter((f) => f.situacaoOperacional === s).length;
+    const mon = (f: (typeof freights)[number]) => String(f.situacaoMonitoramento || '');
+    const count = (pred: (f: (typeof freights)[number]) => boolean) => freights.filter(pred).length;
+    // Com a Emissão: carregado e com documento pendente. Documentos prontos = espera o Monitoramento liberar a viagem.
+    const emissao = freights.filter((f) => mon(f) === 'AGUARDANDO_EMISSAO' && emissionPendingDocs(f.emissaoDocumentos).length > 0);
+    const protocols = new Set(freights.map((f) => f.protocol));
+    const oficina = buildWorkshop(allFreights).filter((o) => !unidade || !o.protocol || protocols.has(o.protocol));
+    const adiantamentoAberto = ['NAO_INICIADO', 'PENDENTE', 'PENDENTE_ADIANTAMENTO'];
+    const comValor = (f: (typeof freights)[number]) => Number(f.valorContratadoCentavos || 0) > 0;
     const office = mine(u.id);
     const reqs = Array.isArray(db.paymentRequisitions) ? db.paymentRequisitions : [];
     res.json({
       ok: true,
-      gerente: { nome: u.name, cargo: u.roleTitle || '', setor: u.department || '', unidade: (u as any).unidade || '' },
+      gerente: { nome: u.name, cargo: u.roleTitle || '', setor: u.department || '', unidade: (u as any).location || (u as any).unidade || '' },
+      unidades,
+      unidade,
       kpis: {
-        emTransporte: st('EM_TRANSPORTE'),
-        aguardandoColeta: st('AGUARDANDO_COLETA') + st('LIBERADO_MONITORAMENTO'),
-        emPreparacao: ['DISPONIVEL_FILA', 'RECEBIDO', 'EM_PREPARACAO', 'AGUARDANDO_FECHAMENTO', 'DEVOLVIDO_CORRECAO', 'FECHADO'].reduce((n, s) => n + st(s), 0),
-        coletasHoje: freights.filter((f) => f.dataColetaIso === day).length,
-        entregasPrevistasHoje: freights.filter((f) => f.dataEntregaPrevistaIso === day && f.situacaoOperacional !== 'CONCLUIDO').length,
-        atrasados: freights.filter((f) => f.dataEntregaPrevistaIso && f.dataEntregaPrevistaIso < day && ['EM_TRANSPORTE', 'AGUARDANDO_COLETA', 'LIBERADO_MONITORAMENTO'].includes(f.situacaoOperacional)).length,
+        // Contados pela etapa do Monitoramento (antes liam status que o sistema nunca grava)
+        emTransporte: count((f) => MON_VIAGEM.includes(mon(f))),
+        aguardandoColeta: count((f) => MON_COLETA.includes(mon(f))),
+        emPreparacao: EXPEDICAO.reduce((n, s) => n + st(s), 0),
+        coletasHoje: count((f) => f.dataColetaIso === day),
+        entregasPrevistasHoje: count((f) => f.dataEntregaPrevistaIso === day && MON_ABERTO.includes(mon(f))),
+        atrasados: count((f) => Boolean(f.dataEntregaPrevistaIso) && String(f.dataEntregaPrevistaIso) < day && MON_ABERTO.includes(mon(f))),
+        // Novos: fluxo, documentos, canhotos, oficina e pagamentos (só quantidades, sem valores)
+        entregues48h: count((f) => isDelivered(f) && deliveryDayIso(f) >= cutoff48),
+        entreguesHoje: count((f) => isDelivered(f) && deliveryDayIso(f) === day),
+        aguardandoEmissao: emissao.length,
+        emissaoMais1h: emissao.filter((f) => emissionWaitMinutes(f.emissaoDocumentos!) > 60).length,
+        baixasPendentes: count((f) => needsBaixa(f.emissaoDocumentos, mon(f))),
+        canhotosAConferir: count((f) => mon(f) === 'ENTREGUE' && !f.comprovanteEntregaConferido),
+        veiculosOficina: oficina.length,
+        adiantamentosAPagar: count((f) => comValor(f) && (MON_ABERTO.includes(mon(f)) || isDelivered(f)) && adiantamentoAberto.includes(String(f.situacaoFinanceira || 'NAO_INICIADO'))),
+        ...(() => {
+          const byId = new Map(allFreights.map((f) => [f.id, f]));
+          const ativas = getTripsSnapshot()
+            .filter((t) => !t.canceladaEmIso)
+            .map((t) => t.freightIds.map((id) => byId.get(id)).filter(Boolean) as typeof allFreights)
+            .filter((list) => list.length && (!unidade || list.some((f) => (f.unidadeOperacional || DEFAULT_UNIT) === unidade)))
+            .filter((list) => tripStatus(list) !== 'CONCLUIDA' && tripStatus(list) !== 'CANCELADA');
+          return {
+            viagensAtivas: ativas.length,
+            viagensEntregasRestantes: ativas.reduce((n, list) => { const p = tripDeliveryProgress(list); return n + (p.total - p.done); }, 0),
+          };
+        })(),
+        saldosAPagar: count((f) => comValor(f) && isDelivered(f) && ['ADIANTAMENTO_PAGO', 'PENDENTE_SALDO'].includes(String(f.situacaoFinanceira || ''))),
         ocorrenciasAbertas: ocorrencias.length,
         impeditivas: ocorrencias.filter((o) => o.gravidade === 'IMPEDITIVA').length,
         autorizacoesPendentes: deps.countPendingAuthorizations ? deps.countPendingAuthorizations() : 0,
         requisicoesAbertas: reqs.filter((r: any) => r.status === 'ENVIADA' || r.status === 'EM_ANALISE').length,
       },
+      oficina,
       ocorrencias,
       resolvidasRecentes: resolvidas.slice(0, 8),
       notas: office.notes,

@@ -1,3 +1,5 @@
+import { PixHint } from './ui/SmartFields';
+import { ViagemBadge } from './viagens/ViagemBadge';
 import { FinancePanelHeader, FinancePaymentInsights } from './FinancePanelExtras';
 import { UnitSelect } from './UnitSelect';
 import {useNotificationRecord} from '../hooks/useNotificationRecord';
@@ -57,7 +59,7 @@ import {
   canConfirmFreightPayment,
   canAccessFinanceiroFreights,
   canOperateFinanceiroPayments,
-  canViewFinancialValuesAndStats,
+  canViewFinanceiroPageValues,
   hasFreightAlertAudience,
 } from '../lib/permissions';
 import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
@@ -194,10 +196,9 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     };
   }, [ownFleetFreights]);
 
-  // Regra Estrita de Sigilo de Valores e Estatísticas Financeiras:
-  // Exclusivo para Financeiro (Petrônio) e Diretores (Vitor, Alexandre e Ricardo).
+  // Valores nesta página: Financeiro, Diretoria, gerentes e Monitoramento (definição de 03/12/2026)
   const canSeeFinancialStatsAndValues = useMemo(
-    () => canViewFinancialValuesAndStats(currentUser),
+    () => canViewFinanceiroPageValues(currentUser),
     [currentUser]
   );
 
@@ -214,7 +215,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   // Preferência "Ocultar valores" por usuário (continua valendo ao recarregar a página)
   const hideValuesKey = `rodovar_finance_hide_values_${currentUser.id}`;
   const [showMonetaryValues, setShowMonetaryValuesState] = useState<boolean>(() => {
-    if (!canViewFinancialValuesAndStats(currentUser)) return false;
+    if (!canViewFinanceiroPageValues(currentUser)) return false;
     try {
       return localStorage.getItem(`rodovar_finance_hide_values_${currentUser.id}`) !== '1';
     } catch {
@@ -364,6 +365,15 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   const [financialRule, setFinancialRule] = useState('all');
   const financialDraftId = useRef<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // Com a janela de solicitação aberta, a página de fundo não rola
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [showCreateModal]);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<FreightRecord | null>(null);
   const [confirmDeleteFreight, setConfirmDeleteFreight] = useState<FreightRecord | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
@@ -1862,7 +1872,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white/5 border border-white/10 text-gray-400 flex items-center gap-1.5 max-w-full"
             >
               <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="truncate">Valores Protegidos (Financeiro / Diretoria)</span>
+              <span className="truncate">Valores Protegidos (Financeiro, Diretoria, Gerência e Monitoramento)</span>
             </div>
           )}
 
@@ -2170,7 +2180,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     <AlertTriangle className="w-5 h-5 text-[#C81E1E] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-black text-[#7F1D1D]">
-                        ALERTA VERMELHO (SALDO &gt; 24H): {saldoAlertsSummary.overdue24h.length} frete(s) ultrapassaram o prazo de 24h para pagamento de saldo
+                        ALERTA VERMELHO (SALDO &gt; 48H): {saldoAlertsSummary.overdue24h.length} frete(s) ultrapassaram o prazo de 48h para pagamento de saldo
                       </p>
                       <p className="text-[11px] font-semibold text-[#991B1B] mt-0.5 break-words">
                         Protocolos:{' '}
@@ -2356,7 +2366,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                           </span>
                         </div>
                         <p className="font-extrabold text-[#15191D]">
-                          {frete.code} •{' '}
+                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
                             {formatIsoDateBr(frete.dataCarregamento || frete.createdAtDate)}
                           </span>
@@ -2728,7 +2738,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     </span>
                   </div>
                   <span className="text-[11px] font-black text-gray-500 tabular-nums">
-                    {frete.code} • {frete.dataCarregamento || frete.createdAtDate}
+                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> • {frete.dataCarregamento || frete.createdAtDate}
                   </span>
                 </div>
 
@@ -3037,10 +3047,11 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
           5. MODAL "+ SOLICITAR PAGAMENTO DE FRETE" (COM CALCULADORA INTELIGENTE)
       ===================================================================== */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 md:p-5 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-gray-200 my-auto">
+        // Janela fixa: o fundo não rola; só o formulário rola por dentro (anexar não "puxa" a janela)
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 md:p-5 overflow-hidden overscroll-none">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border border-gray-200">
             {/* Dark Header */}
-            <div className="bg-[#11151C] text-white px-6 py-4 flex items-center justify-between">
+            <div className="shrink-0 bg-[#11151C] text-white px-6 py-4 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-[#FACC15] uppercase tracking-tight">
                   + SOLICITAR PAGAMENTO DE FRETE
@@ -3058,7 +3069,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleCreateFreightSubmit} className="p-5 md:p-6 space-y-5 max-h-[82dvh] overflow-y-auto">
+            <form onSubmit={handleCreateFreightSubmit} className="flex-1 min-h-0 p-5 md:p-6 space-y-5 overflow-y-auto overscroll-contain [overflow-anchor:none]">
               {/* Barra de Preenchimento Rápido por Script de Tráfego */}
               <div className="bg-amber-50/90 border border-[#FACC15] rounded-2xl p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3534,6 +3545,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                       placeholder="Ex: 000.000.000-00"
                       className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#15191D] tabular-nums"
                     />
+                    <PixHint type={tipoChavePix} value={chavePix} />
                   </div>
                 </div>
               </div>
