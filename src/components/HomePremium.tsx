@@ -109,6 +109,9 @@ function renderSeverityIcon(severity: WorkspaceActionSeverity) {
  * Atalhos complementares: toda página liberada para a pessoa vira um atalho (em tempo real,
  * conforme as permissões), completando a linha até o lado direito da tela.
  */
+/** Guia rápido da Início: no máximo 6 atalhos para todos os perfis. */
+export const HOME_GUIDE_LIMIT = 6;
+
 const PAGE_SHORTCUTS: { section: MenuSection; label: string; description: string; Icon: LucideIcon }[] = [
   { section: 'fretes_comercial', label: 'Fretes Comercial', description: 'Negociações e envio à Expedição', Icon: Truck },
   { section: 'fretes_expedicao', label: 'Fretes Expedição', description: 'Fechamento e liberação', Icon: ClipboardCheck },
@@ -304,6 +307,18 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
     return PAGE_SHORTCUTS.filter((p) => !used.has(p.section) && hasPagePermission(user, p.section));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, workspace, canEstatisticas]);
+  // Guia rápido: atalhos do setor (vindos do servidor), depois Estatísticas e páginas liberadas — limitado a 6
+  const guideItems = useMemo(() => {
+    const items: { key: string; label: string; description: string; icon: React.ReactNode; onClick: () => void }[] = [];
+    for (const qa of quickActions)
+      items.push({ key: qa.id, label: qa.label, description: qa.description, icon: renderQuickActionIcon(qa.iconKey), onClick: () => dispatchNavigation({ section: qa.targetSection, actionHint: qa.actionHint }) });
+    if (canEstatisticas)
+      items.push({ key: 'estatisticas', label: 'Estatísticas', description: 'Indicadores e gráficos', icon: <BarChart3 size={22} />, onClick: () => dispatchNavigation({ section: 'estatisticas' }) });
+    for (const { section, label, description, Icon } of extraShortcuts)
+      items.push({ key: section, label, description, icon: <Icon size={22} aria-hidden="true" />, onClick: () => dispatchNavigation({ section }) });
+    return items.slice(0, HOME_GUIDE_LIMIT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickActions, canEstatisticas, extraShortcuts]);
   const firstName = (user.name || '').split(' ')[0];
 
   const handleActionClick = (item: WorkspaceActionItem) =>
@@ -336,37 +351,22 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
         </div>
       )}
 
-      {/* 2. ATALHOS */}
-      {(quickActions.length > 0 || canEstatisticas || extraShortcuts.length > 0) && (
-        <section aria-label="Acessos rápidos" className="hp2-shortcuts">
-          {canEstatisticas && (
-            <button type="button" className="hp2-shortcut" onClick={() => dispatchNavigation({ section: 'estatisticas' })}>
-              <span className="hp2-shortcut-icon">
-                <BarChart3 size={22} />
-              </span>
-              <strong>Estatísticas</strong>
-              <small>Indicadores e gráficos</small>
-            </button>
-          )}
-          {quickActions.map((qa) => (
-            <button
-              key={qa.id}
-              type="button"
-              className="hp2-shortcut"
-              onClick={() => dispatchNavigation({ section: qa.targetSection, actionHint: qa.actionHint })}
-            >
-              <span className="hp2-shortcut-icon">{renderQuickActionIcon(qa.iconKey)}</span>
-              <strong>{qa.label}</strong>
-              <small>{qa.description}</small>
-            </button>
-          ))}
-          {extraShortcuts.map(({ section, label, description, Icon }) => (
-            <button key={section} type="button" className="hp2-shortcut" onClick={() => dispatchNavigation({ section })}>
-              <span className="hp2-shortcut-icon"><Icon size={22} aria-hidden="true" /></span>
-              <strong>{label}</strong>
-              <small>{description}</small>
-            </button>
-          ))}
+      {/* 2. GUIA RÁPIDO: no máximo 6 atalhos (os do setor primeiro). Não substitui o menu lateral. */}
+      {guideItems.length > 0 && (
+        <section aria-label="Guia rápido" className="hp2-guide">
+          <div className="hp2-guide-head">
+            <strong>Guia rápido</strong>
+            <span>Todas as páginas continuam no menu ao lado</span>
+          </div>
+          <div className="hp2-shortcuts">
+            {guideItems.map((it) => (
+              <button key={it.key} type="button" className="hp2-shortcut" onClick={it.onClick}>
+                <span className="hp2-shortcut-icon">{it.icon}</span>
+                <strong>{it.label}</strong>
+                <small>{it.description}</small>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
