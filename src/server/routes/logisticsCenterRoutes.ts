@@ -562,7 +562,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     for (const v of vols) {
       v.status = 'EXPEDIDO';
       v.saidaMovimentoId = mov.id;
-      v.eventos.push(ev(u, 'SAIDA', `Saiu de ${v.endereco || 'galpão'} no veículo ${placa} (motorista ${motorista}) para ${v.destino}.${mov.doca ? ` Doca ${mov.doca}.` : ''}`, photos.ids));
+      v.eventos.push(ev(u, 'SAIDA', `Saiu de ${v.endereco || 'galpão'} no veículo ${placa} (motorista ${motorista}) para ${v.destino}.${mov.doca ? ` Caminhão na ${mov.doca}.` : ''}`, photos.ids));
       v.endereco = '';
     }
     S.movimentos.push(mov);

@@ -452,11 +452,11 @@ async function seedCentro(s: Record<string, Session>) {
   };
 
   await step('SSA: coleta do motorista com 3 fretes do sistema (cliente, CT-e e destino puxados do frete)', () =>
-    entrada('expedicao', 'SSA-BA', 'COLETA', { motorista: 'Paulo Henrique Dias', placa: 'RDV1A01', veiculo: 'Truck baú', transportadora: 'Transportes Parceiros (Demo)', doca: 'DOCA-1', origem: 'Região Metropolitana de Salvador' },
+    entrada('expedicao', 'SSA-BA', 'COLETA', { motorista: 'Paulo Henrique Dias', placa: 'RDV1A01', veiculo: 'Truck baú', transportadora: 'Transportes Parceiros (Demo)', doca: 'RUA A', origem: 'Região Metropolitana de Salvador' },
       ['Grãos do Oeste', 'Plásticos Nordeste', 'Metalúrgica Paraguaçu'].map((c) => pick(c)).filter(Boolean).map((f: any) => ({ freightId: f.id, quantidade: f.volumes, pesoKg: f.pesoKg })))
   );
   await step('SSA: clientes entregaram mercadoria no balcão (endereçadas pela rota do destino)', () =>
-    entrada('expedicao', 'SSA-BA', 'CLIENTE_ENTREGOU', { motorista: 'Entrega do cliente', placa: 'CLI0A00', veiculo: 'Utilitário', doca: 'DOCA-2', origem: 'Salvador/BA' }, [
+    entrada('expedicao', 'SSA-BA', 'CLIENTE_ENTREGOU', { motorista: 'Entrega do cliente', placa: 'CLI0A00', veiculo: 'Utilitário', doca: 'RUA B', origem: 'Salvador/BA' }, [
       { cliente: 'Farmácia Recôncavo (Demo)', destino: 'Feira de Santana/BA', descricao: 'Medicamentos', quantidade: 6, pesoKg: 90, cte: '8101', nfe: 'NF-e 33010' },
       { cliente: 'Pet Shop Litoral (Demo)', destino: 'Aracaju/SE', descricao: 'Ração', quantidade: 20, pesoKg: 400, cte: '8102' },
       { cliente: 'Tintas Nordeste (Demo)', destino: 'Fortaleza/CE', descricao: 'Latas de tinta', quantidade: 30, pesoKg: 540, cte: '8103' },
@@ -470,14 +470,14 @@ async function seedCentro(s: Record<string, Session>) {
     lc('expedicao', `/api/centro-logistico/volumes/${ids['Tintas Nordeste (Demo)']}/avaria`, { descricao: 'Duas latas amassadas e vazando', fotos: [demoPhoto(9)] })
   );
   await step('SSA: saída para entrega (Farmácia Recôncavo)', () =>
-    lc('expedicao', '/api/centro-logistico/saida', { volumeIds: [ids['Farmácia Recôncavo (Demo)']], motorista: 'Antônio Ferreira Lima', placa: 'RDV3C03', veiculo: 'VUC', doca: 'DOCA-3', fotos: [demoPhoto(4)] })
+    lc('expedicao', '/api/centro-logistico/saida', { volumeIds: [ids['Farmácia Recôncavo (Demo)']], motorista: 'Antônio Ferreira Lima', placa: 'RDV3C03', veiculo: 'VUC', doca: 'RUA A', fotos: [demoPhoto(4)] })
   );
   await step('SSA → GRU: transferência TRF-001 enviada e conferida em Guarulhos sem divergência', async () => {
     const t = await lc<any>('expedicao', '/api/centro-logistico/transferencias', { volumeIds: [ids['Magazine Bahia (Demo)'], ids['Eletro Center (Demo)']], motorista: 'Carlos Transferência', placa: 'TRF1A11', veiculo: 'Carreta', fotos: [demoPhoto(5)] });
     await lc('galpaosp', `/api/centro-logistico/transferencias/${t.transferencia.id}/receber`, { recebidos: t.transferencia.volumeIds, fotos: [demoPhoto(6)] });
   });
   await step('GRU: entrada de coleta em São Paulo (destinos BA vão para a zona TRF)', () =>
-    entrada('galpaosp', 'GRU-SP', 'COLETA', { motorista: 'Marcos Paulista', placa: 'SPA2B34', veiculo: 'Carreta sider', transportadora: 'Parceiro SP (Demo)', doca: 'DOCA-1', origem: 'Grande São Paulo' }, [
+    entrada('galpaosp', 'GRU-SP', 'COLETA', { motorista: 'Marcos Paulista', placa: 'SPA2B34', veiculo: 'Carreta sider', transportadora: 'Parceiro SP (Demo)', doca: 'RUA C', origem: 'Grande São Paulo' }, [
       { cliente: 'Calçados Franca (Demo)', destino: 'Salvador/BA', descricao: 'Calçados', quantidade: 40, pesoKg: 480, cte: '9201' },
       { cliente: 'Autopeças ABC (Demo)', destino: 'Camaçari/BA', descricao: 'Autopeças', quantidade: 15, pesoKg: 900, cte: '9202' },
       { cliente: 'Moda SP (Demo)', destino: 'Recife/PE', descricao: 'Confecções', quantidade: 25, pesoKg: 300, cte: '9203' },

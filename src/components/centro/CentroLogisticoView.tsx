@@ -332,7 +332,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
               <option value="">Todos</option>
               <option value="ARMAZENADO">Armazenados</option>
               <option value="RECEBIDO">Sem endereço</option>
-              <option value="SEPARADO">Separados na doca</option>
+              <option value="SEPARADO">Separados para carregar</option>
               <option value="AVARIADO">Avariados</option>
               <option value="critico">Parados +72h</option>
             </select>

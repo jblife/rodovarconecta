@@ -47,7 +47,7 @@ export function lcLayout(unit: LcUnitId): LcZone[] {
     { id: 'D', nome: 'Rua D', tipo: 'ARMAZENAGEM', descricao: 'Sul, Centro-Oeste e Norte', posicoes: range('D-', 12) },
     { id: 'TRF', nome: 'Transferência', tipo: 'TRANSFERENCIA', descricao: `Vai para ${otherUnit(unit).nome}`, posicoes: range('TRF-', 6) },
     { id: 'AVR', nome: 'Avarias', tipo: 'AVARIAS', descricao: 'Volumes avariados em análise', posicoes: range('AVR-', 4) },
-    { id: 'DOCA', nome: 'Docas', tipo: 'EXPEDICAO', descricao: 'Separado para carregar', posicoes: ['DOCA-1', 'DOCA-2', 'DOCA-3', 'DOCA-4'] },
+    { id: 'DOCA', nome: 'Área de carregamento', tipo: 'EXPEDICAO', descricao: 'Separado para carregar', posicoes: ['DOCA-1', 'DOCA-2', 'DOCA-3', 'DOCA-4'] },
   ];
 }
 
@@ -115,7 +115,7 @@ export const isInWarehouse = (status: LcVolumeStatus) => status === 'RECEBIDO' |
 export const LC_STATUS_LABEL: Record<LcVolumeStatus, string> = {
   RECEBIDO: 'Recebido (aguardando endereço)',
   ARMAZENADO: 'Armazenado',
-  SEPARADO: 'Separado na doca',
+  SEPARADO: 'Separado para carregar',
   EXPEDIDO: 'Saiu do galpão',
   EM_TRANSFERENCIA: 'Em transferência',
   AVARIADO: 'Avariado',
