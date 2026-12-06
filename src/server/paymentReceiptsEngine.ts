@@ -29,6 +29,7 @@ import {
   canAccessFinanceiroFreights,
   canConfirmFreightPayment,
   canViewFinancialValuesAndStats,
+  canViewFinanceiroPageValues,
   canViewPendingPaymentsCount,
 } from '../lib/permissions.ts';
 import { resolveDataRoot } from './dataRoot.ts';
@@ -464,7 +465,7 @@ function enrichFreightWithReceipts(freight: FreightRecord): FreightRecord {
 }
 
 function redactReceiptForUser(r: PaymentReceiptRecord, user: Employee): PaymentReceiptRecord {
-  if (canViewFinancialValuesAndStats(user)) return r;
+  if (canViewFinanceiroPageValues(user)) return r;
   return {
     ...r,
     expectedAmountBRL: null as any,
@@ -473,7 +474,7 @@ function redactReceiptForUser(r: PaymentReceiptRecord, user: Employee): PaymentR
 }
 
 function redactIntentForUser(i: PaymentIntentRecord, user: Employee): PaymentIntentRecord {
-  if (canViewFinancialValuesAndStats(user)) return i;
+  if (canViewFinanceiroPageValues(user)) return i;
   return {
     ...i,
     expectedAmountBRL: null as any,
@@ -483,7 +484,7 @@ function redactIntentForUser(i: PaymentIntentRecord, user: Employee): PaymentInt
 }
 
 function redactHistoryForUser(h: PaymentAuditHistoryEntry, user: Employee): PaymentAuditHistoryEntry {
-  if (canViewFinancialValuesAndStats(user)) return h;
+  if (canViewFinanceiroPageValues(user)) return h;
   return {
     ...h,
     amountBRL: null as any,
@@ -492,7 +493,7 @@ function redactHistoryForUser(h: PaymentAuditHistoryEntry, user: Employee): Paym
 }
 
 function redactFreightFinancialsForUser(freight: FreightRecord, user: Employee): FreightRecord {
-  if (canViewFinancialValuesAndStats(user)) return freight;
+  if (canViewFinanceiroPageValues(user)) return freight;
   return {
     ...freight,
     valorTotal: null as any,
@@ -814,6 +815,8 @@ function checkSaldoReleaseGate(
   extraDocs?: Partial<FreightRecord['docs']>
 ): { error: string; code: string } | null {
   if (!(Number(freight.valorSaldo) > 0)) return null;
+  // Canhoto recebido pelo WhatsApp e confirmado pelo Financeiro: saldo liberado
+  if (freight.canhotoWhatsappEm) return null;
   const gate = getDeliveryProofGate(freight.id);
   if (gate.known) {
     if (gate.verified) return null;
@@ -1137,7 +1140,8 @@ export function registerPaymentReceiptRoutes(
   });
 
   // Retrieve server-staged share target payload
-  app.get('/api/pagamentos/shared-staging/:shareId', (req: Request, res: Response) => {
+  // Só quem está logado lê o comprovante compartilhado (o id já é imprevisível; isto é a segunda trava)
+  app.get('/api/pagamentos/shared-staging/:shareId', requireApprovedSession, (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     const shareId = String(req.params.shareId || '');
@@ -1165,7 +1169,7 @@ export function registerPaymentReceiptRoutes(
       savePaymentStore();
     }
 
-    const canSeeStats = canViewFinancialValuesAndStats(user);
+    const canSeeStats = canViewFinanceiroPageValues(user);
     const rawAll = paymentStoreState.freights;
     const isPaidRaw = (f: FreightRecord) => f.status === 'Pago' || (f.adiantamentoPago && f.saldoPago);
 
@@ -1411,6 +1415,49 @@ export function registerPaymentReceiptRoutes(
       ok: true,
       freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user),
     });
+  });
+
+  // Canhoto no WhatsApp: o Financeiro confirma que recebeu o canhoto pelo WhatsApp e libera o saldo
+  app.post('/api/pagamentos/fretes/:freightId/canhoto-whatsapp', requireApprovedSession, async (req: any, res: Response) => {
+    const user = requireFinanceiroPermission(req, res);
+    if (!user) return;
+    if (!canConfirmFreightPayment(user)) {
+      res.status(403).json({ error: 'Só o Financeiro autorizado confirma o canhoto recebido pelo WhatsApp.', code: 'FORBIDDEN_CANHOTO_WHATSAPP' });
+      return;
+    }
+    const idx = paymentStoreState.freights.findIndex((f) => f.id === String(req.params.freightId || ''));
+    if (idx === -1) {
+      res.status(404).json({ error: 'Frete não encontrado.' });
+      return;
+    }
+    const current = paymentStoreState.freights[idx];
+    if (current.saldoPago) {
+      res.status(409).json({ error: 'O saldo deste frete já foi pago.' });
+      return;
+    }
+    const nowFmt = new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+    const obs = String(req.body?.observacao || '').trim().slice(0, 300) || undefined;
+    const updated: FreightRecord = {
+      ...current,
+      canhotoWhatsappEm: nowFmt,
+      canhotoWhatsappPor: user.name,
+      canhotoWhatsappObs: obs,
+      entregaConfirmada: true,
+      entregaConfirmadaEm: current.entregaConfirmadaEm || nowFmt,
+    };
+    paymentStoreState.freights[idx] = updated;
+    markPaymentDirty(updated.id);
+    appendServerAuditLog(user.id, user.name, user.accessLevel, 'CANHOTO_WHATSAPP_CONFIRMADO', `Canhoto do frete ${current.code} recebido pelo WhatsApp e confirmado por ${user.name}. Saldo liberado sem anexo.${obs ? ` Obs: ${obs}` : ''}`, req.ip);
+    syncPaymentReceiptToUnifiedFreight({
+      freightId: updated.id,
+      freightCode: updated.code,
+      cliente: updated.cliente,
+      installmentType: 'SALDO',
+      eventKind: 'DELIVERY_CONFIRMED',
+      actor: user,
+    });
+    await savePaymentStoreAsync();
+    res.json({ ok: true, freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user) });
   });
 
   // --------------------------------------------------------------------------
@@ -2268,7 +2315,7 @@ export function registerPaymentReceiptRoutes(
         return;
       }
       const verifyFn = req.app?.locals?.verifyUserPassword;
-      if (typeof verifyFn === 'function' && !(await verifyFn(user.id, confirmPassword))) {
+      if (typeof verifyFn !== 'function' || !(await verifyFn(user.id, confirmPassword))) {
         res.status(403).json({
           error: 'Senha incorreta. Exclusão do pagamento não autorizada.',
           code: 'INVALID_PASSWORD',

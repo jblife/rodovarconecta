@@ -9,6 +9,9 @@ import {usePortalInitialized, useAuthenticatedPanelLoading} from './components/G
 import {notificationUrl,notificationRecord,notificationMatches,orderedNotifications} from './lib/notificationNavigation';
 import './components/NotificationsClean.css';
 import { GlobalToastViewport, emitPortalToast } from './components/ui/GlobalToastViewport';
+import { OpeningAnnouncementGate } from './components/mural/OpeningAnnouncementGate';
+import { OfflineStatusBar } from './components/OfflineStatusBar';
+import { clearOfflineCache, setOfflineUser } from './lib/offlineSync';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -24,6 +27,8 @@ import {
   Building2,
   Monitor,
   Briefcase,
+  Radar,
+  Warehouse,
   Ban,
   UserCheck,
   BookOpen,
@@ -69,6 +74,8 @@ const SectorNotificationFlowView = lazy(() =>
 // Mural em pacote próprio (leve): não depende de baixar o módulo grande ModulesView
 const loadMuralModule = () => import('./components/MuralPremium');
 const MotoristasBloqueadosView = lazy(() => import('./components/MotoristasBloqueadosView').then((m) => ({ default: m.MotoristasBloqueadosView })));
+const Monitora2xrView = lazy(() => import('./components/monitora/Monitora2xrView').then((m) => ({ default: m.Monitora2xrView })));
+const RhPessoasView = lazy(() => import('./components/rh/RhPessoasView').then((m) => ({ default: m.RhPessoasView })));
 const EscritorioGerenteView = lazy(() => import('./components/EscritorioGerenteView').then((m) => ({ default: m.EscritorioGerenteView })));
 const TvBoardView = lazy(() => import('./components/TvBoardView').then((m) => ({ default: m.TvBoardView })));
 const ClientesView = lazy(() => import('./components/ClientesView').then((m) => ({ default: m.ClientesView })));
@@ -112,6 +119,11 @@ const RhServiceDesk = lazy(() =>
 const EstatisticasView = lazy(() =>
   import('./components/EstatisticasView').then((m) => ({
     default: m.EstatisticasView,
+  }))
+);
+const CentroLogisticoView = lazy(() =>
+  import('./components/centro/CentroLogisticoView').then((m) => ({
+    default: m.CentroLogisticoView,
   }))
 );
 const EmissaoDocumentosView = lazy(() =>
@@ -192,6 +204,7 @@ import {
   apiDeleteCorporateDocument,
 } from './lib/serverApi';
 import { WelcomeBannerCarousel } from './components/WelcomeBannerCarousel';
+import { subscribeRealtime } from './lib/realtimeEvents';
 import {
   SharedReceiptDraft,
   getSavedSessionDraft,
@@ -224,6 +237,8 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   motoristas_bloqueados: '/motoristas-bloqueados',
   escritorio_gerente: '/escritorio-gerente',
   atendimento_rh: '/atendimento-rh',
+  rh_pessoas: '/rh',
+  monitora_2xr: '/monitora-2xr',
   comunicados: '/comunicados',
   fretes_comercial: '/comercial',
   fretes_expedicao: '/expedicao',
@@ -232,6 +247,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   frota_rodovar: '/frota',
   autorizacoes_coleta: '/autorizacoes-coleta',
   emissao_documentos: '/emissao-documentos',
+  centro_logistico: '/centro-logistico',
   solicitacoes: '/solicitacoes',
   financeiro: '/financeiro',
   agenda: '/agenda',
@@ -253,6 +269,8 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/motoristas-bloqueados') return 'motoristas_bloqueados';
   if (clean === '/escritorio-gerente') return 'escritorio_gerente';
   if (clean === '/atendimento-rh') return 'atendimento_rh';
+  if (clean === '/rh' || clean === '/rh-pessoas') return 'rh_pessoas';
+  if (clean === '/monitora-2xr' || clean === '/monitora') return 'monitora_2xr';
   if (clean === '/comunicados') return 'comunicados';
   if (clean === '/comercial' || clean === '/fretes-comercial') return 'fretes_comercial';
   if (clean === '/expedicao' || clean === '/fretes-expedicao') return 'fretes_expedicao';
@@ -261,6 +279,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/frota' || clean === '/frota-rodovar') return 'frota_rodovar';
   if (clean === '/autorizacoes-coleta' || clean === '/coletas') return 'autorizacoes_coleta';
   if (clean === '/emissao-documentos' || clean === '/emissao') return 'emissao_documentos';
+  if (clean === '/centro-logistico' || clean === '/galpao') return 'centro_logistico';
   if (clean === '/solicitacoes') return 'solicitacoes';
   if (clean === '/financeiro' || clean === '/receber-comprovante') return 'financeiro';
   if (clean === '/agenda') return 'agenda';
@@ -692,6 +711,10 @@ export default function App() {
   const isOnline = useOnlineStatus();
 
   const resolvedCurrentUser = employees.find((e) => e && e.id === currentUserId);
+  // Modo offline: cópia local e fila de ações separadas por usuário
+  useEffect(() => {
+    if (isAuthenticated && currentUserId) setOfflineUser(currentUserId);
+  }, [isAuthenticated, currentUserId]);
   const currentUser = resolvedCurrentUser || UNAUTHENTICATED_FALLBACK_USER;
 
   // Unidades (filiais) cadastradas: usadas nos fretes e no cabeçalho da Ordem de Coleta
@@ -1050,8 +1073,19 @@ export default function App() {
     }, economicMode ? 60000 : 20000);
     const onFocus = () => void loadConfigAndNotifs();
     window.addEventListener('focus', onFocus);
+    // Tempo real: o servidor avisa na hora em que nasce um aviso para esta pessoa
+    let rtTimer: number | undefined;
+    const onRealtime = () => {
+      window.clearTimeout(rtTimer);
+      rtTimer = window.setTimeout(() => void loadConfigAndNotifs(), 250);
+    };
+    const offNotif = subscribeRealtime('notificacao', onRealtime);
+    const offReady = subscribeRealtime('pronto', onRealtime);
     return () => {
       clearInterval(interval);
+      window.clearTimeout(rtTimer);
+      offNotif();
+      offReady();
       window.removeEventListener('focus', onFocus);
     };
   }, [isAuthenticated, economicMode]);
@@ -1473,6 +1507,8 @@ export default function App() {
       clearPrivateFreightCache();
       await apiLogout();
       await clearSensitiveDataOnLogout();
+      await clearOfflineCache();
+      setOfflineUser(null);
       await clearSharedReceiptDraft();
       if (logoutUserId) {
         clearOfflinePendingReceiptsForUser(logoutUserId);
@@ -2587,7 +2623,7 @@ export default function App() {
       emitPortalToast({
         type: 'success',
         title: 'Colaborador atualizado',
-        message: `Alterações de ${updates.name || target?.name || 'colaborador'} salvas no Neon.`,
+        message: `Alterações de ${updates.name || target?.name || 'colaborador'} salvas.`,
       });
       return { ok: true };
     } catch (err) {
@@ -2746,10 +2782,13 @@ export default function App() {
     { id: 'fretes_comercial', label: 'Fretes Comercial', icon: Truck },
     { id: 'fretes_expedicao', label: 'Fretes Expedição', icon: Truck },
     { id: 'fretes_ativos', label: 'Fretes Ativos', icon: Truck },
+    { id: 'monitora_2xr', label: 'MONITORA 2XR', icon: Radar },
     { id: 'emissao_documentos', label: 'Emissão de Documentos', icon: FileCheck2 },
+    { id: 'centro_logistico', label: 'Centro Logístico', icon: Warehouse },
     { id: 'clientes', label: 'Clientes', icon: Building2 },
     { id: 'painel_tv', label: 'Painel TV', icon: Monitor },
     { id: 'escritorio_gerente', label: 'Escritório do Gerente', icon: Briefcase },
+    { id: 'rh_pessoas', label: 'RH · Gestão de Pessoas', icon: Users },
     { id: 'motoristas_bloqueados', label: 'Motoristas Bloqueados', icon: Ban },
     { id: 'roteirizacao', label: 'Roteirização', icon: Route },
     { id: 'frota_rodovar', label: 'Frota Rodovar', icon: Truck },
@@ -3084,6 +3123,14 @@ export default function App() {
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
           <MotoristasBloqueadosView currentUser={currentUser} />
         </Suspense>
+      ) : activeSection === 'monitora_2xr' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
+          <Monitora2xrView currentUser={currentUser} onNavigate={(s) => setActiveSection(s)} />
+        </Suspense>
+      ) : activeSection === 'rh_pessoas' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
+          <RhPessoasView currentUser={currentUser} />
+        </Suspense>
       ) : activeSection === 'escritorio_gerente' ? (
         <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando…</div>}>
           <EscritorioGerenteView currentUser={currentUser} />
@@ -3113,6 +3160,8 @@ export default function App() {
         />
       ) : activeSection === 'emissao_documentos' ? (
         <EmissaoDocumentosView currentUser={currentUser} />
+      ) : activeSection === 'centro_logistico' ? (
+        <CentroLogisticoView currentUser={currentUser} />
       ) : activeSection === 'autorizacoes_coleta' ? (
         <AutorizacoesColetaView
           currentUser={currentUser}
@@ -3450,7 +3499,7 @@ export default function App() {
                           const redBadgeLabel = isFinAlert
                             ? isAdvAlert
                               ? 'ALERTA • ADIANTAMENTO > 6H'
-                              : 'ALERTA • SALDO > 24H'
+                              : 'ALERTA • SALDO > 48H'
                             : 'IMPORTANTE';
                           return (
                           <div
@@ -3808,7 +3857,7 @@ export default function App() {
                   const redBadgeLabel = isFinAlert
                     ? isAdvAlert
                       ? 'ALERTA VERMELHO • ADIANTAMENTO > 6H'
-                      : 'ALERTA VERMELHO • SALDO > 24H'
+                      : 'ALERTA VERMELHO • SALDO > 48H'
                     : 'IMPORTANTE';
                   return (
                   <div
@@ -4360,17 +4409,16 @@ export default function App() {
       {/* =====================================================================
           INDICADOR DE CONEXÃO OFFLINE
       ===================================================================== */}
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 left-4 right-4 sm:right-auto z-50 flex items-center gap-2.5 rounded-xl bg-[#080B0D] border-2 border-[#FFD400] px-4 py-3 text-xs font-extrabold text-[#FFD400] shadow-2xl"
-        >
-          <WifiOff className="w-4 h-4 text-[#E5252A] animate-pulse shrink-0" />
-          <span>Você está sem conexão. Algumas funções precisam de internet.</span>
-        </div>
-      )}
+      <OfflineStatusBar />
 
+      <OpeningAnnouncementGate
+        userId={resolvedCurrentUser.id}
+        onOpenMural={(id) => {
+          window.history.pushState({ section: 'comunicados' }, '', `/comunicados?registro=${encodeURIComponent(id)}`);
+          setActiveSection('comunicados' as MenuSection);
+          window.dispatchEvent(new Event('rodovar:record'));
+        }}
+      />
       <GlobalToastViewport />
     </div>
   );

@@ -1,3 +1,5 @@
+import { auditCsv, complianceCsv, dossierHtml, globalReadRate, readsCsv, requestsCsv, safeInvites } from '../lib/corporateReports';
+import { MeusContracheques } from './rh/RhPessoasView';
 import {CorporateModal} from './ui/CorporateModal';
 import {DriverCenter} from './DriverCenter';
 import {MonitoringGrantToggle} from './MonitoringGrantToggle';
@@ -6,6 +8,8 @@ import {validatePortalBackup,backupEmployees} from '../lib/adminBackup';
 import {resolveEmployeeSectorLabel} from '../lib/adminMetrics';
 import {AdministrationMaster, type AdminArea} from './AdministrationMaster';
 import {AdminBackupsPanel} from './AdminBackupsPanel';
+import {AdminStoragePanel} from './admin/AdminStoragePanel';
+import {AdminAuditPanel} from './admin/AdminAuditPanel';
 import { FreightDeletePasswordCard } from './FreightDeletePasswordCard';
 import { NewsRobotCard } from './NewsRobotCard';
 import {useNotificationRecord} from '../hooks/useNotificationRecord';
@@ -108,7 +112,7 @@ import { canPublishMural,
 } from '../lib/permissions';
 import { AccessReleaseTab } from './AccessReleaseTab';
 import { UnitSelect } from './UnitSelect';
-import { OperationalUnitsCard } from './OperationalUnitsCard';
+import { AdminBranchesPanel } from './admin/AdminBranchesPanel';
 import { SystemConfigTab } from './SystemConfigTab';
 import {
   apiFetchAdminAccessRequests,
@@ -977,7 +981,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           const ackTimestamp = acknowledgedDocIds[docItem.id];
           setHashVerifyResult({
             valid: true,
-            message: `✓ AUTÊNTICO (Termo de Ciência Normativa POP ISO/SASSMAQ 2027): Documento "${docItem.title}" (${docItem.version}) validado para ${emp.name} (${emp.department})${ackTimestamp ? ` • Ciência registrada em ${ackTimestamp}` : ''}.`,
+            message: `✓ AUTÊNTICO (Termo de leitura de norma da empresa): Documento "${docItem.title}" (${docItem.version}) validado para ${emp.name} (${emp.department})${ackTimestamp ? ` • Ciência registrada em ${ackTimestamp}` : ''}.`,
           });
           return;
         }
@@ -1235,54 +1239,28 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
   };
 
   // Fase 15: Exportação da Matriz Nominal de Conformidade por Colaborador (ISO 9001 / SASSMAQ .CSV)
-  const handleExportEmployeeComplianceMatrixCsv = () => {
-    const BOM = '\uFEFF';
-    let csv =
-      BOM +
-      'Matricula;Colaborador;Cargo;Departamento;Unidade;Leituras Obrigatorias Confirmadas;Pendencias de Leitura;Treinamentos Confirmados;Chamados Prazo Solicitados;Score Conformidade (%);Status Auditoria ISO/SASSMAQ\n';
-
-    employees.forEach((emp) => {
-      const mandatoryAnns = announcements.filter(
-        (a) =>
-          !a.archived &&
-          a.requireReadConfirmation &&
-          (a.targetAudience === 'Todos' || a.targetAudience === emp.department)
-      );
-      const confirmedAnns = mandatoryAnns.filter((a) =>
-        a.readReceipts.some((r) => r.userId === emp.id)
-      ).length;
-      const pendingAnns = Math.max(0, mandatoryAnns.length - confirmedAnns);
-      const confirmedEvts = events.filter((ev) => ev.attendees.includes(emp.id)).length;
-      const empReqs = requests.filter((r) => r.requesterName === emp.name).length;
-      const score =
-        mandatoryAnns.length > 0 ? Math.round((confirmedAnns / mandatoryAnns.length) * 100) : 100;
-      const statusAudit =
-        score === 100
-          ? '100% CONFORME (HOMOLOGADO)'
-          : score >= 70
-          ? 'REGULAR COM PENDENCIA'
-          : 'ACAO CORRETIVA NECESSARIA';
-
-      csv += `RDV-${emp.id.toUpperCase()};"${emp.name}";"${emp.roleTitle}";"${emp.department}";"${
-        emp.location
-      }";${confirmedAnns}/${mandatoryAnns.length};${pendingAnns};${confirmedEvts}/${
-        events.length
-      };${empReqs};${score}%;"${statusAudit}"\n`;
-    });
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const downloadText = (content: string, filename: string, type = 'text/csv;charset=utf-8;') => {
+    const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matriz-nominal-conformidade-rodovar-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setExportReportToast(
-      '✓ Matriz Nominal de Conformidade por Colaborador (.CSV) exportada com sucesso!'
-    );
-    setTimeout(() => setExportReportToast(null), 4000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const reportDate = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
+  const showExportToast = (msg: string) => {
+    setExportReportToast(msg);
+    setTimeout(() => setExportReportToast(null), 5000);
+  };
+
+  // Matriz de conformidade por colaborador (só ativos, comunicados do público de cada um)
+  const handleExportEmployeeComplianceMatrixCsv = () => {
+    const ativos = employees.filter((e) => e.active !== false).length;
+    downloadText(complianceCsv(employees, announcements, requests), `matriz-conformidade-rodovar-${reportDate()}.csv`);
+    showExportToast(`✓ Matriz de conformidade exportada: ${ativos} colaborador(es) ativo(s).`);
   };
 
   // Fase 16: Exportação do Cronograma Oficial de Eventos e Treinamentos da Agenda (.CSV)
@@ -1416,108 +1394,32 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
     setTimeout(() => setExportReportToast(null), 4000);
   };
 
-  const handleDownloadExecutiveDossierTxt = () => {
-    const totalReads = announcements.reduce((acc, a) => acc + a.readReceipts.length, 0);
-    const totalPossibleReads = announcements.length * employees.length;
-    const globalReadRate =
-      totalPossibleReads > 0 ? Math.round((totalReads / totalPossibleReads) * 100) : 100;
-
-    const lines = [
-      '================================================================================',
-      '          RODOVAR CONECTA — DOSSIÊ EXECUTIVO DE GOVERNANÇA DA DIRETORIA         ',
-      '================================================================================',
-      `Data de Emissão: ${new Date().toLocaleString('pt-BR')}`,
-      `Emitido por: ${currentUser.name} (${currentUser.roleTitle} • ${currentUser.accessLevel})`,
-      '',
-      '1. INDICADORES GERAIS DE ADESÃO & OPERAÇÃO',
-      `- Colaboradores Ativos: ${employees.filter((e) => e.active).length}/${employees.length}`,
-      `- Comunicados Oficiais Publicados: ${announcements.length}`,
-      `- Taxa Global de Leitura Confirmada: ${globalReadRate}%`,
-      `- Chamados Internos (Prazo 48h): ${requests.length} total | ${
-        requests.filter((r) => r.status === 'Concluída').length
-      } concluídos | ${requests.filter((r) => r.escalatedToDiretoria).length} escalonados à Diretoria`,
-      '',
-      '2. AUDITORIA DE COMUNICADOS OBRIGATÓRIOS E PENDÊNCIAS',
-      ...announcements
-        .filter((a) => !a.archived && a.requireReadConfirmation)
-        .map((a) => {
-          const pendingEmps = employees.filter(
-            (e) => e.active && !a.readReceipts.some((r) => r.userId === e.id)
-          );
-          return `- [${a.dateFormatted}] ${a.title}: ${a.readReceipts.length}/${
-            employees.length
-          } confirmados | Pendentes (${pendingEmps.length}): ${
-            pendingEmps.map((e) => e.name).join(', ') || 'Nenhum (100% concluído)'
-          }`;
-        }),
-      '',
-      '3. ÚLTIMOS REGISTROS DA TRILHA DE AUDITORIA LGPD',
-      ...auditLogs.slice(0, 10).map((l) => `- [${l.timestamp}] ${l.action} (${l.actor}): ${l.details}`),
-      '================================================================================',
-    ].join('\n');
-
-    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `dossie-executivo-diretoria-rodovar-${new Date().toISOString().slice(0, 10)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  // Dossiê da Diretoria em PDF: abre a versão A4 e a janela de impressão ("Salvar como PDF")
+  const handleDownloadExecutiveDossierPdf = () => {
+    const html = dossierHtml({ emissor: `${currentUser.name} (${currentUser.roleTitle})`, announcements, employees, requests, auditLogs });
+    const w = window.open('', '_blank', 'width=980,height=1200');
+    if (!w) {
+      downloadText(html, `dossie-diretoria-rodovar-${reportDate()}.html`, 'text/html;charset=utf-8;');
+      showExportToast('O navegador bloqueou a janela. O dossiê foi baixado: abra o arquivo e use Imprimir → Salvar como PDF.');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    showExportToast('✓ Dossiê aberto. Na janela de impressão, escolha "Salvar como PDF".');
   };
 
-  const handleExportCorporateCsvReport = (
-    reportType: 'leituras' | 'sla_solicitacoes' | 'auditoria_lgpd'
-  ) => {
-    let filename = 'rodovar-conecta-relatorio.csv';
-    let csvContent = '\uFEFF'; // UTF-8 BOM for Excel compatibility
-
+  const handleExportCorporateCsvReport = (reportType: 'leituras' | 'sla_solicitacoes' | 'auditoria_lgpd') => {
     if (reportType === 'leituras') {
-      filename = `rodovar-relatorio-leituras-${new Date().toISOString().slice(0, 10)}.csv`;
-      csvContent +=
-        'ID Comunicado;Titulo;Categoria;Prioridade;Publico Alvo;Exige Confirmacao;Total Confirmacoes;Taxa Adesao (%)\n';
-      announcements.forEach((ann) => {
-        const rate =
-          employees.length > 0
-            ? Math.round((ann.readReceipts.length / employees.length) * 100)
-            : 100;
-        const safeTitle = ann.title.replace(/;/g, ',');
-        csvContent += `${ann.id};"${safeTitle}";${ann.category};${ann.priority};${ann.targetAudience};${
-          ann.requireReadConfirmation ? 'Sim' : 'Nao'
-        };${ann.readReceipts.length};${rate}%\n`;
-      });
+      downloadText(readsCsv(announcements, employees), `rodovar-leituras-${reportDate()}.csv`);
+      showExportToast(`✓ Relatório de leituras exportado: ${announcements.length} comunicado(s), adesão calculada sobre o público ativo de cada um.`);
     } else if (reportType === 'sla_solicitacoes') {
-      filename = `rodovar-relatorio-prazo-48h-${new Date().toISOString().slice(0, 10)}.csv`;
-      csvContent +=
-        'Protocolo;Solicitante;Setor Solicitante;Departamento Destino;Assunto;Prioridade;Status;Escalonado Diretoria;Criado Em;Prazo 48h\n';
-      requests.forEach((req) => {
-        const safeSubj = req.subject.replace(/;/g, ',');
-        csvContent += `${req.protocol};"${req.requesterName}";${req.requesterDepartment};${req.targetDepartment};"${safeSubj}";${req.priority};${req.status};${
-          req.escalatedToDiretoria ? 'SIM' : 'NAO'
-        };${req.createdAtIso};${req.currentDueAtIso}\n`;
-      });
+      downloadText(requestsCsv(requests), `rodovar-solicitacoes-prazo-48h-${reportDate()}.csv`);
+      showExportToast(`✓ Relatório de solicitações exportado: ${requests.length} chamado(s).`);
     } else {
-      filename = `rodovar-relatorio-auditoria-lgpd-${new Date().toISOString().slice(0, 10)}.csv`;
-      csvContent += 'ID Log;Acao;Responsavel;Detalhes;Data Hora\n';
-      auditLogs.forEach((log) => {
-        const safeDetails = log.details.replace(/;/g, ',');
-        csvContent += `${log.id};${log.action};"${log.actor}";"${safeDetails}";${log.timestamp}\n`;
-      });
+      downloadText(auditCsv(auditLogs), `rodovar-auditoria-lgpd-${reportDate()}.csv`);
+      showExportToast(`✓ Trilha de auditoria exportada: ${auditLogs.length} registro(s).`);
     }
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setExportReportToast(`✓ Relatório oficial (${filename}) exportado com sucesso!`);
-    setTimeout(() => setExportReportToast(null), 4000);
   };
 
   // Fase 8: Export Full Governance & Compliance JSON Snapshot
@@ -1545,7 +1447,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
       employees: backupEmployees(employees),
       documents,
       events,
-      invites,
+      invites: safeInvites(invites),
       auditLogs,
     };
 
@@ -1575,8 +1477,10 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
       return hoursLeft <= 8;
     });
 
+    let novos = 0;
     overdueOrCritical.forEach((req) => {
       if (!req.escalatedToDiretoria && onEscalateRequestToDiretoria) {
+        novos += 1;
         onEscalateRequestToDiretoria(
           req.id,
           'Monitoramento Automático de Prazo 48h: Chamado escalonado preventivamente por proximidade ou extrapolação do prazo de 48h.'
@@ -1596,7 +1500,9 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
     }
 
     setExportReportToast(
-      `✓ Varredura de Prazo 48h executada: ${overdueOrCritical.length} chamado(s) crítico(s) verificado(s) e escalonado(s) à Diretoria.`
+      overdueOrCritical.length
+        ? `✓ Varredura de prazo 48h: ${overdueOrCritical.length} chamado(s) vencido(s) ou vencendo em até 8h; ${novos} escalonado(s) agora à Diretoria${novos < overdueOrCritical.length ? ` (${overdueOrCritical.length - novos} já estavam escalonados)` : ''}.`
+        : '✓ Varredura de prazo 48h: nenhum chamado vencido ou vencendo em até 8h.'
     );
     setTimeout(() => setExportReportToast(null), 5000);
   };
@@ -1814,7 +1720,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
               type="button"
               onClick={() => {
                 const popIndexText = [
-                  `CATÁLOGO DE DOCUMENTOS E POPs NORMATIVOS — RODOVAR CONECTA (${filteredDocs.length} documentos)`,
+                  `CATÁLOGO DE DOCUMENTOS E NORMAS — RODOVAR CONECTA (${filteredDocs.length} documentos)`,
                   '------------------------------------------------------------',
                   ...filteredDocs.map(
                     (d) =>
@@ -1830,21 +1736,21 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 setTimeout(() => setCopiedIdentifier(null), 2500);
               }}
               className="bg-[#F3F5F7] hover:bg-[#FFD400] text-[#15191D] font-bold text-xs px-3 py-2.5 rounded-lg border border-gray-200 inline-flex items-center gap-1.5 cursor-pointer transition"
-              title="Copiar índice normativo de POPs e status de ciência para a área de transferência"
+              title="Copiar índice das normas e quem já leu para a área de transferência"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>
-                {copiedIdentifier === 'copy-pop-index' ? '✓ Índice Copiado' : 'Copiar Índice POP'}
+                {copiedIdentifier === 'copy-pop-index' ? '✓ Índice Copiado' : 'Copiar índice das normas'}
               </span>
             </button>
 
             <button
               onClick={handleExportDocumentsCatalogCsv}
               className="bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-bold text-xs px-3.5 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-              title="Exportar inventário completo de POPs, versões e auditoria de ciência (.CSV)"
+              title="Exportar todas as normas, versões e quem já leu (.CSV)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Exportar Catálogo POP (.CSV)</span>
+              <span>Exportar catálogo de normas (.CSV)</span>
             </button>
 
             <button
@@ -1858,13 +1764,13 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 setAcknowledgedDocIds(nextAck);
               }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-              title="Registrar assinatura eletrônica de ciência em todos os POPs vigentes"
+              title="Confirmar a leitura de todas as normas em vigor"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {Object.keys(acknowledgedDocIds).length >= documents.length
-                  ? '✓ 100% POPs Assinados'
-                  : 'Assinar Todos os POPs'}
+                  ? '✓ Todas as normas assinadas'
+                  : 'Assinar todas as normas'}
               </span>
             </button>
 
@@ -1947,7 +1853,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>
-                      {acknowledgedDocIds[docItem.id] ? 'Termo Assinado' : 'Acusar Ciência POP'}
+                      {acknowledgedDocIds[docItem.id] ? 'Termo Assinado' : 'Confirmar leitura'}
                     </span>
                   </button>
                   {canPublish && onUpdateDocumentVersion && (
@@ -2185,7 +2091,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                     <span>
                       {acknowledgedDocIds[previewDoc.id]
                         ? 'Abrir Documento Oficial (PDF)'
-                        : 'Assinar Ciência POP & Baixar (PDF)'}
+                        : 'Confirmar leitura e baixar (PDF)'}
                     </span>
                   </button>
                 </div>
@@ -2269,7 +2175,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
               <div className="space-y-3 mt-4">
                 <div className="bg-[#F3F5F7] p-2.5 rounded-xl border border-gray-200">
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-gray-500 mb-1.5">
-                    Templates Normativos POP Homologados (1-Clique)
+                    Modelos prontos · preenche com 1 clique
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     <button
@@ -2277,7 +2183,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       onClick={() =>
                         setNewDocForm({
                           ...newDocForm,
-                          title: 'POP-SSMA-09 — Protocolo de Amarração e Peação de Cargas Sider',
+                          title: 'Procedimento de Segurança 09 — Amarração e peação de cargas (Sider)',
                           category: 'Segurança do Trabalho',
                           version: 'v1.0',
                           fileType: 'PDF',
@@ -2288,7 +2194,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      🦺 POP Peação de Cargas
+                      🦺 Amarração de cargas
                     </button>
                     <button
                       type="button"
@@ -2306,25 +2212,25 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      💰 Manual de Diárias
+                      💰 Diárias e prestação de contas
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         setNewDocForm({
                           ...newDocForm,
-                          title: 'POP-OP-12 — Checklist de Inspeção Pré-Viagem e Tacógrafo Digital',
+                          title: 'Procedimento Operacional 12 — Checklist antes da viagem e tacógrafo digital',
                           category: 'Treinamentos',
                           version: 'v1.4',
                           fileType: 'PDF',
                           size: '1.5 MB',
                           description:
-                            'Procedimento operacional padrão para aferição de disco/fita de tacógrafo, pressão de pneus, freios e telemetria antes da liberação de manifesto.',
+                            'Passo a passo para aferição de disco/fita de tacógrafo, pressão de pneus, freios e telemetria antes da liberação de manifesto.',
                         })
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      🚛 POP Inspeção & Tacógrafo
+                      🚛 Inspeção do caminhão e tacógrafo
                     </button>
                   </div>
                 </div>
@@ -2577,10 +2483,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
   // ============================================================================
 
   if (activeSection === 'administracao') {
-    const totalReads = announcements.reduce((acc, a) => acc + a.readReceipts.length, 0);
-    const totalPossibleReads = announcements.length * employees.length;
-    const readRate =
-      totalPossibleReads > 0 ? Math.round((totalReads / totalPossibleReads) * 100) : 100;
+    const readRate = globalReadRate(announcements, employees) ?? 0;
 
     if (!isStrictAdmin || currentUser.id !== 'emp-admin-master') return <div role="alert">Acesso restrito ao administrador principal.</div>;
     const openArea = (area: AdminArea, audit=false) => {
@@ -2596,7 +2499,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
         economicMode={economicMode} />
       <CorporateModal isOpen={showDriverCenter} onClose={()=>setShowDriverCenter(false)} title="Gestão de Motoristas" maxWidth="6xl"><DriverCenter admin/></CorporateModal>
       <section id="am-workspace" className="am-workspace" aria-label="Funcionalidades da Administração">
-        <div className="am-workspace-heading"><div><h2>{({users:'Usuários & Acessos',system:'Sistema',permissions:'Permissões',reports:'Relatórios e Auditoria',backups:'Backups e Restauração'})[masterArea]}</h2><p>{masterArea==='permissions'?'Selecione uma conta e utilize a ação Alterar Permissões.':masterArea==='backups'?'Backup completo do servidor: criar, verificar, baixar, importar e restaurar.':'Recursos existentes, permissões e histórico preservados.'}</p></div></div>
+        <div className="am-workspace-heading"><div><h2>{({users:'Usuários & Acessos',system:'Sistema',filiais:'Filiais',permissions:'Permissões',reports:'Relatórios e Auditoria',backups:'Backups e Restauração',storage:'Armazenamento',audit:'Auditoria inteligente'})[masterArea]}</h2><p>{masterArea==='permissions'?'Selecione uma conta e utilize a ação Alterar Permissões.':masterArea==='backups'?'Backup completo do servidor: criar, verificar, baixar, importar e restaurar. O backup automático roda todo dia.':masterArea==='filiais'?'Adicione, edite, pause, remova ou restaure filiais sem afetar os fretes vinculados.':masterArea==='storage'?'Quanto o sistema ocupa no disco, por área, e o crescimento diário.':masterArea==='audit'?'Todas as ações do sistema com acertos, erros, alertas e como corrigir.':'Recursos existentes, permissões e histórico preservados.'}</p></div></div>
         {isStrictAdmin && (masterArea === 'users' || masterArea === 'permissions') && (
           <AccessReleaseTab
             currentUser={currentUser}
@@ -2609,7 +2512,6 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           />
         )}
 
-        {isStrictAdmin && masterArea === 'system' && <OperationalUnitsCard />}
         {isStrictAdmin && masterArea === 'system' && systemConfig && (
           <SystemConfigTab
             systemConfig={systemConfig}
@@ -2617,7 +2519,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           />
         )}
 
-{masterArea==='backups'&&<div className="space-y-5"><NewsRobotCard/><FreightDeletePasswordCard/><AdminBackupsPanel/></div>}
+{masterArea==='backups'&&<div className="space-y-5"><NewsRobotCard/><FreightDeletePasswordCard/><AdminBackupsPanel/></div>}{masterArea==='filiais'&&<AdminBranchesPanel/>}{masterArea==='storage'&&<AdminStoragePanel/>}{masterArea==='audit'&&<AdminAuditPanel/>}
 {masterArea==='reports'&&<div className="space-y-5">        {/* Real Calculated KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white p-4 rounded-xl border border-gray-200/80">
@@ -3125,11 +3027,11 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                     </span>
                   </button>
                   <button
-                    onClick={handleDownloadExecutiveDossierTxt}
+                    onClick={handleDownloadExecutiveDossierPdf}
                     className="bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] text-xs font-extrabold px-4 py-2 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Baixar Dossiê (.TXT)</span>
+                    <span>Gerar PDF do Dossiê</span>
                   </button>
                   
                 </div>
@@ -3808,6 +3710,8 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
   // ============================================================================
   if (activeSection === 'perfil') {
     return (
+      <>
+      <MeusContracheques />
       <SocialProfileView
         currentUser={currentUser}
         systemConfig={systemConfig}
@@ -3820,6 +3724,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
         employees={employees}
         onDownloadFunctionalSheet={handleDownloadEmployeeFunctionalSheetTxt}
       />
+      </>
     );
 
     const effectiveAvatarSrc = resolveAvatarUrl(
@@ -4363,7 +4268,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 Meu Painel de Conformidade & Pendências RODOVAR
               </h2>
               <p className="text-xs text-gray-500">
-                Resumo individual auditado de leituras obrigatórias, treinamentos SSMA e normas POP
+                Resumo individual auditado de leituras obrigatórias, treinamentos de segurança e normas da empresa
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -4525,7 +4430,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           <div className="space-y-2 pt-3 border-t border-gray-100">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#15191D] uppercase tracking-wider">
-                Meus Termos de Ciência de Procedimentos Operacionais (POP ISO 9001 / SASSMAQ)
+                Meus termos de leitura das normas da empresa
               </h3>
               <span className="text-[11px] font-bold text-gray-500">
                 {Object.keys(acknowledgedDocIds).length} de {documents.length} assinados
@@ -4562,7 +4467,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                             setTimeout(() => setCopiedIdentifier(null), 2500);
                           }}
                           className="bg-white hover:bg-[#FFD400]/30 text-[#15191D] border border-gray-200 font-bold px-2 py-1.5 rounded-lg text-[10px] cursor-pointer"
-                          title="Copiar Hash de Ciência Normativa POP (POP-ACK)"
+                          title="Copiar código de confirmação de leitura"
                         >
                           {copiedIdentifier === `prof-pop-hash-${docItem.id}` ? '✓ Hash' : 'Hash'}
                         </button>
@@ -4577,7 +4482,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                         }`}
                       >
                         <Download className="w-3 h-3" />
-                        <span>{signedAt ? 'Termo POP (PDF)' : 'Assinar Ciência POP'}</span>
+                        <span>{signedAt ? 'Termo de leitura (PDF)' : 'Confirmar leitura'}</span>
                       </button>
                     </div>
                   </div>

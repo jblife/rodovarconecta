@@ -88,11 +88,16 @@ import { registerCustomersRoutes } from './src/server/routes/customersRoutes.ts'
 import { applyProfileDefaultsMigration } from './src/server/profileDefaultsMigration.ts';
 import { registerManagerOffice } from './src/server/managerOffice.ts';
 import { registerPublicTracking } from './src/server/publicTracking.ts';
+import { registerRhPeople } from './src/server/rhPeople.ts';
+import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
 import { registerNewsRobot } from './src/server/newsRobot.ts';
 import { registerRouteWeather } from './src/server/routeWeather.ts';
+import { registerRoadDistance } from './src/server/roadDistance.ts';
 import { countPendingCollectionAuthorizations, setLogisticsHubNotifier } from './src/server/logisticsHubEngine.ts';
 import { pushPortalNotification } from './src/server/unifiedFreightEngine.ts';
+import { AuditTrail, auditMiddleware, registerAuditTrail } from './src/server/auditTrail.ts';
+import { registerStorageUsage } from './src/server/storageUsage.ts';
 import { countOpenRhRequests } from './src/server/requestQueue.ts';
 import type {
   AccountApprovalStatus,
@@ -2344,6 +2349,7 @@ function installAsyncErrorForwarding(app: express.Express): void {
 // Contexto compartilhado com os módulos de rotas em src/server/routes/ (divisão do server.ts).
 export function buildRouteContext() {
   return {
+    DATA_DIR,
     DEFAULT_AVATAR_FS_PATH,
     DUMMY_HASH_HEX,
     DUMMY_SALT_HEX,
@@ -2515,7 +2521,7 @@ export function createExpressApp(): express.Express {
             neonConnected: false,
             quotaExceeded: true,
             error:
-              'Servidor ativo, mas o banco Neon PostgreSQL atingiu o limite de cota (HTTP 402). Atualize o plano no Neon ou configure uma nova DATABASE_URL na Vercel e no .env.',
+              'Servidor ativo, mas o banco de dados atingiu o limite de uso. Fale com o suporte de TI.',
             code: 'NEON_QUOTA_EXCEEDED',
           });
           return;
@@ -2528,7 +2534,7 @@ export function createExpressApp(): express.Express {
             quotaExceeded: false,
             error:
               diag.reason ||
-              'Banco de dados indisponível no momento. Verifique DATABASE_URL e a conexão com Neon PostgreSQL.',
+              'Banco de dados indisponível no momento. Tente de novo em instantes.',
             code: diag.errorCode || 'DATABASE_UNAVAILABLE',
           });
           return;
@@ -2539,7 +2545,7 @@ export function createExpressApp(): express.Express {
           neonConnected: true,
           quotaExceeded: false,
           error:
-            'Conectado ao Neon PostgreSQL, porém nenhum usuário cadastrado foi encontrado na tabela rodovar_users.',
+            'Banco de dados conectado, mas nenhum usuário cadastrado foi encontrado.',
           code: 'DATABASE_EMPTY_NO_USERS',
         });
         return;
@@ -2700,6 +2706,14 @@ export function createExpressApp(): express.Express {
   );
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
+  // Auditoria inteligente: registra toda ação (acerto ou erro) e avisa o administrador quando um erro se repete.
+  const auditTrail = new AuditTrail(!isIsolatedTestEnv(), (alert) => {
+    for (const u of (Array.isArray(dbState.users) ? dbState.users : []).filter((x: any) => x.accessLevel === 'ADMINISTRADOR' && x.active !== false)) {
+      pushPortalNotification({ recipientId: u.id, title: `Auditoria: ${alert.titulo}`, subtitle: alert.dica || alert.detalhe, targetSection: 'administracao' as any, dedupeKey: `auditoria:${alert.id}`, dotColor: 'red', type: 'alerta_sla' });
+    }
+  });
+  app.use('/api', auditMiddleware(auditTrail));
+
   // Neon Postgres background warm-up (idempotent)
   void ensureNeonBootstrapped();
   app.get('/api/health', (_req, res) => {
@@ -2710,7 +2724,8 @@ export function createExpressApp(): express.Express {
       environment: process.env.VERCEL || process.env.VERCEL_ENV ? 'vercel' : 'node',
       region: process.env.VERCEL_REGION || null,
       neonConfigured: isNeonConfigured,
-      usersLoaded: dbState.users.length,
+      // Em produção não informa quantas contas existem (endpoint público)
+      ...(isProductionRuntime ? {} : { usersLoaded: dbState.users.length }),
       timestamp: new Date().toISOString(),
     });
   });
@@ -2747,6 +2762,11 @@ export function createExpressApp(): express.Express {
   // REQUIREMENT 4: DISABLE GOOGLE AUTH PROVIDER ON THE BACKEND
   // --------------------------------------------------------------------------
   app.all('/api/auth/google*', (req, res) => {
+    // Rota pública: limita por IP para que robôs não encham a auditoria nem forcem gravações no disco
+    if (!checkIpRateLimit(req.ip || 'unknown', 'google_blocked', 5)) {
+      res.status(410).json({ error: 'O login com Google está desativado.', code: 'GOOGLE_AUTH_DISABLED' });
+      return;
+    }
     appendAuditLog(
       'anon',
       'Tentativa Externa',
@@ -2755,7 +2775,6 @@ export function createExpressApp(): express.Express {
       'Requisição ao provedor Google bloqueada no servidor (Somente Usuário e Senha habilitado).',
       req.ip
     );
-    saveDatabase(dbState);
     res.status(410).json({
       error:
         'O login social com Google foi desativado permanentemente. Utilize exclusivamente seu usuário corporativo e senha.',
@@ -2781,6 +2800,8 @@ export function createExpressApp(): express.Express {
     appendAuditLog(u?.id || 'sistema', u?.name || 'Sistema', u?.accessLevel || 'ADMINISTRADOR', action, details, ip)
   );
   if (!isIsolatedTestEnv()) startAutomaticBackups();
+  registerAuditTrail(app, auditTrail, requireApprovedSession, requireAdminSession);
+  registerStorageUsage(app, requireAdminSession);
   registerExternalRh(app, requireApprovedSession);
   registerRequestQueue(app, requireApprovedSession, () => dbState.users, INITIAL_REQUESTS);
   app.locals.verifyUserPassword = async (userId: string, plainPassword: string): Promise<boolean> => {
@@ -2826,12 +2847,15 @@ export function createExpressApp(): express.Express {
   registerUnitsRoutes(app, routeCtx);
   registerManagerOffice(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession, countPendingAuthorizations: countPendingCollectionAuthorizations });
   registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
+  registerRhPeople(app, { requireApprovedSession, dataDir: DATA_DIR, getUsers: () => dbState.users });
+  registerDriverPhotos(app, { requireApprovedSession, dataDir: DATA_DIR });
   // Páginas padrão por setor (29/11/2026): só adiciona, nunca remove liberações manuais
   setTimeout(() => {
     const n = applyProfileDefaultsMigration(dbState, (u) => void persistUserToNeon(u));
     if (n >= 0 && (dbState as any).migrations?.profileDefaults_2026_11_29) { saveDatabase(dbState); if (n) console.log(`Páginas padrão aplicadas a ${n} usuário(s).`); }
   }, 15_000).unref?.();
   registerRouteWeather(app, requireApprovedSession);
+  registerRoadDistance(app, requireApprovedSession, DATA_DIR);
   registerFreightDeletePassword(app, { dbState, requireApprovedSession, requireAdminSession, saveDatabaseAsync, appendAuditLog });
   setLogisticsHubNotifier(pushPortalNotification, () => (Array.isArray(dbState.users) ? dbState.users : []));
   // Serve static files from /public (including /uploads, /assets, /icons, /manifest.json, /sw.js)

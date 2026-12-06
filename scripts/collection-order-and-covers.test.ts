@@ -270,7 +270,7 @@ test('Remoção da AXD em novas operações, preservação histórica (#0840), O
         `/${fid}/operational`,
         {
           motoristaNome: `Carlos Motorista ${idx}`,
-          motoristaCpf: '12345678901',
+          motoristaCpf: '52998224725',
           motoristaRg: `RG10020${idx}`,
           motoristaCnh: `CNH9900${idx}`,
           motoristaTelefone: '(71) 98888-7777',

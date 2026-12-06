@@ -58,7 +58,16 @@ export interface WorkspaceQuickAction {
     | 'requests'
     | 'agenda'
     | 'documents'
-    | 'monitoring';
+    | 'monitoring'
+    | 'rh'
+    | 'monitora'
+    | 'expedition'
+    | 'mural'
+    | 'active'
+    | 'logistics'
+    | 'emission'
+    | 'tv'
+    | 'directory';
   targetSection: MenuSection;
   actionHint?: string;
 }

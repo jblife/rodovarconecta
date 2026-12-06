@@ -1,3 +1,4 @@
+import { sanitizeEquipeApoio } from '../lib/freightExtras.ts';
 import crypto from 'crypto';
 import { isKnownUnitName } from './routes/unitsRoutes.ts';
 import fs from 'fs';
@@ -41,10 +42,15 @@ import {
   canApproveAutorizacaoColeta,
   canManageFleet,
   isLogisticsManager,
+  hasPagePermission,
 } from '../lib/permissions.ts';
+
+/** Páginas cujo pessoal pode consultar o histórico operacional de motorista/placa. */
+const FREIGHT_HISTORY_PAGES = ['fretes_ativos', 'fretes_comercial', 'fretes_expedicao', 'frota_rodovar', 'autorizacoes_coleta', 'motoristas_bloqueados', 'financeiro', 'roteirizacao'] as const;
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
 import { scheduleJsonFileWrite } from './localJsonWriter.ts';
 import { persistSystemAssetToNeon, getSystemAssetFromNeon } from '../../neon.ts';
+import { cachedRoadLeg } from './roadDistance.ts';
 
 // Avisos no sino (injetados pelo server.ts para evitar import circular)
 type HubNotify = (p: { recipientId: string; title: string; subtitle: string; targetSection: any; targetId?: string; dedupeKey: string; dotColor?: 'red' | 'yellow' | 'blue' }) => void;
@@ -925,6 +931,9 @@ export function calculateRoadLegDistanceAndTime(
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const straightKm = R * c;
+  // Distância real pelas rodovias (OpenStreetMap), quando já calculada; senão agenda o cálculo
+  const real = straightKm >= 4 ? cachedRoadLeg({ lat: lat1, lon: lng1 }, { lat: lat2, lon: lng2 }) : null;
+  if (real) return { distanciaKm: real.km, tempoMinutos: Math.max(25, Math.round(real.horasCaminhao * 60) + 25) };
   // Se mesma cidade/coordenada muito próxima, considera deslocamento urbano mínimo de 18 km
   const roadKm = straightKm < 4 ? 18 : Math.round(straightKm * 1.26);
   // Perfil caminhão: 58 km/h em rodovia ou 28 km/h em trecho curto urbano + 25 min operação de parada
@@ -1675,7 +1684,7 @@ export function registerLogisticsHubRoutes(params: {
       return;
     }
     const verifyFn = req.app?.locals?.verifyUserPassword;
-    if (typeof verifyFn === 'function' && !(await verifyFn(user.id, confirmPassword))) {
+    if (typeof verifyFn !== 'function' || !(await verifyFn(user.id, confirmPassword))) {
       res.status(403).json({
         error: 'Senha incorreta. Exclusão do veículo não autorizada.',
         code: 'INVALID_PASSWORD',
@@ -1709,6 +1718,12 @@ export function registerLogisticsHubRoutes(params: {
   // 4. HISTÓRICO OPERACIONAL / ÚLTIMA DATA DO FRETE (POR PLACA OU MOTORISTA)
   // --------------------------------------------------------------------------
   app.get('/api/logistica/historico-operacional', requireApprovedSession, (req: any, res: Response) => {
+    // Consulta por CPF/placa de motorista: só quem trabalha com frete ou frota
+    const viewer = req.sessionUser as Employee;
+    if (!FREIGHT_HISTORY_PAGES.some((pg) => hasPagePermission(viewer, pg)) && viewer.accessLevel !== 'ADMINISTRADOR' && viewer.accessLevel !== 'DIRETORIA') {
+      res.status(403).json({ error: 'Sem permissão para consultar o histórico operacional.' });
+      return;
+    }
     const placa = String(req.query.placa || '').trim();
     const cpf = String(req.query.cpf || '').trim();
     const motorista = String(req.query.motorista || '').trim();
@@ -2463,6 +2478,7 @@ export function registerLogisticsHubRoutes(params: {
       validacaoRestricaoCaminhaoOk: evaluated.validacaoRestricaoCaminhaoOk,
       observacoesRota: String(body.observacoesRota || '').trim().slice(0, 600) || undefined,
       operacaoMunk: sanitizeMunkOperation(body.operacaoMunk, undefined, user.name),
+      equipeApoio: sanitizeEquipeApoio(body.equipeApoio),
       alertasConflito: evaluated.alertasConflito,
       reprogramacoes: [],
       linkNavegacaoGoogleMaps: evaluated.linkNavegacaoGoogleMaps,
@@ -2616,6 +2632,9 @@ export function registerLogisticsHubRoutes(params: {
     }
     if (body.operacaoMunk !== undefined) {
       route.operacaoMunk = sanitizeMunkOperation(body.operacaoMunk, route.operacaoMunk, user.name);
+    }
+    if (body.equipeApoio !== undefined) {
+      route.equipeApoio = sanitizeEquipeApoio(body.equipeApoio);
     }
 
     const rawStops: RouteStopItem[] = Array.isArray(body.paradas) ? body.paradas : route.paradas;

@@ -18,6 +18,10 @@ export interface CorporateModalProps {
   headerRight?: React.ReactNode;
   closeOnEsc?: boolean;
   closeOnBackdrop?: boolean;
+  /** 'plus': janela grande (quase tela cheia), cabeçalho escuro premium e corpo com fundo suave. */
+  variant?: 'default' | 'plus';
+  /** Substitui o espaçamento/fundo do corpo (ex.: janelas que cabem sem rolar). */
+  bodyClassName?: string;
 }
 
 const MAX_WIDTH_CLASSES: Record<string, string> = {
@@ -50,7 +54,10 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
   headerRight,
   closeOnEsc = true,
   closeOnBackdrop = true,
+  variant = 'default',
+  bodyClassName,
 }) => {
+  const plus = variant === 'plus';
   const [showConfirmDiscard, setShowConfirmDiscard] = useState(false);
   const modalRef = useRef<HTMLDivElement | null>(null);
 
@@ -104,11 +111,11 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
 
   if (!isOpen) return null;
 
-  const maxWidthClass = MAX_WIDTH_CLASSES[maxWidth] || 'max-w-3xl';
+  const maxWidthClass = plus ? 'max-w-[1560px]' : MAX_WIDTH_CLASSES[maxWidth] || 'max-w-3xl';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#080B0D]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in"
+      className={`fixed inset-0 z-50 flex items-center justify-center overflow-y-auto animate-fade-in ${plus ? 'bg-[#05080B]/80 backdrop-blur-sm p-2 sm:p-4' : 'bg-[#080B0D]/70 backdrop-blur-xs p-3 sm:p-5'}`}
       role="dialog"
       aria-modal="true"
     >
@@ -121,27 +128,27 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
         onScroll={(e) => {
           if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0;
         }}
-        className={`bg-white rounded-xl border border-slate-300/70 w-full ${maxWidthClass} max-h-[92dvh] flex flex-col shadow-[0_24px_60px_-12px_rgba(8,11,13,0.45)] overflow-clip relative`}
+        className={`bg-white ${plus ? 'rounded-2xl h-[95dvh] max-h-[95dvh] border border-black/40' : 'rounded-xl max-h-[92dvh] border border-slate-300/70'} w-full ${maxWidthClass} flex flex-col shadow-[0_24px_60px_-12px_rgba(8,11,13,0.45)] overflow-clip relative`}
       >
         {/* Faixa de identidade RODOVAR */}
         <div className="h-[3px] shrink-0 bg-gradient-to-r from-[#080B0D] via-[#FFD400] to-[#080B0D]" aria-hidden="true" />
         {/* Cabeçalho corporativo */}
-        <div className="px-5 sm:px-6 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+        <div className={`flex items-center justify-between gap-3 shrink-0 ${plus ? 'px-5 sm:px-8 py-4 sm:py-5 bg-[radial-gradient(120%_180%_at_0%_0%,#1D2630_0%,#0B1015_55%,#05080B_100%)] border-b border-[#FFD400]/25' : 'px-5 sm:px-6 py-3.5 bg-white border-b border-slate-200'}`}>
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
-              <div className="w-10 h-10 rounded-lg bg-[#080B0D] text-[#FFD400] flex items-center justify-center shrink-0 ring-1 ring-black/10">
+              <div className={`${plus ? 'w-12 h-12 rounded-xl bg-[#FFD400] text-[#080B0D] shadow-[0_0_0_4px_rgba(255,212,0,0.15)]' : 'w-10 h-10 rounded-lg bg-[#080B0D] text-[#FFD400] ring-1 ring-black/10'} flex items-center justify-center shrink-0`}>
                 {icon}
               </div>
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold tracking-tight text-[#0F1419] truncate">
+                <h2 className={`font-bold tracking-tight truncate ${plus ? 'text-lg sm:text-2xl text-white' : 'text-base sm:text-[17px] text-[#0F1419]'}`}>
                   {title}
                 </h2>
                 {badge}
               </div>
               {subtitle && (
-                <div className="text-[12.5px] text-slate-500 mt-0.5 truncate">{subtitle}</div>
+                <div className={`mt-0.5 truncate ${plus ? 'text-sm text-slate-300' : 'text-[12.5px] text-slate-500'}`}>{subtitle}</div>
               )}
             </div>
           </div>
@@ -154,7 +161,7 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
               disabled={isLoading}
               aria-label="Fechar janela"
               title="Fechar (Esc)"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
+              className={`rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${plus ? 'p-2 text-slate-300 hover:text-white hover:bg-white/10 border border-white/10' : 'p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100'}`}
             >
               <X className="w-5 h-5 stroke-[2.2]" />
             </button>
@@ -162,13 +169,13 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 relative text-sm text-slate-800">
+        <div className={`overflow-y-auto flex-1 min-h-0 relative text-slate-800 ${bodyClassName ?? (plus ? 'p-4 sm:p-7 bg-[#F4F6F9] text-[15px]' : 'p-4 sm:p-6 text-sm')}`}>
           {children}
         </div>
 
         {/* Optional Footer */}
         {footer && (
-          <div className="px-4 sm:px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0 min-w-0">
+          <div className={`border-t flex flex-wrap items-center justify-between gap-3 shrink-0 min-w-0 ${plus ? 'px-4 sm:px-8 py-4 bg-white border-slate-200 shadow-[0_-8px_24px_-16px_rgba(8,11,13,0.25)]' : 'px-4 sm:px-6 py-3.5 bg-slate-50 border-slate-200'}`}>
             {footer}
           </div>
         )}

@@ -1,3 +1,8 @@
+import { CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
+import { formatCPF, formatCpfOrCnpj, formatPhoneBR } from '../lib/brDocs';
+import { ViagemBadge } from './viagens/ViagemBadge';
+import { ViagensPainel } from './viagens/ViagensPainel';
 import { isManagerRole } from '../lib/permissions';
 import {
   buildAndValidatePaymentConfig,
@@ -36,6 +41,7 @@ import {
   List,
   Lock,
   Printer,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Save,
@@ -101,6 +107,7 @@ import { CorporateModal } from './ui/CorporateModal';
 import { emitPortalToast, PortalToastType } from './ui/GlobalToastViewport';
 import { filterVisibleFreightOperators } from '../lib/serverApi';
 import { OrdemColetaModal, printCollectionOrderViaIframe } from './OrdemColetaDocument';
+import { RpaModal } from './RpaModal';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import {
   COMPANY_LEGAL_PROFILES,
@@ -474,6 +481,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
 
   // Printable Order Modal & "Ignorar por enquanto" Modal & Script Import Modal
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [rpaFreight, setRpaFreight] = useState<UnifiedFreightRecord | null>(null);
   const [showSkipOrderModal, setShowSkipOrderModal] = useState(false);
   const [skipOrderReason, setSkipOrderReason] = useState('');
   // Alerta: valor contratado com o motorista acima do valor do frete fechado com o cliente
@@ -1959,6 +1967,9 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
         </div>
       </div>
 
+      {/* Viagens consolidadas: um motorista com fretes de vários vendedores */}
+      <ViagensPainel currentUser={currentUser} modo="EXPEDICAO" />
+
       {/* Error Banner */}
       {errorMsg && (
         <div className="bg-red-50 border border-red-200 text-red-900 rounded-xl p-3 text-xs font-bold flex items-start justify-between gap-2">
@@ -2272,7 +2283,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                                 isSelected ? 'border-[#FFD400]' : 'border-transparent'
                               }`}
                             >
-                              <p className="font-black text-[#15191D] text-xs">{f.protocol}</p>
+                              <p className="font-black text-[#15191D] text-xs">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></p>
                               <p className="text-[10px] text-gray-400">
                                 Com.: {f.comercialResponsavelNome.split(' ')[0]}
                               </p>
@@ -2503,7 +2514,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           <div className="flex items-center justify-between">
                             <span className="bg-[#080B0D] text-[#FFD400] text-[11px] font-black px-2 py-0.5 rounded">
                               {f.protocol}
-                            </span>
+                            </span><ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" />
                             <span className="text-[10px] font-extrabold text-gray-600">
                               {verifCount}/5 verificações
                             </span>
@@ -2585,6 +2596,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
           badge={
             <div className="flex flex-wrap items-center gap-1.5">
               <CarrierBrandLogo brand={selectedFreight.empresaMarca || 'RODOVAR'} size="md" />
+              <UnitUnavailableBadge unit={selectedFreight.unidadeOperacional} />
               <span
                 className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${getOperationalBadgeStyle(
                   selectedFreight.situacaoOperacional
@@ -2757,7 +2769,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                     <span className="text-slate-400">Protocolo</span>
                     <span className="text-slate-400">Comercial</span>
                     <span className="text-slate-400">Coleta</span>
-                    <strong className="font-extrabold tabular-nums">{selectedFreight.protocol}</strong>
+                    <strong className="font-extrabold tabular-nums">{selectedFreight.protocol}</strong><ViagemBadge protocolo={selectedFreight.viagemProtocolo} ordem={selectedFreight.viagemOrdem} />
                     <strong className="font-extrabold truncate max-w-[160px]">
                       {selectedFreight.comercialResponsavelNome || '—'}
                     </strong>
@@ -3307,10 +3319,11 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                         type="text"
                         id="exp-driver-cpf"
                         value={opMotoristaCpf}
-                        onChange={(e) => setOpMotoristaCpf(e.target.value)}
+                        onChange={(e) => setOpMotoristaCpf(formatCPF(e.target.value))}
                         placeholder="000.000.000-00"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="cpf" value={opMotoristaCpf} />
                     </div>
 
                     <div>
@@ -3321,10 +3334,11 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                         type="text"
                         id="exp-driver-phone"
                         value={opMotoristaTelefone}
-                        onChange={(e) => setOpMotoristaTelefone(e.target.value)}
+                        onChange={(e) => setOpMotoristaTelefone(formatPhoneBR(e.target.value))}
                         placeholder="(71) 9 8845-1290"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="phone" value={opMotoristaTelefone} />
                     </div>
 
                     <div>
@@ -3347,10 +3361,12 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                       <input
                         type="text"
                         value={opTransportadorDoc}
-                        onChange={(e) => setOpTransportadorDoc(e.target.value)}
+                        onChange={(e) => setOpTransportadorDoc(formatCpfOrCnpj(e.target.value))}
                         placeholder="00.000.000/0001-00"
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                       />
+                      <DocHint kind="cpfCnpj" value={opTransportadorDoc} />
+                      <CnpjLookupHint value={opTransportadorDoc} onFound={(r) => { if (!opTransportadorNome.trim()) setOpTransportadorNome(r.razaoSocial); }} />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -3366,6 +3382,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           placeholder="ABC-1D23"
                           className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-mono uppercase font-bold focus:outline-none focus:border-[#FFD400]"
                         />
+                        <DocHint kind="placa" value={opPlacaVeiculo} />
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3378,6 +3395,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           placeholder="XYZ-9E87"
                           className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-mono uppercase focus:outline-none focus:border-[#FFD400]"
                         />
+                        <DocHint kind="placa" value={opPlacaCarreta} />
                       </div>
                     </div>
                   </div>
@@ -4451,6 +4469,15 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                               : 'Gerar Ordem de Coleta'}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setRpaFreight(selectedFreight)}
+                          className="inline-flex items-center gap-1.5 bg-[#FFD400] hover:brightness-105 text-[#080B0D] font-extrabold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"
+                          title="Recibo de Pagamento a Autônomo do motorista"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>RPA do motorista</span>
+                        </button>
 
                         {!selectedFreight.ordemCarregamentoNumero && !chkOrdemEnviada && (
                           <button
@@ -4940,6 +4967,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
       {/* =====================================================================
           MODAL: ORDEM DE COLETA OFICIAL (RODOVAR / VL TRANSPORTES — 2 VIAS A4)
       ===================================================================== */}
+      {rpaFreight && <RpaModal freight={rpaFreight} issuedBy={currentUser.name} onClose={() => setRpaFreight(null)} />}
       {showOrderModal && selectedFreight && (
         <OrdemColetaModal
           freight={selectedFreight}

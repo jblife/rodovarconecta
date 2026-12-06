@@ -252,7 +252,7 @@ export function registerDrivers(app: Express, guard: any, _adminGuard: any, db: 
     const confirmPassword = String(req.body?.confirmPassword || '');
     if (!confirmPassword) return res.status(400).json({ error: 'Informe sua senha para confirmar a exclusão do motorista.', code: 'PASSWORD_REQUIRED' });
     const verify = req.app?.locals?.verifyUserPassword;
-    if (typeof verify === 'function' && !(await verify(u.id, confirmPassword))) return res.status(403).json({ error: 'Senha incorreta. Exclusão do motorista não autorizada.', code: 'INVALID_PASSWORD' });
+    if (typeof verify !== 'function' || !(await verify(u.id, confirmPassword))) return res.status(403).json({ error: 'Senha incorreta. Exclusão do motorista não autorizada.', code: 'INVALID_PASSWORD' });
     const idx = db.drivers.findIndex((d: any) => d.id === req.params.id);
     if (idx < 0) return res.status(404).json({ error: 'Motorista não encontrado.' });
     const [removed] = db.drivers.splice(idx, 1);

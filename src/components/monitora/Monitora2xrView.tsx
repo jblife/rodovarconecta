@@ -1,0 +1,576 @@
+// MONITORA 2XR: central do Monitoramento. Fila ao vivo, detalhe completo do frete,
+// programação de chapa e munk, lembretes e agenda. Mudanças aparecem no Painel TV e no Fretes Ativos.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlarmClock, AlertTriangle, Bell, CalendarClock, Check, ChevronRight, Construction, ExternalLink, FileWarning, Flame, HardHat, Loader2, MapPin, MessageCircle, Package, Phone, Radar, Search, Trash2, Truck, User, X,
+} from 'lucide-react';
+import type { Employee, MenuSection } from '../../types';
+import { getAuthHeaders } from '../../lib/serverApi';
+import { monStageLabel, monStageShort } from '../../lib/freightJourney';
+import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
+import { MonitoraBadges } from './MonitoraBadges';
+
+interface Row {
+  id: string;
+  protocol: string;
+  situacaoMonitoramento: string;
+  cliente: string;
+  clienteContato: string;
+  origem: string;
+  destino: string;
+  enderecoColeta: string;
+  enderecoEntrega: string;
+  dataColetaIso: string;
+  janelaColeta: string;
+  entregaPrevistaIso: string;
+  janelaEntrega: string;
+  entregaComprovadaEm: string;
+  tipoCarga: string;
+  pesoKg: number;
+  volumes: number;
+  veiculoNecessario: string;
+  motorista: string;
+  motoristaTelefone: string;
+  placa: string;
+  placaCarreta: string;
+  transportador: string;
+  responsavel: string;
+  responsavelId: string;
+  comercial: string;
+  orientacoes: string;
+  ultimaLocalizacao: string;
+  ultimaLocalizacaoEm: string;
+  ocorrenciasAbertas: number;
+  veiculoSituacao: string;
+  viagemProtocolo: string;
+  documentosPendentes: string[];
+  monitora: FreightMonitora;
+  alertas: MonitoraAlert[];
+  historico: { em: string; por: string; texto: string }[];
+  atualizadoEm: string;
+}
+
+async function req<T = any>(url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'include', headers: getAuthHeaders(), body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Não foi possível concluir.');
+  return j as T;
+}
+
+const go = (section: string, recordId?: string) => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section, ...(recordId ? { recordId } : {}) } }));
+const brDay = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
+const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
+const digits = (s: string) => s.replace(/\D/g, '');
+const wa = (tel: string) => `https://wa.me/55${digits(tel).replace(/^55/, '')}`;
+const toLocalInput = (iso?: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const STAGE_TONE: Record<string, string> = {
+  NOVO_PARA_CARREGAR: 'from-slate-500 to-slate-700',
+  EM_DESLOCAMENTO_COLETA: 'from-sky-500 to-sky-700',
+  NO_LOCAL_COLETA: 'from-indigo-500 to-indigo-700',
+  AGUARDANDO_EMISSAO: 'from-violet-500 to-violet-700',
+  CARREGADO_EM_TRANSPORTE: 'from-amber-500 to-orange-600',
+  NO_LOCAL_ENTREGA: 'from-teal-500 to-teal-700',
+  ENTREGUE: 'from-emerald-500 to-emerald-700',
+};
+
+export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavigate?: (s: MenuSection) => void }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState('');
+  const [lastSync, setLastSync] = useState<number>(0);
+  const [tick, setTick] = useState(0);
+  const [etapa, setEtapa] = useState<string>('');
+  const [q, setQ] = useState('');
+  const [meus, setMeus] = useState(false);
+  const [soAlerta, setSoAlerta] = useState(false);
+  const [sel, setSel] = useState<string>('');
+  const [aba, setAba] = useState<'fila' | 'agenda'>('fila');
+  const version = useRef('');
+  const changed = useRef<Set<string>>(new Set());
+
+  const load = async (force = false) => {
+    try {
+      const r = await req<{ unchanged?: boolean; version: string; fretes?: Row[] }>(`/api/monitora2xr${!force && version.current ? `?versao=${encodeURIComponent(version.current)}` : ''}`);
+      setLastSync(Date.now());
+      setErr('');
+      if (r.unchanged || !r.fretes) return;
+      setRows((prev) => {
+        const old = new Map((prev || []).map((x) => [x.id, x.atualizadoEm]));
+        changed.current = new Set(prev ? r.fretes!.filter((f) => old.get(f.id) !== f.atualizadoEm).map((f) => f.id) : []);
+        return r.fretes!;
+      });
+      version.current = r.version;
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  useEffect(() => {
+    void load(true);
+    const poll = window.setInterval(() => document.visibilityState === 'visible' && void load(), 8000);
+    const clock = window.setInterval(() => setTick((t) => t + 1), 1000);
+    return () => {
+      window.clearInterval(poll);
+      window.clearInterval(clock);
+    };
+  }, []);
+
+  const lista = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const prioRank = (r: Row) => (r.monitora.prioridade === 'URGENTE' ? 0 : r.monitora.prioridade === 'ALTA' ? 1 : 2);
+    return (rows || [])
+      .filter((r) => (!etapa || r.situacaoMonitoramento === etapa) && (!meus || r.responsavelId === currentUser.id) && (!soAlerta || r.alertas.length))
+      .filter((r) => !t || [r.protocol, r.cliente, r.motorista, r.placa, r.origem, r.destino, r.viagemProtocolo].some((v) => String(v || '').toLowerCase().includes(t)))
+      .sort((a, b) => prioRank(a) - prioRank(b) || b.alertas.filter((x) => x.severity === 'alta').length - a.alertas.filter((x) => x.severity === 'alta').length || FILA_ETAPAS.indexOf(a.situacaoMonitoramento as any) - FILA_ETAPAS.indexOf(b.situacaoMonitoramento as any));
+  }, [rows, etapa, q, meus, soAlerta, currentUser.id]);
+
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const r of rows || []) m[r.situacaoMonitoramento] = (m[r.situacaoMonitoramento] || 0) + 1;
+    return m;
+  }, [rows]);
+
+  const agenda = useMemo(() => {
+    const now = Date.now();
+    const items: { at: number; tipo: 'chapa' | 'munk' | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[] = [];
+    for (const r of rows || []) {
+      for (const tipo of ['chapa', 'munk'] as ProgTipo[]) {
+        const it = r.monitora[tipo];
+        if (it && it.status !== 'CONCLUIDO' && it.status !== 'CANCELADO') {
+          const at = it.quandoIso ? Date.parse(it.quandoIso) : now;
+          items.push({ at, tipo, row: r, texto: `${PROG_TIPO_LABEL[tipo]} na ${it.local === 'COLETA' ? 'coleta' : 'entrega'}${it.quantidade ? ` · ${it.quantidade}x` : ''}${it.fornecedor ? ` · ${it.fornecedor}` : ''}`, status: PROG_STATUS_LABEL[it.status], late: at < now });
+        }
+      }
+      for (const l of r.monitora.lembretes || []) if (!l.feito) items.push({ at: Date.parse(l.quandoIso), tipo: 'lembrete', row: r, texto: l.texto, status: 'Lembrete', late: Date.parse(l.quandoIso) < now });
+    }
+    return items.sort((a, b) => a.at - b.at);
+  }, [rows, tick > -1 && Math.floor(tick / 30)]);
+
+  const kpi = {
+    total: (rows || []).filter((r) => r.situacaoMonitoramento !== 'ENTREGUE').length,
+    alertas: (rows || []).filter((r) => r.alertas.some((a) => a.severity === 'alta')).length,
+    chapa: (rows || []).filter((r) => r.monitora.chapa && !['CONCLUIDO', 'CANCELADO'].includes(r.monitora.chapa.status)).length,
+    munk: (rows || []).filter((r) => r.monitora.munk && !['CONCLUIDO', 'CANCELADO'].includes(r.monitora.munk.status)).length,
+    lembretes: agenda.filter((a) => a.tipo === 'lembrete' && a.late).length,
+  };
+  const selected = rows?.find((r) => r.id === sel) || null;
+  const secs = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : 0;
+
+  return (
+    <div className="-m-2 sm:m-0 rounded-none sm:rounded-3xl bg-[#070B10] text-slate-100 min-h-[calc(100dvh-120px)] overflow-hidden shadow-2xl">
+      {/* Cabeçalho */}
+      <div className="relative px-4 sm:px-6 pt-5 pb-4 pr-16 sm:pr-40 xl:pr-52 bg-[radial-gradient(circle_at_12%_0%,rgba(255,212,0,0.16),transparent_40%),radial-gradient(circle_at_90%_120%,rgba(56,189,248,0.12),transparent_45%)] border-b border-white/10">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="relative w-12 h-12 rounded-2xl bg-[#FFD400] text-[#070B10] flex items-center justify-center shadow-[0_0_30px_rgba(255,212,0,0.35)]">
+            <Radar className="w-7 h-7" />
+            <span className="absolute inset-0 rounded-2xl animate-ping bg-[#FFD400]/30" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black tracking-tight leading-none">MONITORA <span className="text-[#FFD400]">2XR</span></h1>
+            <p className="mt-1 text-[11px] text-slate-400 flex items-center gap-1.5">
+              <span className={`w-2 h-2 rounded-full ${err ? 'bg-red-500' : 'bg-emerald-400 animate-pulse'}`} />
+              {err ? 'Sem conexão — tentando de novo' : `Ao vivo · atualizado há ${secs}s · Painel TV e Fretes Ativos sincronizados`}
+            </p>
+          </div>
+          <div className="flex gap-1 ml-auto bg-white/5 rounded-xl p-1 border border-white/10">
+            {(['fila', 'agenda'] as const).map((a) => (
+              <button key={a} onClick={() => setAba(a)} className={`px-3 py-1.5 rounded-lg text-xs font-black ${aba === a ? 'bg-[#FFD400] text-[#070B10]' : 'text-slate-300 hover:bg-white/10'}`}>
+                {a === 'fila' ? 'Fila ao vivo' : `Agenda (${agenda.length})`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {[
+            { l: 'Em operação', v: kpi.total, i: Truck, c: 'text-white', on: () => { setSoAlerta(false); setEtapa(''); } },
+            { l: 'Com alerta grave', v: kpi.alertas, i: AlertTriangle, c: 'text-red-400', on: () => setSoAlerta((x) => !x) },
+            { l: 'Chapa programado', v: kpi.chapa, i: HardHat, c: 'text-[#FFD400]', on: () => setAba('agenda') },
+            { l: 'Munk programado', v: kpi.munk, i: Construction, c: 'text-sky-300', on: () => setAba('agenda') },
+            { l: 'Lembretes vencidos', v: kpi.lembretes, i: AlarmClock, c: 'text-orange-300', on: () => setAba('agenda') },
+          ].map((k) => (
+            <button key={k.l} onClick={k.on} className="text-left rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/25 p-3 transition">
+              <k.i className={`w-4 h-4 ${k.c}`} />
+              <div className={`mt-1 text-2xl font-black tabular-nums ${k.c}`}>{k.v}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k.l}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {aba === 'fila' ? (
+        <>
+          {/* Etapas da fila */}
+          <div className="px-4 sm:px-6 py-3 flex gap-2 overflow-x-auto border-b border-white/10">
+            <button onClick={() => setEtapa('')} className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black border ${!etapa ? 'bg-white text-[#070B10] border-white' : 'border-white/15 text-slate-300'}`}>Todos · {rows?.length || 0}</button>
+            {FILA_ETAPAS.map((s, i) => (
+              <button key={s} onClick={() => setEtapa((x) => (x === s ? '' : s))} className={`shrink-0 flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl text-xs font-black border transition ${etapa === s ? 'border-[#FFD400] bg-[#FFD400]/10 text-[#FFD400]' : 'border-white/10 text-slate-300 hover:border-white/25'}`}>
+                <span className={`w-7 h-7 rounded-lg bg-gradient-to-br ${STAGE_TONE[s]} text-white flex items-center justify-center tabular-nums`}>{counts[s] || 0}</span>
+                {monStageShort(s)}
+                {i < FILA_ETAPAS.length - 1 && <ChevronRight className="w-3 h-3 text-slate-600" />}
+              </button>
+            ))}
+          </div>
+          <div className="px-4 sm:px-6 py-3 flex flex-wrap gap-2 items-center">
+            <div className="flex items-center gap-2 flex-1 min-w-[220px] bg-white/5 border border-white/10 rounded-xl px-3">
+              <Search className="w-4 h-4 text-slate-500" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Protocolo, cliente, motorista, placa, cidade…" className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-slate-500" />
+            </div>
+            <button onClick={() => setMeus((x) => !x)} className={`px-3 py-2 rounded-xl text-xs font-black border ${meus ? 'bg-[#FFD400] text-[#070B10] border-[#FFD400]' : 'border-white/15 text-slate-300'}`}>Só os meus</button>
+            <button onClick={() => setSoAlerta((x) => !x)} className={`px-3 py-2 rounded-xl text-xs font-black border ${soAlerta ? 'bg-red-500 text-white border-red-500' : 'border-white/15 text-slate-300'}`}>Só com alerta</button>
+          </div>
+
+          <div className="px-4 sm:px-6 pb-6 grid xl:grid-cols-[minmax(0,1fr)_440px] gap-4">
+            <div className="space-y-2 min-w-0">
+              {!rows ? (
+                <div className="py-16 text-center text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+              ) : !lista.length ? (
+                <div className="py-16 text-center text-slate-500 text-sm font-bold">Nenhum frete nesta visão.</div>
+              ) : (
+                lista.map((r) => <QueueCard key={r.id} r={r} active={sel === r.id} pulse={changed.current.has(r.id)} onClick={() => setSel(r.id)} />)
+              )}
+            </div>
+            <div className="hidden xl:block">
+              <div className="sticky top-3">{selected ? <Detail r={selected} onChanged={() => void load(true)} onClose={() => setSel('')} /> : <EmptyDetail />}</div>
+            </div>
+          </div>
+          {selected && (
+            <div className="xl:hidden fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-end overflow-hidden" onClick={() => setSel('')}>
+              <div className="w-full max-h-[92dvh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
+                <Detail r={selected} onChanged={() => void load(true)} onClose={() => setSel('')} />
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <AgendaView items={agenda} onOpen={(id) => { setSel(id); setAba('fila'); }} />
+      )}
+    </div>
+  );
+}
+
+function QueueCard({ r, active, pulse, onClick }: { r: Row; active: boolean; pulse: boolean; onClick: () => void }) {
+  const grave = r.alertas.some((a) => a.severity === 'alta');
+  return (
+    <button onClick={onClick} className={`w-full text-left rounded-2xl border p-3 transition flex gap-3 items-stretch ${active ? 'border-[#FFD400] bg-[#FFD400]/[0.06]' : grave ? 'border-red-500/40 bg-red-500/[0.05] hover:border-red-400/70' : 'border-white/10 bg-white/[0.03] hover:border-white/25'} ${pulse ? 'ring-2 ring-[#FFD400]/60' : ''}`}>
+      <span className={`w-1.5 rounded-full bg-gradient-to-b ${STAGE_TONE[r.situacaoMonitoramento] || 'from-slate-600 to-slate-800'}`} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-black text-white tracking-wide">{r.protocol}</span>
+          {r.viagemProtocolo && <span className="text-[10px] font-black text-[#FFD400]">🔗 {r.viagemProtocolo}</span>}
+          <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-white/10 text-slate-200">{monStageShort(r.situacaoMonitoramento)}</span>
+          <MonitoraBadges monitora={r.monitora} className="!ml-0" />
+        </div>
+        <div className="mt-1 text-sm font-bold text-slate-200 truncate">{r.cliente}</div>
+        <div className="mt-0.5 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{r.origem} → {r.destino}</span>
+          <span className="flex items-center gap-1"><User className="w-3 h-3" />{r.motorista || 'sem motorista'}</span>
+          {r.placa && <span className="font-mono font-bold text-slate-300">{r.placa}</span>}
+          <span>Entrega {brDay(r.entregaPrevistaIso)}</span>
+        </div>
+        {!!r.alertas.length && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {r.alertas.slice(0, 3).map((a, i) => (
+              <span key={i} className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${a.severity === 'alta' ? 'bg-red-500/20 text-red-300' : 'bg-orange-500/15 text-orange-300'}`}>{a.label}</span>
+            ))}
+            {r.alertas.length > 3 && <span className="text-[10px] font-black text-slate-500">+{r.alertas.length - 3}</span>}
+          </div>
+        )}
+      </div>
+      <div className="hidden sm:flex flex-col items-end justify-between text-right shrink-0">
+        {r.monitora.prioridade === 'URGENTE' && <Flame className="w-4 h-4 text-red-400" />}
+        <span className="text-[10px] text-slate-500 max-w-[150px] truncate">{r.ultimaLocalizacao || 'sem posição'}</span>
+        <span className="text-[10px] text-slate-600">{r.responsavel}</span>
+      </div>
+    </button>
+  );
+}
+
+function EmptyDetail() {
+  return (
+    <div className="rounded-3xl border border-dashed border-white/15 p-10 text-center">
+      <Radar className="w-10 h-10 mx-auto text-slate-600" />
+      <p className="mt-3 text-sm font-bold text-slate-400">Escolha um frete na fila</p>
+      <p className="text-xs text-slate-600">Tudo do frete, chapa, munk e lembretes aparecem aqui.</p>
+    </div>
+  );
+}
+
+function Info({ icon: Icon, label, children }: { icon: any; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2.5">
+      <Icon className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+      <div className="min-w-0">
+        <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">{label}</div>
+        <div className="text-sm text-slate-200 break-words">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onClose: () => void }) {
+  const setPrio = async (p: Prioridade) => {
+    try {
+      await req(`/api/monitora2xr/${r.id}/prioridade`, { prioridade: p });
+      onChanged();
+    } catch (e: any) {
+      alert(e.message);
+    }
+  };
+  return (
+    <div className="rounded-t-3xl xl:rounded-3xl bg-[#0E141B] border border-white/10 overflow-hidden">
+      <div className={`p-4 bg-gradient-to-br ${STAGE_TONE[r.situacaoMonitoramento] || 'from-slate-600 to-slate-800'} relative`}>
+        <button onClick={onClose} className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/20 text-white"><X className="w-4 h-4" /></button>
+        <div className="text-[10px] font-black uppercase tracking-widest text-white/70">{monStageLabel(r.situacaoMonitoramento)}</div>
+        <div className="text-xl font-black text-white">{r.protocol}</div>
+        <div className="text-sm font-bold text-white/90 truncate">{r.cliente}</div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {(['NORMAL', 'ALTA', 'URGENTE'] as Prioridade[]).map((p) => (
+            <button key={p} onClick={() => void setPrio(p)} className={`px-2 py-1 rounded-lg text-[10px] font-black ${(r.monitora.prioridade || 'NORMAL') === p ? 'bg-white text-slate-900' : 'bg-black/20 text-white/80 hover:bg-black/30'}`}>
+              {p === 'URGENTE' ? '🔥 Urgente' : p === 'ALTA' ? 'Alta' : 'Normal'}
+            </button>
+          ))}
+          <button onClick={() => go('fretes_ativos', r.id)} className="ml-auto px-2 py-1 rounded-lg text-[10px] font-black bg-black/25 text-white flex items-center gap-1"><ExternalLink className="w-3 h-3" /> Abrir no Fretes Ativos</button>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-4">
+        {!!r.alertas.length && (
+          <div className="space-y-1">
+            {r.alertas.map((a, i) => (
+              <div key={i} className={`flex items-center gap-2 text-xs font-bold rounded-xl px-3 py-2 ${a.severity === 'alta' ? 'bg-red-500/15 text-red-300' : 'bg-orange-500/10 text-orange-300'}`}><AlertTriangle className="w-3.5 h-3.5" /> {a.label}</div>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          {r.motoristaTelefone && <a href={`tel:${digits(r.motoristaTelefone)}`} className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-4 h-4" /> Ligar</a>}
+          {r.motoristaTelefone && <a href={wa(r.motoristaTelefone)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-4 h-4" /> WhatsApp</a>}
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Info icon={User} label="Motorista">{r.motorista || '—'}{r.motoristaTelefone && <div className="text-xs text-slate-400">{r.motoristaTelefone}</div>}</Info>
+          <Info icon={Truck} label="Veículo">{[r.placa, r.placaCarreta].filter(Boolean).join(' + ') || '—'}<div className="text-xs text-slate-400">{[r.veiculoNecessario, r.transportador].filter(Boolean).join(' · ')}</div></Info>
+          <Info icon={MapPin} label={`Coleta · ${brDay(r.dataColetaIso)} ${r.janelaColeta}`}>{r.origem}<div className="text-xs text-slate-400">{r.enderecoColeta}</div></Info>
+          <Info icon={MapPin} label={`Entrega · ${brDay(r.entregaPrevistaIso)} ${r.janelaEntrega}`}>{r.destino}<div className="text-xs text-slate-400">{r.enderecoEntrega}</div></Info>
+          <Info icon={Package} label="Carga">{r.tipoCarga || '—'}<div className="text-xs text-slate-400">{r.pesoKg ? `${r.pesoKg.toLocaleString('pt-BR')} kg` : ''}{r.volumes ? ` · ${r.volumes} vol.` : ''}</div></Info>
+          <Info icon={Radar} label="Última posição">{r.ultimaLocalizacao || '—'}<div className="text-xs text-slate-400">{r.ultimaLocalizacaoEm}</div></Info>
+        </div>
+        {!!r.documentosPendentes.length && <div className="flex items-center gap-2 text-xs font-bold rounded-xl px-3 py-2 bg-violet-500/15 text-violet-300"><FileWarning className="w-4 h-4" /> Aguardando: {r.documentosPendentes.join(', ')}</div>}
+        {r.orientacoes && <div className="text-xs text-slate-400 bg-white/[0.03] rounded-xl p-3 border border-white/5"><b className="text-slate-300">Orientações:</b> {r.orientacoes}</div>}
+
+        <ProgCard key={`c-${r.id}`} freightId={r.id} tipo="chapa" item={r.monitora.chapa} onChanged={onChanged} />
+        <ProgCard key={`m-${r.id}`} freightId={r.id} tipo="munk" item={r.monitora.munk} onChanged={onChanged} />
+        <Lembretes key={`l-${r.id}`} r={r} onChanged={onChanged} />
+
+        {!!r.historico.length && (
+          <div>
+            <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-2">Últimos registros</div>
+            <ol className="space-y-2 border-l border-white/10 ml-1">
+              {r.historico.map((h, i) => (
+                <li key={i} className="ml-3 relative">
+                  <span className="absolute -left-[15px] top-1.5 w-1.5 h-1.5 rounded-full bg-[#FFD400]" />
+                  <div className="text-xs text-slate-300">{h.texto}</div>
+                  <div className="text-[10px] text-slate-600">{h.em} · {h.por}</div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tipo: ProgTipo; item?: ProgItem; onChanged: () => void }) {
+  const [edit, setEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState(() => ({ status: item?.status || 'AGENDADO', local: item?.local || 'ENTREGA', quando: toLocalInput(item?.quandoIso), quantidade: String(item?.quantidade || ''), fornecedor: item?.fornecedor || '', contato: item?.contato || '', valor: item?.valorCentavos ? (item.valorCentavos / 100).toFixed(2).replace('.', ',') : '', obs: item?.obs || '' }));
+  const Icon = tipo === 'chapa' ? HardHat : Construction;
+  const badge = progBadge(tipo, item);
+  const send = async (body: any) => {
+    setBusy(true);
+    try {
+      await req(`/api/monitora2xr/${freightId}/programacao/${tipo}`, body);
+      setEdit(false);
+      onChanged();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const salvar = () =>
+    void send({ status: f.status, local: f.local, quandoIso: f.quando ? new Date(f.quando).toISOString() : '', quantidade: f.quantidade, fornecedor: f.fornecedor, contato: f.contato, valorCentavos: f.valor ? Math.round(Number(f.valor.replace(/\./g, '').replace(',', '.')) * 100) : 0, obs: f.obs });
+  const inp = 'w-full px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/10 text-xs text-white outline-none focus:border-[#FFD400]';
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+      <div className="flex items-center gap-2">
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${tipo === 'chapa' ? 'bg-[#FFD400]/15 text-[#FFD400]' : 'bg-sky-500/15 text-sky-300'}`}><Icon className="w-4 h-4" /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-black">{PROG_TIPO_LABEL[tipo]}</div>
+          <div className="text-[11px] text-slate-400 truncate">
+            {item ? `${PROG_STATUS_LABEL[item.status]} · ${item.local === 'COLETA' ? 'coleta' : 'entrega'}${item.quandoIso ? ` · ${when(item.quandoIso)}` : ''}` : 'Não precisa (ou ainda não programado)'}
+          </div>
+        </div>
+        {badge && <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-white/10">{badge.label}</span>}
+        <button onClick={() => setEdit((x) => !x)} className="px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-black hover:bg-white/15">{item ? 'Editar' : 'Programar'}</button>
+      </div>
+      {item && !edit && (item.fornecedor || item.contato || item.quantidade || item.obs) && (
+        <div className="mt-2 text-[11px] text-slate-400 space-y-0.5">
+          {(item.quantidade || item.fornecedor) && <div>{item.quantidade ? `${item.quantidade}x · ` : ''}{item.fornecedor}</div>}
+          {item.contato && <div>Contato: <a className="text-emerald-300 font-bold" href={wa(item.contato)} target="_blank" rel="noreferrer">{item.contato}</a></div>}
+          {item.obs && <div>{item.obs}</div>}
+          <div className="text-slate-600">{item.atualizadoEm} · {item.atualizadoPor}</div>
+        </div>
+      )}
+      {item && !edit && item.status !== 'CONCLUIDO' && item.status !== 'CANCELADO' && (
+        <div className="mt-2 flex gap-1.5">
+          {item.status !== 'CONFIRMADO' && item.quandoIso && <button disabled={busy} onClick={() => void send({ ...item, status: 'CONFIRMADO' })} className="flex-1 py-1.5 rounded-lg bg-sky-500/20 text-sky-200 text-[11px] font-black">Confirmar</button>}
+          <button disabled={busy} onClick={() => void send({ ...item, status: 'CONCLUIDO' })} className="flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-200 text-[11px] font-black flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" /> Feito</button>
+        </div>
+      )}
+      {edit && (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <select className={inp} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as any })}>{PROG_STATUS.map((s) => <option key={s} value={s}>{PROG_STATUS_LABEL[s]}</option>)}</select>
+          <select className={inp} value={f.local} onChange={(e) => setF({ ...f, local: e.target.value as any })}><option value="COLETA">Na coleta</option><option value="ENTREGA">Na entrega</option></select>
+          <input type="datetime-local" className={`${inp} col-span-2`} value={f.quando} onChange={(e) => setF({ ...f, quando: e.target.value })} />
+          <input className={inp} placeholder={tipo === 'chapa' ? 'Qtd. de chapas' : 'Qtd. de munks'} inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: e.target.value.replace(/\D/g, '') })} />
+          <input className={inp} placeholder="Valor combinado (R$)" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value.replace(/[^\d.,]/g, '') })} />
+          <input className={inp} placeholder={tipo === 'chapa' ? 'Quem fornece (equipe/empresa)' : 'Empresa do munk'} value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
+          <input className={inp} placeholder="Telefone de contato" value={f.contato} onChange={(e) => setF({ ...f, contato: e.target.value })} />
+          <input className={`${inp} col-span-2`} placeholder="Observação" value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} />
+          <div className="col-span-2 flex gap-2">
+            {item && <button disabled={busy} onClick={() => confirm(`Remover ${PROG_TIPO_LABEL[tipo]} da programação?`) && void send({ remover: true })} className="px-3 py-1.5 rounded-lg text-[11px] font-black text-red-300 hover:bg-red-500/10"><Trash2 className="w-3.5 h-3.5" /></button>}
+            <button onClick={() => setEdit(false)} className="ml-auto px-3 py-1.5 rounded-lg text-[11px] font-black text-slate-400">Cancelar</button>
+            <button disabled={busy} onClick={salvar} className="px-4 py-1.5 rounded-lg bg-[#FFD400] text-[#070B10] text-[11px] font-black flex items-center gap-1">{busy && <Loader2 className="w-3 h-3 animate-spin" />} Salvar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const QUICK = [
+  { l: '+30 min', m: 30 },
+  { l: '+1 h', m: 60 },
+  { l: '+2 h', m: 120 },
+  { l: 'Amanhã 8h', m: -1 },
+];
+
+function Lembretes({ r, onChanged }: { r: Row; onChanged: () => void }) {
+  const [texto, setTexto] = useState('');
+  const [quando, setQuando] = useState(() => toLocalInput(new Date(Date.now() + 3600_000).toISOString()));
+  const [busy, setBusy] = useState(false);
+  const list = r.monitora.lembretes || [];
+  const add = async () => {
+    setBusy(true);
+    try {
+      await req(`/api/monitora2xr/${r.id}/lembretes`, { texto, quandoIso: new Date(quando).toISOString() });
+      setTexto('');
+      onChanged();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const act = async (lid: string, body: any) => {
+    try {
+      await req(`/api/monitora2xr/${r.id}/lembretes/${lid}`, body);
+      onChanged();
+    } catch (e: any) {
+      alert(e.message);
+    }
+  };
+  const quick = (m: number) => {
+    const d = new Date();
+    if (m < 0) {
+      d.setDate(d.getDate() + 1);
+      d.setHours(8, 0, 0, 0);
+    } else d.setMinutes(d.getMinutes() + m);
+    setQuando(toLocalInput(d.toISOString()));
+  };
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <div className="w-8 h-8 rounded-xl bg-orange-500/15 text-orange-300 flex items-center justify-center"><Bell className="w-4 h-4" /></div>
+        <div className="text-sm font-black flex-1">Lembretes</div>
+        <span className="text-[10px] text-slate-500">{list.filter((l) => !l.feito).length} pendente(s)</span>
+      </div>
+      <div className="space-y-1.5">
+        {list.map((l) => {
+          const late = !l.feito && Date.parse(l.quandoIso) < Date.now();
+          return (
+            <div key={l.id} className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 ${l.feito ? 'opacity-50' : late ? 'bg-orange-500/15' : 'bg-black/20'}`}>
+              <button onClick={() => void act(l.id, { feito: !l.feito })} className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${l.feito ? 'bg-emerald-500 border-emerald-500' : 'border-white/30'}`}>{l.feito && <Check className="w-3 h-3 text-white" />}</button>
+              <div className="min-w-0 flex-1">
+                <div className={`text-xs ${l.feito ? 'line-through text-slate-500' : 'text-slate-200'}`}>{l.texto}</div>
+                <div className={`text-[10px] ${late ? 'text-orange-300 font-bold' : 'text-slate-500'}`}>{when(l.quandoIso)} · {l.criadoPor}</div>
+              </div>
+              <button onClick={() => void act(l.id, { remover: true })} className="p-1 text-slate-600 hover:text-red-300"><Trash2 className="w-3.5 h-3.5" /></button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 space-y-1.5">
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && texto.trim().length > 1 && void add()} placeholder="Ex.: Ligar para o motorista confirmar a chegada" className="w-full px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/10 text-xs text-white outline-none focus:border-[#FFD400]" />
+        <div className="flex flex-wrap gap-1.5 items-center">
+          {QUICK.map((x) => <button key={x.l} onClick={() => quick(x.m)} className="px-2 py-1 rounded-md bg-white/5 text-[10px] font-black text-slate-300 hover:bg-white/10">{x.l}</button>)}
+          <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="px-2 py-1 rounded-md bg-black/30 border border-white/10 text-[10px] text-white" />
+          <button disabled={busy || texto.trim().length < 2} onClick={() => void add()} className="ml-auto px-3 py-1 rounded-md bg-[#FFD400] text-[#070B10] text-[10px] font-black disabled:opacity-40">Adicionar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgendaView({ items, onOpen }: { items: { at: number; tipo: 'chapa' | 'munk' | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[]; onOpen: (id: string) => void }) {
+  const groups = useMemo(() => {
+    const m = new Map<string, typeof items>();
+    for (const it of items) {
+      const k = it.late ? 'Atrasados' : new Date(it.at).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: '2-digit' });
+      m.set(k, [...(m.get(k) || []), it]);
+    }
+    return [...m.entries()];
+  }, [items]);
+  const ICON = { chapa: HardHat, munk: Construction, lembrete: Bell };
+  const TONE = { chapa: 'bg-[#FFD400]/15 text-[#FFD400]', munk: 'bg-sky-500/15 text-sky-300', lembrete: 'bg-orange-500/15 text-orange-300' };
+  if (!items.length)
+    return (
+      <div className="py-20 text-center">
+        <CalendarClock className="w-10 h-10 mx-auto text-slate-600" />
+        <p className="mt-3 text-sm font-bold text-slate-400">Nada programado.</p>
+        <p className="text-xs text-slate-600">Programe chapa, munk ou lembretes no detalhe de cada frete.</p>
+      </div>
+    );
+  return (
+    <div className="px-4 sm:px-6 py-5 space-y-5 max-w-4xl">
+      {groups.map(([k, list]) => (
+        <div key={k}>
+          <div className={`text-xs font-black uppercase tracking-wider mb-2 ${k === 'Atrasados' ? 'text-red-400' : 'text-slate-400'}`}>{k}</div>
+          <div className="space-y-2">
+            {list.map((it, i) => {
+              const Icon = ICON[it.tipo];
+              return (
+                <button key={i} onClick={() => onOpen(it.row.id)} className={`w-full flex items-center gap-3 rounded-2xl border p-3 text-left transition ${it.late ? 'border-red-500/40 bg-red-500/[0.06]' : 'border-white/10 bg-white/[0.03] hover:border-white/25'}`}>
+                  <div className="w-14 text-center shrink-0">
+                    <div className="text-lg font-black tabular-nums">{new Date(it.at).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</div>
+                  </div>
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${TONE[it.tipo]}`}><Icon className="w-4 h-4" /></div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-slate-100 truncate">{it.texto}</div>
+                    <div className="text-[11px] text-slate-400 truncate">{it.row.protocol} · {it.row.cliente} · {it.row.motorista || 'sem motorista'}</div>
+                  </div>
+                  <span className="text-[10px] font-black px-2 py-1 rounded-lg bg-white/10 shrink-0">{it.status}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

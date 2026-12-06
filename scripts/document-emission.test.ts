@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ciotRequired, emissionPendingDocs, isEmissionComplete, newEmissionRecord, validateEmissionInput, formatWait } from '../src/lib/documentEmission';
+import { ciotRequired, needsBaixa, emissionPendingDocs, isEmissionComplete, newEmissionRecord, validateEmissionInput, formatWait } from '../src/lib/documentEmission';
 import { hasPagePermission, resolveAccessProfileFromSector } from '../src/lib/permissions';
 import { boardStatus } from '../src/lib/tvBoardStatus';
 
@@ -44,4 +44,20 @@ test('Painel TV: frete carregado aguardando documentos', () => {
   const s = boardStatus({ situacao: 'LIBERADO_MONITORAMENTO', monitoramento: 'AGUARDANDO_EMISSAO', ocorrenciasAbertas: 0 });
   assert.equal(s.label, 'Aguardando documentos');
   assert.equal(s.tone, 'pickup');
+});
+
+test('Baixa: só depois da entrega, com CT-e ou MDF-e emitido, e uma vez só', () => {
+  const e = newEmissionRecord({ ...base, modalidade: 'FROTA_PROPRIA' });
+  e.docs.CTE = { status: 'EMITIDO', numero: '10' };
+  assert.equal(needsBaixa(e, 'CARREGADO_EM_TRANSPORTE'), false, 'antes da entrega não há baixa');
+  e.docs.MDFE = { status: 'EMITIDO', numero: '20' };
+  assert.equal(needsBaixa(e, 'CARREGADO_EM_TRANSPORTE'), false);
+  assert.equal(needsBaixa(e, 'ENTREGUE'), true);
+  assert.equal(needsBaixa(e, 'FINALIZADO'), true);
+  e.baixa = { feitaEmIso: base.iso, feitaEmFormatado: base.formatted, feitaPorId: 'emi', feitaPorNome: 'Emissão' };
+  assert.equal(needsBaixa(e, 'FINALIZADO'), false, 'baixa já registrada');
+  const dispensados = newEmissionRecord({ ...base, modalidade: 'FROTA_PROPRIA' });
+  dispensados.docs.CTE = { status: 'DISPENSADO', motivo: 'Sem CT-e' };
+  dispensados.docs.MDFE = { status: 'DISPENSADO', motivo: 'Municipal' };
+  assert.equal(needsBaixa(dispensados, 'ENTREGUE'), false, 'nada emitido, nada a encerrar');
 });

@@ -137,7 +137,6 @@
 .tvb-row.is-clickable:hover{background:rgba(255,212,0,.06)!important}
 .tvb-row.is-selected{background:rgba(255,212,0,.12)!important;box-shadow:inset 0 0 0 2px rgba(255,212,0,.7)}
 .tvb-actions button.is-on{background:rgba(255,212,0,.2);border-color:#FFD400;color:#FFD400}
-.tvb-wx{overflow-y:auto;scrollbar-width:thin}
 
 /* Situação do veículo (manda para a oficina da animação) */
 .tvb-info-veh{display:flex;flex-direction:column;gap:6px}
@@ -151,3 +150,41 @@
 .tvb-veh-btn.is-on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent);color:#fff;box-shadow:0 0 12px -3px var(--c)}
 .tvb-veh-btn:disabled{opacity:.6;cursor:wait}
 .tvb-veh-err{color:#fca5a5;font-size:calc(var(--fs) * .62);font-weight:700}
+
+/* Viagem consolidada: selo abaixo do protocolo */
+.tvb-prog{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:6px;font-size:calc(var(--fs) * .55);font-weight:900;letter-spacing:.03em;background:rgba(255,255,255,.08);color:#e2e8f0}
+.tvb-prog--red{background:rgba(239,68,68,.22);color:#fca5a5}.tvb-prog--amber{background:rgba(255,212,0,.18);color:#FFD400}.tvb-prog--blue{background:rgba(56,189,248,.18);color:#7dd3fc}.tvb-prog--green{background:rgba(16,185,129,.18);color:#6ee7b7}
+.tvb-trip{display:block;margin-top:2px;font-size:calc(var(--fs) * .62);font-weight:900;color:#FFD400;letter-spacing:.04em}
+
+/* Janela única do frete escolhido: larga, em 3 colunas, sem barra de rolagem */
+.tvb-scene-count{position:absolute;left:14px;bottom:10px;z-index:6;display:inline-flex;align-items:center;gap:6px;padding:.3em .8em;border-radius:99px;background:rgba(5,7,13,.6);backdrop-filter:blur(6px);color:#e2e8f0;font-size:calc(var(--fs) * .66);font-weight:800;border:1px solid rgba(255,255,255,.12)}
+.tvb-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:3vh 3vw;background:rgba(2,4,10,.6);backdrop-filter:blur(4px);animation:tvb-modal-in .25s ease-out}
+@keyframes tvb-modal-in{from{opacity:0}to{opacity:1}}
+.tvb-card{position:relative;width:min(1200px,100%);display:flex;flex-direction:column;gap:calc(var(--fs) * .8);padding:calc(var(--fs) * 1.1) calc(var(--fs) * 1.3);border-radius:24px;background:linear-gradient(160deg,rgba(11,18,32,.97),rgba(17,26,46,.96));border:1.5px solid rgba(255,255,255,.16);box-shadow:0 40px 90px -30px #000;color:#fff;animation:tvb-card-in .35s cubic-bezier(.2,.9,.2,1)}
+@keyframes tvb-card-in{from{transform:translateY(18px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.tvb-card-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:calc(var(--fs) * .9)}
+.tvb-card-logo{display:grid;place-items:center;padding:6px 10px;border-radius:12px;background:#fff}
+.tvb-card .tvb-wx-close{position:static;width:42px;height:42px;border-radius:12px}
+.tvb-card-title{display:flex;flex-direction:column;min-width:0}
+.tvb-card-title .tvb-wx-proto{font-size:calc(var(--fs) * .9)}
+.tvb-card-title strong{font-size:calc(var(--fs) * 1.65);font-weight:900;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tvb-card-title small{font-size:calc(var(--fs) * .95);color:#cbd5e1;font-weight:700}
+.tvb-card-status{font-size:calc(var(--fs) * .95)}
+.tvb-card-progress{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;font-size:calc(var(--fs) * .78);color:#94a3b8;font-weight:800}
+.tvb-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--fs) * .7)}
+.tvb-card .tvb-info-block{padding:calc(var(--fs) * .8) calc(var(--fs) * .95);gap:5px;border-radius:16px}
+.tvb-card .tvb-info-block small{font-size:calc(var(--fs) * .66)}
+.tvb-card .tvb-info-block b{font-size:calc(var(--fs) * 2.1)}
+.tvb-card .tvb-info-block b.tvb-info-name{font-size:calc(var(--fs) * 1.3);white-space:normal;line-height:1.15}
+.tvb-card .tvb-info-block span{font-size:calc(var(--fs) * .85)}
+.tvb-card .tvb-info-block .tvb-info-sub{font-size:calc(var(--fs) * .7)}
+.tvb-card-foot{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.tvb-card-foot .tvb-info-veh{flex:1;min-width:280px}
+.tvb-card-foot .tvb-veh-btn{font-size:calc(var(--fs) * .78);padding:.6em .3em}
+.tvb-card-foot .tvb-info-shop{font-size:calc(var(--fs) * .8)}
+.tvb-card-auto{margin-left:auto;font-size:calc(var(--fs) * .62);color:#64748b;font-weight:700}
+@media(max-width:900px){.tvb-card-grid{grid-template-columns:1fr 1fr}.tvb-card-head{grid-template-columns:minmax(0,1fr) auto}.tvb-card-logo,.tvb-card-status{display:none}}
+@media(max-width:600px){.tvb-modal{align-items:flex-start;overflow-y:auto}.tvb-card-grid{grid-template-columns:1fr}}
+.tvb-card{--c:#FFD400}
+.tvb-card.tvb-info--route{--c:#34d399}.tvb-card.tvb-info--pickup{--c:#fbbf24}.tvb-card.tvb-info--prep{--c:#60a5fa}.tvb-card.tvb-info--deal{--c:#94a3b8}.tvb-card.tvb-info--done{--c:#2dd4bf}.tvb-card.tvb-info--alert{--c:#f87171}
+.tvb-card .tvb-track{margin-top:0;height:8px}

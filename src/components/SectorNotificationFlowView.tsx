@@ -18,15 +18,20 @@ import {
   ListOrdered,
   Users,
   X,
+  FileCheck2,
+  Radio,
+  ArrowRight,
 } from 'lucide-react';
 import type { Employee, MenuSection } from '../types';
 import { RodovarLogo } from './RodovarLogo';
 import { getAuthHeaders } from '../lib/serverApi';
+import { onRealtimeStatus, subscribeRealtime, type RealtimeStatus } from '../lib/realtimeEvents';
 
 interface FlowSummary {
   comercial: { emNegociacao: number };
   expedicao: { naFila: number; emPreparacao: number; devolvidos: number };
   monitoramento: { aguardandoColeta: number; emTransporte: number; ocorrenciasAbertas: number };
+  emissao?: { aguardandoDocumentos: number; baixasPendentes: number };
   financeiro: { adiantamentosPendentes: number; saldosPendentes: number; requisicoesAbertas: number };
   diretoria: { autorizacoesPendentes: number };
   rh: { chamadosAbertos: number };
@@ -87,7 +92,7 @@ export function SectorNotificationFlowView({
       await onToggleEconomicMode(!economicMode);
       setToggleNotice(
         !economicMode
-          ? 'Modo Econômico ativado: o sino passa a atualizar a cada 1 minuto.'
+          ? 'Modo Econômico ativado: os avisos continuam ao vivo e a conferência extra passa a 1 minuto.'
           : 'Modo Econômico desativado pelo Administrador.'
       );
       setTimeout(() => setToggleNotice(null), 5000);
@@ -122,11 +127,24 @@ export function SectorNotificationFlowView({
     }, 60_000);
     const onFocus = () => void loadFlow();
     window.addEventListener('focus', onFocus);
+    // Tempo real: qualquer frete que muda de etapa ou aviso novo atualiza os números na hora
+    let rt: number | undefined;
+    const onLive = () => {
+      window.clearTimeout(rt);
+      rt = window.setTimeout(() => void loadFlow(), 300);
+    };
+    const offFlow = subscribeRealtime('fluxo', onLive);
+    const offNotif = subscribeRealtime('notificacao', onLive);
     return () => {
       window.clearInterval(t);
+      window.clearTimeout(rt);
+      offFlow();
+      offNotif();
       window.removeEventListener('focus', onFocus);
     };
   }, [loadFlow]);
+  const [live, setLive] = useState<RealtimeStatus>('offline');
+  useEffect(() => onRealtimeStatus(setLive), []);
 
   const f = flow;
   const sectors: SectorCard[] = [
@@ -157,7 +175,17 @@ export function SectorNotificationFlowView({
         { label: 'ocorrências', value: f?.monitoramento.ocorrenciasAbertas || 0, alert: true },
       ],
       does: ['Atualiza localização e status', 'Informa o CT-e e registra ocorrências', 'Anexa o canhoto e finaliza a entrega'],
-      notifies: 'Financeiro (saldo) e Comercial', sections: ['fretes_ativos'], target: 'fretes_ativos', cta: 'Ver Fretes Ativos',
+      notifies: 'Emissão (carregado), Financeiro (saldo) e Comercial', sections: ['fretes_ativos'], target: 'fretes_ativos', cta: 'Ver Fretes Ativos',
+    },
+    {
+      id: 'emissao', title: 'Emissão de Documentos', role: 'Emite e dá baixa', icon: FileCheck2,
+      color: '#0891B2', dark: '#164E63', bg: '#ECFEFF', border: '#A5F3FC',
+      counts: [
+        { label: 'aguardando documentos', value: f?.emissao?.aguardandoDocumentos || 0, alert: true },
+        { label: 'baixas pendentes', value: f?.emissao?.baixasPendentes || 0 },
+      ],
+      does: ['Emite CT-e, MDF-e e CIOT do frete carregado', 'Libera a viagem quando os documentos ficam prontos', 'Dá baixa no CT-e e encerra o MDF-e após a entrega'],
+      notifies: 'Monitoramento (pode viajar) e Financeiro', sections: ['emissao_documentos'], target: 'emissao_documentos', cta: 'Ver Emissão',
     },
     {
       id: 'financeiro', title: 'Financeiro', role: 'Paga e conclui', icon: Coins,
@@ -198,7 +226,7 @@ export function SectorNotificationFlowView({
               Fluxo de Notificações entre Setores
             </h1>
             <p className="text-xs sm:text-sm text-gray-400 font-medium">
-              Avisos automáticos entre Comercial, Expedição, Monitoramento, Financeiro, Diretoria e RH
+              Avisos automáticos e ao vivo entre Comercial, Expedição, Monitoramento, Emissão, Financeiro, Diretoria e RH
             </p>
           </div>
         </div>
@@ -231,8 +259,8 @@ export function SectorNotificationFlowView({
             </div>
             <p className={`text-[11px] font-medium ${economicMode ? 'text-[#A7F3D0]' : 'text-[#FDE68A]'}`}>
               {economicMode
-                ? 'Sino atualizado a cada 1 minuto, com menos consumo do servidor.'
-                : 'Sino atualizado a cada 20 segundos.'}
+                ? 'Avisos chegam ao vivo; conferência extra a cada 1 minuto.'
+                : 'Avisos chegam ao vivo; conferência extra a cada 20 segundos.'}
             </p>
           </div>
 
@@ -292,10 +320,35 @@ export function SectorNotificationFlowView({
             </div>
           </div>
           <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-bold ${live === 'conectado' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : live === 'conectando' ? 'bg-amber-50 border-amber-200 text-amber-700' : 'bg-gray-50 border-gray-200 text-gray-500'}`} title="Conexão em tempo real com o servidor">
+              <Radio className={`w-3.5 h-3.5 ${live === 'conectado' ? 'animate-pulse' : ''}`} />
+              {live === 'conectado' ? 'Ao vivo' : live === 'conectando' ? 'Conectando…' : 'Atualização a cada minuto'}
+            </span>
             {flowError ? <span className="text-red-600">{flowError}</span> : flow ? <span>Atualizado às {new Date(flow.geradoEmIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span> : <span>Carregando…</span>}
             <button type="button" onClick={() => void loadFlow()} className="px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 font-bold text-[#15191D]">Atualizar</button>
           </div>
         </div>
+
+        {/* Trilha do frete com os números de agora */}
+        <ol className="flex items-stretch gap-1.5 overflow-x-auto pb-1" aria-label="Caminho do frete entre os setores">
+          {[
+            { k: 'Comercial', v: f?.comercial.emNegociacao, c: '#2563EB', t: 'fretes_comercial' },
+            { k: 'Expedição', v: f ? f.expedicao.naFila + f.expedicao.emPreparacao : undefined, c: '#CA8A04', t: 'fretes_expedicao' },
+            { k: 'Coleta', v: f?.monitoramento.aguardandoColeta, c: '#16A34A', t: 'fretes_ativos' },
+            { k: 'Emissão', v: f?.emissao?.aguardandoDocumentos, c: '#0891B2', t: 'emissao_documentos' },
+            { k: 'Em viagem', v: f?.monitoramento.emTransporte, c: '#15803D', t: 'fretes_ativos' },
+            { k: 'Financeiro', v: f ? f.financeiro.adiantamentosPendentes + f.financeiro.saldosPendentes : undefined, c: '#9333EA', t: 'financeiro' },
+            { k: 'Concluídos hoje', v: f?.concluidosHoje, c: '#0F172A', t: '' },
+          ].map((st, i, arr) => (
+            <li key={st.k} className="flex items-center gap-1.5 shrink-0">
+              <button type="button" disabled={!st.t} onClick={() => st.t && navigate(st.t as MenuSection)} className="min-w-[108px] text-left rounded-xl border border-gray-200 bg-white hover:border-gray-400 disabled:hover:border-gray-200 px-3 py-2 transition" style={{ boxShadow: `inset 0 3px 0 ${st.c}` }}>
+                <span className="block text-[11px] font-bold text-gray-500">{st.k}</span>
+                <strong className="block text-xl font-black tabular-nums" style={{ color: st.c }}>{flow ? st.v ?? 0 : '–'}</strong>
+              </button>
+              {i < arr.length - 1 && <ArrowRight className="w-4 h-4 text-gray-300 shrink-0" aria-hidden="true" />}
+            </li>
+          ))}
+        </ol>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
           {sectors.map((sec) => {
@@ -368,62 +421,29 @@ export function SectorNotificationFlowView({
             </div>
 
             {/* Vertical timeline connected with dashed border */}
-            <div className="relative pl-6 space-y-7 before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:border-l-2 before:border-dashed before:border-[#FFD400]">
-              {/* Event 1: Comercial */}
-              <div className="relative">
-                <div className="absolute -left-6 top-0 w-7 h-7 rounded-full bg-blue-100 border-2 border-white flex items-center justify-center text-blue-600 shadow-sm">
-                  <Truck className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-black text-[#15191D]">1. Comercial</span>
-                  <span className="text-xs font-mono font-bold text-gray-400">10:15</span>
-                </div>
-                <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
-                  Frete RDV-4587 contratado; Ana (Expedição) recebe o aviso.
-                </p>
-              </div>
-
-              {/* Event 2: Expedição */}
-              <div className="relative">
-                <div className="absolute -left-6 top-0 w-7 h-7 rounded-full bg-amber-100 border-2 border-white flex items-center justify-center text-amber-600 shadow-sm">
-                  <Building2 className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-black text-[#15191D]">2. Expedição</span>
-                  <span className="text-xs font-mono font-bold text-gray-400">11:02</span>
-                </div>
-                <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
-                  Documentos anexados, videochamada feita e frete liberado. Financeiro recebe o aviso do adiantamento.
-                </p>
-              </div>
-
-              {/* Event 3: Monitoramento */}
-              <div className="relative">
-                <div className="absolute -left-6 top-0 w-7 h-7 rounded-full bg-green-100 border-2 border-white flex items-center justify-center text-green-600 shadow-sm">
-                  <MapPin className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-black text-[#15191D]">3. Monitoramento</span>
-                  <span className="text-xs font-mono font-bold text-gray-400">14:37</span>
-                </div>
-                <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
-                  Canhoto anexado e entrega finalizada. Financeiro recebe o aviso do saldo.
-                </p>
-              </div>
-
-              {/* Event 4: Financeiro */}
-              <div className="relative">
-                <div className="absolute -left-6 top-0 w-7 h-7 rounded-full bg-purple-100 border-2 border-white flex items-center justify-center text-purple-600 shadow-sm">
-                  <Coins className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-black text-[#15191D]">4. Financeiro</span>
-                  <span className="text-xs font-mono font-bold text-gray-400">15:10</span>
-                </div>
-                <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">
-                  Adiantamento e saldo pagos com comprovante. Frete encerrado.
-                </p>
-              </div>
+            <div className="relative pl-6 space-y-5 before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:border-l-2 before:border-dashed before:border-[#FFD400]">
+              {[
+                { n: '1. Comercial', h: '10:15', t: 'Frete RDV-4587 contratado; a Expedição recebe o aviso.', icon: Truck, cls: 'bg-blue-100 text-blue-600' },
+                { n: '2. Expedição', h: '11:02', t: 'Motorista e documentos conferidos, frete liberado. Monitoramento e Financeiro (adiantamento) são avisados.', icon: Building2, cls: 'bg-amber-100 text-amber-600' },
+                { n: '3. Monitoramento', h: '13:20', t: 'Caminhão carregado. A Emissão recebe o aviso para emitir CT-e, MDF-e e CIOT.', icon: MapPin, cls: 'bg-green-100 text-green-600' },
+                { n: '4. Emissão de Documentos', h: '13:48', t: 'Documentos emitidos. O Monitoramento é avisado e a viagem começa.', icon: FileCheck2, cls: 'bg-cyan-100 text-cyan-700' },
+                { n: '5. Monitoramento', h: '18:37', t: 'Canhoto anexado e entrega finalizada. Emissão (baixa) e Financeiro (saldo) são avisados.', icon: MapPin, cls: 'bg-green-100 text-green-600' },
+                { n: '6. Financeiro', h: '19:10', t: 'Saldo pago com comprovante. Frete encerrado.', icon: Coins, cls: 'bg-purple-100 text-purple-600' },
+              ].map((ev) => {
+                const EvIcon = ev.icon;
+                return (
+                  <div key={ev.n} className="relative">
+                    <div className={`absolute -left-6 top-0 w-7 h-7 rounded-full border-2 border-white flex items-center justify-center shadow-sm ${ev.cls}`}>
+                      <EvIcon className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-black text-[#15191D]">{ev.n}</span>
+                      <span className="text-xs font-mono font-bold text-gray-400">{ev.h}</span>
+                    </div>
+                    <p className="text-xs text-gray-600 mt-0.5 leading-relaxed">{ev.t}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -587,7 +607,7 @@ export function SectorNotificationFlowView({
               </div>
               <div className="flex items-start gap-2.5">
                 <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-                <span>Baixo consumo no Neon e Vercel</span>
+                <span>Baixo consumo do servidor</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
@@ -595,7 +615,7 @@ export function SectorNotificationFlowView({
               </div>
               <div className="flex items-start gap-2.5">
                 <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-                <span>Avisos em tempo quase real (sino a cada 20s ou 1 min)</span>
+                <span>Avisos em tempo real: chegam no sino no momento da ação</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
@@ -625,7 +645,7 @@ export function SectorNotificationFlowView({
                 </button>
               </div>
               <p className="text-xs text-gray-700 leading-relaxed font-medium">
-                A notificação é criada no momento da ação (contratar, liberar, finalizar, pagar, autorizar). Ela chega no sino de quem precisa agir e respeita as permissões de cada pessoa. Mensagens diretas ficam na página Mensagens.
+                A notificação é criada no momento da ação (contratar, liberar, carregar, emitir, finalizar, pagar, autorizar) e o servidor avisa o navegador na hora, por uma conexão ao vivo. Ela chega no sino de quem precisa agir e respeita as permissões de cada pessoa. Se a conexão cair, o sino confere sozinho a cada 20 segundos (ou 1 minuto no modo econômico).
               </p>
             </div>
           )}

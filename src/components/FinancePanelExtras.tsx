@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { Check, Copy, MapPin, Truck } from 'lucide-react';
 import type { FreightRecord } from '../types';
 import { CarrierBrandLogo, getUnitShortTag } from '../lib/carrierLogos';
@@ -37,6 +38,7 @@ export function FinancePanelHeader({ order }: { order: FreightRecord }) {
           <span className="px-2 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[10px] whitespace-nowrap">
             {getUnitShortTag(order.unidadeOperacional)}
           </span>
+          <UnitUnavailableBadge unit={order.unidadeOperacional} compact />
           <span className={`px-2 py-0.5 rounded-full border text-[11px] font-extrabold whitespace-nowrap ${st.cls}`}>{st.label}</span>
         </div>
         <p className="!m-0 font-bold text-zinc-800">{order.cliente}</p>

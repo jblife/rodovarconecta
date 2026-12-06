@@ -215,6 +215,7 @@ export function financialProjection(
   return {
     id: f.id,
     code: f.protocol,
+    viagemProtocolo: f.viagemProtocolo || undefined,
     createdAtIso: f.createdAtIso,
     createdAtDate: new Date(f.createdAtIso).toLocaleDateString('pt-BR', {
       timeZone: 'America/Bahia',

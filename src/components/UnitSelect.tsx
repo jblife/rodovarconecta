@@ -1,6 +1,6 @@
 // Seletor de unidade (filial) alimentado pelo cadastro de Unidades da Administração.
 import React from 'react';
-import { useOperationalUnits } from '../lib/operationalUnits';
+import { isUnitUnavailable, useOperationalUnits } from '../lib/operationalUnits';
 
 interface Props {
   value: string;
@@ -17,7 +17,7 @@ export function UnitSelect({ value, onChange, className, id, disabled, showSigla
   const known = units.some((u) => u.nome === value);
   return (
     <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={className}>
-      {!known && value && <option value={value}>{value}</option>}
+      {!known && value && <option value={value}>{value}{isUnitUnavailable(value) ? ' — filial indisponível' : ''}</option>}
       {units.map((u) => (
         <option key={u.id} value={u.nome}>
           {u.nome}

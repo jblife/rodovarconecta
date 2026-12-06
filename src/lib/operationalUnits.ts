@@ -13,7 +13,11 @@ export interface OperationalUnitRecord {
   endereco: string;
   telefone: string;
   logoDataUrl: string;
+  fotoDataUrl?: string;
   ativo: boolean;
+  removida?: boolean;
+  removidaEmIso?: string;
+  removidaPor?: string;
   atualizadoEmIso?: string;
   atualizadoPor?: string;
 }
@@ -36,6 +40,15 @@ export function findUnit(value?: string | null): OperationalUnitRecord | undefin
   if (!value) return undefined;
   const v = value.trim().toLowerCase();
   return cache.find((u) => u.nome.toLowerCase() === v || u.sigla.toLowerCase() === v || u.id === value);
+}
+
+export const UNIT_UNAVAILABLE_LABEL = 'FILIAL INDISPONÍVEL NO FRETE VINCULADO';
+
+/** true quando o frete aponta para uma filial que foi removida da Administração. */
+export function isUnitUnavailable(value?: string | null): boolean {
+  if (!value) return false;
+  const v = value.trim().toLowerCase();
+  return cache.some((u) => u.removida && u.nome.toLowerCase() === v);
 }
 
 export function loadOperationalUnits(force = false): Promise<void> {
@@ -66,5 +79,17 @@ export function useOperationalUnits(includeInactive = false) {
     void loadOperationalUnits();
     return () => window.removeEventListener(EVENT, sync);
   }, []);
-  return { units: includeInactive ? units : units.filter((u) => u.ativo), canManage, reload: () => loadOperationalUnits(true) };
+  return { units: includeInactive ? units : units.filter((u) => u.ativo && !u.removida), canManage, reload: () => loadOperationalUnits(true) };
+}
+
+/** Re-renderiza quando a lista de filiais muda (para o aviso de filial indisponível aparecer na hora). */
+export function useUnitsVersion(): number {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const sync = () => setV((n) => n + 1);
+    window.addEventListener(EVENT, sync);
+    void loadOperationalUnits();
+    return () => window.removeEventListener(EVENT, sync);
+  }, []);
+  return v;
 }

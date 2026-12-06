@@ -31,6 +31,7 @@ import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
 import { buildLocationMapUrl } from '../lib/locationMap';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import './ClientesView.css';
+import { CustomerDuplicatesPanel } from './clientes/CustomerDuplicatesPanel';
 
 /* ------------------------------------------------------------------ tipos */
 interface FreightRow {
@@ -78,6 +79,7 @@ interface Customer {
   ultimaAtividadeIso: string;
   status: 'EM_ROTA' | 'ATIVO' | 'INATIVO';
   temCapa: boolean;
+  capaVersao?: string;
   ultimoFrete: FreightRow | null;
   ultimaEntrega: FreightRow | null;
   faturamentoCentavos: number | null;
@@ -171,7 +173,7 @@ function useAuthBlobUrl(url: string | null) {
 
 /* ------------------------------------------------------------------ peças visuais */
 function CustomerCoverArt({ customer, tall = false }: { customer: Customer; tall?: boolean }) {
-  const src = useAuthBlobUrl(customer.temCapa ? `/api/clientes/${encodeURIComponent(customer.key)}/capa` : null);
+  const src = useAuthBlobUrl(customer.temCapa ? `/api/clientes/${encodeURIComponent(customer.key)}/capa?v=${encodeURIComponent(customer.capaVersao || '1')}` : null);
   const h = hue(customer.nome);
   return (
     <div className={`cv-cover ${tall ? 'cv-cover--tall' : ''}`} style={{ ['--h' as string]: h }}>
@@ -229,9 +231,9 @@ function TrackingCard({ f }: { f: FreightRow }) {
           <ShareTrackingButton freightId={f.id} protocol={f.protocol} destino={f.destino} />
         </span>
       </div>
-      <ol className="cv-steps">
+      <ol className="cv-steps" style={{ ['--p' as any]: `${(idx / (STEPS.length - 1)) * 86}%` }} aria-label={`Etapa ${idx + 1} de ${STEPS.length}`}>
         {STEPS.map((s, i) => (
-          <li key={s.key} className={i < idx ? 'is-done' : i === idx ? 'is-now' : ''}>
+          <li key={s.key} className={i < idx || (i === idx && i === STEPS.length - 1) ? 'is-done' : i === idx ? 'is-now' : ''} aria-current={i === idx ? 'step' : undefined}>
             <span />
             <small>{s.label}</small>
           </li>
@@ -635,7 +637,7 @@ export function ClientesView(_props: { currentUser: Employee }) {
         <div className="cv-hero-copy">
           <span className="cv-live-badge"><i /> Ao vivo{updatedAt ? ` · atualizado ${updatedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>
           <h1>Carteira de Clientes</h1>
-          <p>Todos os clientes atendidos pela RODOVAR, com as viagens acompanhadas em tempo real, última entrega, canhotos e histórico completo.</p>
+          <p>Cada cliente da RODOVAR com as viagens em tempo real, a última entrega, os canhotos e o histórico completo.</p>
         </div>
         <div className="cv-hero-kpis">
           <div><strong>{kpis.total}</strong><span>clientes</span></div>
@@ -644,6 +646,28 @@ export function ClientesView(_props: { currentUser: Employee }) {
           <div className={kpis.ocorrencias ? 'is-warn' : ''}><strong>{kpis.ocorrencias}</strong><span>ocorrências</span></div>
         </div>
       </header>
+
+      {customers.some((c) => c.emAndamento > 0 && c.ultimoFrete && c.ultimoFrete.situacao !== 'CONCLUIDO') && (
+        <div className="cv-ticker" aria-label="Clientes com frete em rota agora">
+          <span className="cv-ticker-label"><i /> Em rota agora</span>
+          <div className="cv-ticker-track">
+            <div className="cv-ticker-run">
+              {[0, 1].map((rep) =>
+                customers
+                  .filter((c) => c.emAndamento > 0 && c.ultimoFrete && c.ultimoFrete.situacao !== 'CONCLUIDO')
+                  .map((c) => (
+                    <button key={`${rep}-${c.key}`} type="button" tabIndex={rep ? -1 : 0} aria-hidden={rep ? true : undefined} onClick={() => setOpenKey(c.key)}>
+                      <b>{c.nomeFantasia || c.nome}</b>
+                      <span>{c.ultimoFrete!.protocol}</span>
+                      {c.ultimoFrete!.origem} <ArrowRight size={11} /> {c.ultimoFrete!.destino}
+                      <em>{c.ultimoFrete!.monitoramentoLabel || c.ultimoFrete!.situacaoLabel}</em>
+                    </button>
+                  )),
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="cv-toolbar">
         <label className="cv-search">
@@ -666,6 +690,7 @@ export function ClientesView(_props: { currentUser: Employee }) {
         ))}
       </div>
 
+      <CustomerDuplicatesPanel version={version} onChanged={() => void load(true)} />
       {error && <div className="cv-alert"><AlertTriangle size={16} /> {error}</div>}
 
       {loading ? (
@@ -681,13 +706,16 @@ export function ClientesView(_props: { currentUser: Employee }) {
           {visible.map((c) => (
             <button key={c.key} type="button" className={`cv-card ${flash.has(c.key) ? 'is-flash' : ''} ${c.status === 'EM_ROTA' ? 'is-live' : ''}`} onClick={() => setOpenKey(c.key)}>
               <CustomerCoverArt customer={c} />
+              <span className="cv-avatar" style={{ ['--h' as string]: hue(c.nome) }} aria-hidden="true">{initials(c.nomeFantasia || c.nome) || <Building2 size={18} />}</span>
               <div className="cv-card-top">
                 <StatusPill c={c} />
                 {flash.has(c.key) && <span className="cv-pill cv-pill--new">Atualizado agora</span>}
               </div>
               <div className="cv-card-body">
-                <h3>{c.nomeFantasia || c.nome}</h3>
-                <p className="cv-card-doc">{c.cnpj ? formatDoc(c.cnpj) : c.nomeFantasia ? c.nome : 'CNPJ não informado'}</p>
+                <div className="cv-card-title">
+                  <h3>{c.nomeFantasia || c.nome}</h3>
+                  <p className="cv-card-doc">{c.cnpj ? formatDoc(c.cnpj) : c.nomeFantasia ? c.nome : 'CNPJ não informado'}</p>
+                </div>
                 <div className="cv-card-contact">
                   {c.contato && <span><User size={13} /> {c.contato}</span>}
                   {c.telefone && <span><Phone size={13} /> {c.telefone}</span>}
@@ -698,20 +726,26 @@ export function ClientesView(_props: { currentUser: Employee }) {
                   <div><strong>{c.entregues}</strong><span>entregues</span></div>
                   <div className={c.emAndamento ? 'is-live' : ''}><strong>{c.emAndamento}</strong><span>em rota</span></div>
                 </div>
-                <div className="cv-card-last">
-                  {c.ultimoFrete ? (
-                    <>
-                      <span className="cv-card-last-label"><Clock size={12} /> Último frete · {timeAgo(c.ultimaAtividadeIso)}</span>
-                      <span className="cv-card-last-main">
-                        <strong>{c.ultimoFrete.protocol}</strong> {c.ultimoFrete.origem} <ArrowRight size={11} /> {c.ultimoFrete.destino}
-                      </span>
-                      <span className="cv-card-last-status">{c.ultimoFrete.situacao === 'CONCLUIDO' ? 'Entregue' : c.ultimoFrete.monitoramentoLabel || c.ultimoFrete.situacaoLabel}</span>
-                    </>
-                  ) : (
-                    <span className="cv-muted">Sem fretes</span>
-                  )}
+                {c.ultimoFrete ? (
+                  <div className={`cv-route ${c.ultimoFrete.situacao === 'CONCLUIDO' ? 'is-done' : 'is-moving'}`}>
+                    <div className="cv-route-head">
+                      <span><Clock size={12} /> Último frete · {timeAgo(c.ultimaAtividadeIso)}</span>
+                      <b>{c.ultimoFrete.protocol}</b>
+                    </div>
+                    <div className="cv-route-line">
+                      <span className="cv-route-city">{c.ultimoFrete.origem}</span>
+                      <span className="cv-route-track" aria-hidden="true"><i /></span>
+                      <span className="cv-route-city cv-route-city--end">{c.ultimoFrete.destino}</span>
+                    </div>
+                    <span className="cv-route-status">{c.ultimoFrete.situacao === 'CONCLUIDO' ? 'Entregue' : c.ultimoFrete.monitoramentoLabel || c.ultimoFrete.situacaoLabel}</span>
+                  </div>
+                ) : (
+                  <div className="cv-route cv-route--empty"><span className="cv-muted">Sem fretes ainda</span></div>
+                )}
+                <div className="cv-card-foot">
+                  {showValues && c.faturamentoCentavos !== null && c.faturamentoCentavos > 0 ? <span className="cv-card-money">{brl(c.faturamentoCentavos)} faturado</span> : <span />}
+                  <span className="cv-card-cta">Abrir ficha <ArrowRight size={14} /></span>
                 </div>
-                {showValues && c.faturamentoCentavos !== null && c.faturamentoCentavos > 0 && <p className="cv-card-money">{brl(c.faturamentoCentavos)} faturado</p>}
               </div>
             </button>
           ))}

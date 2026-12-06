@@ -1314,7 +1314,7 @@ export const SystemConfigTab: React.FC<SystemConfigTabProps> = ({
               </p>
               <p className="text-[11px] text-gray-300">
                 {lastUploadNotice ||
-                  'Clique em "Salvar e atualizar" para gravar no Neon e aplicar a nova capa em todo o sistema.'}
+                  'Clique em "Salvar e atualizar" para gravar e aplicar a nova capa em todo o sistema.'}
               </p>
             </div>
             <button

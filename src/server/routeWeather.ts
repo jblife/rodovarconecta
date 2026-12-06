@@ -7,6 +7,7 @@ import type { Employee, IntelligentRouteRecord } from '../types/index.ts';
 import { canAccessRoteirizacao, hasPagePermission } from '../lib/permissions.ts';
 import { getOrLoadLogisticsHubState } from './logisticsHubEngine.ts';
 import { getUnifiedFreightsSnapshot, pushPortalNotification } from './unifiedFreightEngine.ts';
+import { roadLegBetween } from './roadDistance.ts';
 
 export type RiskLevel = 'BAIXO' | 'MEDIO' | 'ALTO';
 
@@ -252,14 +253,16 @@ export async function computeFreightWeather(f: { id: string; protocol: string; o
   const a = await geocode(f.origemCidadeUf);
   const b = await geocode(f.destinoCidadeUf);
   if (!a || !b) throw new Error('Não foi possível localizar as cidades do frete.');
-  const km = Math.max(5, roadKmBetween(a, b));
+  // Distância real por estrada (OpenStreetMap); só usa a estimativa se o serviço de rotas não responder
+  const real = await roadLegBetween({ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }).catch(() => null);
+  const km = Math.max(5, real ? real.km : roadKmBetween(a, b));
   const w = await computeRouteWeather({
     id: f.id,
     protocol: f.protocol,
     dataOperacaoIso: f.dataColetaIso,
     horarioSaidaPrevisto: f.janelaColetaInicio || '07:00',
     distanciaTotalKm: km,
-    tempoEstimadoMinutos: 0,
+    tempoEstimadoMinutos: real ? real.minutosCarro : 0,
     paradas: [
       { ordem: 1, cidadeUf: f.origemCidadeUf, latitude: a.lat, longitude: a.lon },
       { ordem: 2, cidadeUf: f.destinoCidadeUf, latitude: b.lat, longitude: b.lon },
@@ -270,7 +273,7 @@ export async function computeFreightWeather(f: { id: string; protocol: string; o
   w.pontos.forEach((p, i) => {
     if (Date.parse(p.horarioPrevistoIso) <= now) atual = i;
   });
-  return { ...w, pontoAtual: atual, distanciaEstimada: true };
+  return { ...w, pontoAtual: atual, distanciaEstimada: !real, fonteDistancia: real ? 'OpenStreetMap (rota pelas rodovias)' : 'Estimativa: serviço de rotas indisponível' };
 }
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

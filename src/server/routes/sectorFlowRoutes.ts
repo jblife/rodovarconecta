@@ -6,14 +6,18 @@ import type { AuthenticatedRequest } from '../serverTypes.ts';
 import type { FreightRecord, UnifiedFreightRecord } from '../../types/index.ts';
 import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
 import { getPaymentFreightsSnapshot } from '../paymentReceiptsEngine.ts';
+import { needsBaixa } from '../../lib/documentEmission.ts';
+import { registerRealtimeRoutes } from '../realtimeBus.ts';
 
 const EXPEDICAO = new Set(['DISPONIVEL_FILA', 'RECEBIDO', 'EM_PREPARACAO', 'AGUARDANDO_FECHAMENTO', 'DEVOLVIDO_CORRECAO', 'FECHADO']);
+const EM_VIAGEM = new Set(['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE']);
 const MONITORAMENTO = new Set(['LIBERADO_MONITORAMENTO', 'AGUARDANDO_COLETA', 'EM_TRANSPORTE']);
 
 export interface SectorFlowSummary {
   comercial: { emNegociacao: number };
   expedicao: { naFila: number; emPreparacao: number; devolvidos: number };
   monitoramento: { aguardandoColeta: number; emTransporte: number; ocorrenciasAbertas: number };
+  emissao: { aguardandoDocumentos: number; baixasPendentes: number };
   financeiro: { adiantamentosPendentes: number; saldosPendentes: number; requisicoesAbertas: number };
   diretoria: { autorizacoesPendentes: number };
   rh: { chamadosAbertos: number };
@@ -31,6 +35,7 @@ export function computeSectorFlow(
     comercial: { emNegociacao: 0 },
     expedicao: { naFila: 0, emPreparacao: 0, devolvidos: 0 },
     monitoramento: { aguardandoColeta: 0, emTransporte: 0, ocorrenciasAbertas: 0 },
+    emissao: { aguardandoDocumentos: 0, baixasPendentes: 0 },
     financeiro: { adiantamentosPendentes: 0, saldosPendentes: 0, requisicoesAbertas: extras.requisicoesAbertas },
     diretoria: { autorizacoesPendentes: extras.autorizacoesPendentes },
     rh: { chamadosAbertos: extras.chamadosRhAbertos },
@@ -40,14 +45,18 @@ export function computeSectorFlow(
   for (const f of freights) {
     const st = String(f.situacaoOperacional || '');
     if (st === 'CANCELADO') continue;
+    const mon = String(f.situacaoMonitoramento || '');
+    if (mon === 'AGUARDANDO_EMISSAO') s.emissao.aguardandoDocumentos++;
+    else if (needsBaixa(f.emissaoDocumentos, mon)) s.emissao.baixasPendentes++;
     if (st === 'NAO_ENVIADO') s.comercial.emNegociacao++;
     else if (EXPEDICAO.has(st)) {
       if (st === 'DISPONIVEL_FILA') s.expedicao.naFila++;
       else if (st === 'DEVOLVIDO_CORRECAO') s.expedicao.devolvidos++;
       else s.expedicao.emPreparacao++;
     } else if (MONITORAMENTO.has(st)) {
-      if (st === 'EM_TRANSPORTE') s.monitoramento.emTransporte++;
-      else s.monitoramento.aguardandoColeta++;
+      // A etapa do Monitoramento manda: carregado/na entrega = em viagem; antes de carregar = coleta
+      if (EM_VIAGEM.has(mon) || (!mon && st === 'EM_TRANSPORTE')) s.monitoramento.emTransporte++;
+      else if (mon !== 'AGUARDANDO_EMISSAO') s.monitoramento.aguardandoColeta++;
       s.monitoramento.ocorrenciasAbertas += Number(f.ocorrenciasAbertasCount || 0);
     } else if (st === 'CONCLUIDO') {
       const day = String(f.entregaComprovadaEm || f.updatedAtIso || '').slice(0, 10);
@@ -68,6 +77,7 @@ export function registerSectorFlowRoutes(
   extras: { countPendingAuthorizations?: () => number; countOpenRhRequests?: () => number } = {}
 ): void {
   const { dbState, requireApprovedSession } = ctx;
+  registerRealtimeRoutes(app, requireApprovedSession as any);
   app.get('/api/fluxo-setores/resumo', requireApprovedSession, (_req: AuthenticatedRequest, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const reqs = Array.isArray((dbState as any).paymentRequisitions) ? (dbState as any).paymentRequisitions : [];

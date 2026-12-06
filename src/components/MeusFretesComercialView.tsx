@@ -1,3 +1,11 @@
+import { EMPTY_FREIGHT_EXTRAS, extrasFromFreight, extrasPayload, FreightExtrasSection, type FreightExtrasForm } from './comercial/FreightExtrasSection';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
+import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { CustomerCheckBanner, directoryToMemory, useCustomerCheck, useCustomerDirectory } from './comercial/CustomerIdentityGuard';
+import { companyKey } from '../lib/customerIdentity';
+import { monStageLabel } from '../lib/freightJourney';
+import { FreightJourneyCard } from './FreightJourneyCard';
+import { ViagemBadge } from './viagens/ViagemBadge';
 import {DriverLookupButton} from './DriverCenter';
 import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
@@ -241,32 +249,8 @@ export function formatSituacaoOperacionalLabel(status?: string): string {
 }
 
 export function formatSituacaoMonitoramentoLabel(status?: string): string {
-  switch (status) {
-    case 'NAO_LIBERADO':
-      return 'Aguardando liberação da Expedição';
-    case 'NOVO_PARA_CARREGAR':
-      return 'Novo para carregar';
-    case 'EM_DESLOCAMENTO_COLETA':
-      return 'Em deslocamento para coleta';
-    case 'NO_LOCAL_COLETA':
-      return 'No local de coleta';
-    case 'AGUARDANDO_EMISSAO':
-      return 'Carregado — aguardando emissão (CT-e, MDF-e, CIOT)';
-    case 'CARREGADO_EM_TRANSPORTE':
-      return 'Em transporte (viagem liberada)';
-    case 'NO_LOCAL_ENTREGA':
-      return 'No local de entrega';
-    case 'ENTREGUE':
-      return 'Entregue';
-    case 'FINALIZADO':
-      return 'Finalizado';
-    case 'DEVOLVIDO_EXPEDICAO':
-      return 'Devolvido à Expedição';
-    case 'CANCELADO':
-      return 'Cancelado';
-    default:
-      return status || '—';
-  }
+  // Nomes claros e iguais em todas as telas (ex.: "Aguardando ida à coleta")
+  return monStageLabel(status);
 }
 
 export function formatSituacaoFinanceiraLabel(status?: string): string {
@@ -434,6 +418,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
   const [formError, setFormError] = useState<string | null>(null);
   const [formEditReason, setFormEditReason] = useState('');
   const [formExpedicaoAssignee, setFormExpedicaoAssignee] = useState<string>('FILA_DISPONIVEL');
+  const [extras, setExtras] = useState<FreightExtrasForm>(EMPTY_FREIGHT_EXTRAS);
   const [formState, setFormState] = useState({
     empresaMarca: 'RODOVAR' as CarrierBrand,
     unidadeOperacional: (currentUser.location || 'BA - Salvador') as OperationalUnit,
@@ -445,7 +430,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string }>,
     destinoCidadeUf: '',
     enderecoEntrega: '',
-    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string }>,
+    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
     instrucoesColetaEntrega: '',
     tipoCarga: '',
     pesoKg: '',
@@ -482,6 +467,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
   // Client & CNPJ Autocomplete State (Requirement 1)
   const [showClientSuggestions, setShowClientSuggestions] = useState(false);
+  // Cadastro único: carteira inteira da empresa + conferência de duplicidade enquanto digita
+  const [notSameKeys, setNotSameKeys] = useState<string[]>([]);
   const clientInputRef = useRef<HTMLInputElement | null>(null);
 
   // Memória local do cadastro (clientes já atendidos e preferências do funcionário)
@@ -514,20 +501,6 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           veiculoNecessario: f.veiculoNecessario || '',
         });
       }
-    }
-    const defaults = [
-      { cliente: 'AMBEV S.A.', cnpj: '56.222.126/0001-92', contato: 'Central de Cargas / (11) 98765-4321' },
-      { cliente: 'NESTLÉ BRASIL LTDA', cnpj: '60.409.075/0001-52', contato: 'Coord. Logística SP' },
-      { cliente: 'BRF S.A.', cnpj: '01.838.723/0001-27', contato: 'Despacho e Frota' },
-      { cliente: 'SUZANO S.A.', cnpj: '16.404.287/0001-55', contato: 'Recepção Florestal' },
-      { cliente: 'CARGILL AGRÍCOLA S.A.', cnpj: '60.498.706/0001-57', contato: 'Mesa de Fretes' },
-      { cliente: 'MONDELEZ BRASIL LTDA', cnpj: '33.033.028/0001-84', contato: 'Torre de Controle' },
-      { cliente: 'VOTORANTIM CIMENTOS S.A.', cnpj: '01.637.895/0001-32', contato: 'Expedição Industrial' },
-      { cliente: 'KLABIN S.A.', cnpj: '89.637.490/0001-45', contato: 'Logística de Bobinas' },
-    ];
-    for (const def of defaults) {
-      const key = normalizeClientKey(def.cliente);
-      if (!map.has(key)) map.set(key, def);
     }
     return Array.from(map.values());
   }, [items, clientMemory]);
@@ -597,21 +570,43 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     setClientMemory(loadClientMemory(currentUser.id));
   };
 
+  const directory = useCustomerDirectory(formState.cliente, isFormOpen && showClientSuggestions);
+  const customerCheck = useCustomerCheck(formState.cliente, formState.clienteCnpj, notSameKeys, isFormOpen);
+  useEffect(() => {
+    if (isFormOpen) setNotSameKeys([]);
+  }, [isFormOpen]);
+
   const filteredClientSuggestions = useMemo(() => {
+    // Primeiro a carteira da empresa (todos os vendedores); depois a memória deste aparelho
     const q = formState.cliente.trim().toLowerCase();
-    if (!q) return existingClients.slice(0, 6);
-    return existingClients
-      .filter(
-        (c) =>
-          c.cliente.toLowerCase().includes(q) ||
-          c.cnpj.replace(/\D/g, '').includes(q.replace(/\D/g, ''))
-      )
-      .slice(0, 6);
-  }, [existingClients, formState.cliente]);
+    const seen = new Set<string>();
+    const out: CommercialClientMemory[] = [];
+    const push = (c: CommercialClientMemory) => {
+      const k = c.cnpj.replace(/\D/g, '') || companyKey(c.cliente);
+      if (!k || seen.has(k) || seen.has(companyKey(c.cliente))) return;
+      seen.add(k);
+      seen.add(companyKey(c.cliente));
+      out.push(c);
+    };
+    directory.forEach((c) => push(directoryToMemory(c)));
+    existingClients
+      .filter((c) => !q || c.cliente.toLowerCase().includes(q) || (q.replace(/\D/g, '') && c.cnpj.replace(/\D/g, '').includes(q.replace(/\D/g, ''))))
+      .forEach(push);
+    return out.slice(0, 8);
+  }, [directory, existingClients, formState.cliente]);
 
   // Send to Expedição Modal (for drafts already saved)
   const [sendModalFreight, setSendModalFreight] = useState<UnifiedFreightRecord | null>(null);
   const [selectedExpedicaoAssignee, setSelectedExpedicaoAssignee] = useState<string>('FILA_DISPONIVEL');
+  // Papel duplo: quem tem a página da Expedição liberada também aparece para receber o próprio frete
+  const selfIsExpedicao = expedicaoOperators.some((op) => op.id === currentUser.id);
+  const defaultExpedicaoAssignee = selfIsExpedicao ? currentUser.id : 'FILA_DISPONIVEL';
+  const continueInExpedicao = useCallback((freightId?: string) => {
+    if (!freightId) return;
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section: 'fretes_expedicao', recordId: freightId } }));
+    }, 900);
+  }, []);
   const [sendingToExpedicao, setSendingToExpedicao] = useState(false);
 
   // Drag & Drop State
@@ -882,7 +877,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     setFormError(null);
     setFormEditReason('');
     setShowImportedOpFields(false);
-    setFormExpedicaoAssignee('FILA_DISPONIVEL');
+    setFormExpedicaoAssignee(defaultExpedicaoAssignee);
     const saved = loadFormDefaults(currentUser.id);
     const brands: CarrierBrand[] = ['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'];
     const units: OperationalUnit[] = ['BA - Salvador', 'SP - Guarulhos'] as OperationalUnit[];
@@ -944,6 +939,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       fretebrasLinkOrigem: '',
       fretebrasDataContratacaoIso: new Date().toISOString().slice(0, 10),
     });
+    setExtras(EMPTY_FREIGHT_EXTRAS);
     setIsFormOpen(true);
   };
 
@@ -1015,6 +1011,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       fretebrasDataContratacaoIso:
         freight.fretebrasInfo?.dataContratacaoIso || freight.dataColetaIso || new Date().toISOString().slice(0, 10),
     });
+    setExtras(extrasFromFreight(freight));
     setIsFormOpen(true);
   };
 
@@ -1024,6 +1021,15 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
     if (!formState.cliente.trim() || !formState.origemCidadeUf.trim() || !formState.destinoCidadeUf.trim()) {
       reportFormError('Preencha Cliente, Origem (Cidade/UF) e Destino (Cidade/UF).');
+      return;
+    }
+    // Cadastro único: não deixa criar cliente repetido sem a pessoa escolher
+    if (!editingFreight && customerCheck.result?.status === 'POSSIVEL_DUPLICADO') {
+      reportFormError(`Este cliente parece já existir (${customerCheck.result.candidatos.map((c) => c.nome).join(', ')}). Toque em "É este" ou em "Não, é outro cliente" antes de salvar.`);
+      return;
+    }
+    if (customerCheck.result?.status === 'DOC_INVALIDO') {
+      reportFormError('O CPF/CNPJ do cliente está inválido. Corrija ou deixe em branco.');
       return;
     }
 
@@ -1067,6 +1073,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           destinoCidadeUf: formState.destinoCidadeUf.trim(),
           enderecoEntrega: formState.enderecoEntrega.trim(),
           multiStopEntregas: formState.multiStopEntregas,
+          ...extrasPayload(extras),
           instrucoesColetaEntrega: formState.instrucoesColetaEntrega.trim(),
           tipoCarga: formState.tipoCarga.trim(),
           pesoKg: Number(formState.pesoKg) || 0,
@@ -1162,6 +1169,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           destinoCidadeUf: formState.destinoCidadeUf.trim(),
           enderecoEntrega: formState.enderecoEntrega.trim(),
           multiStopEntregas: formState.multiStopEntregas,
+          ...extrasPayload(extras),
           instrucoesColetaEntrega: formState.instrucoesColetaEntrega.trim(),
           tipoCarga: formState.tipoCarga.trim(),
           pesoKg: Number(formState.pesoKg) || 0,
@@ -1212,8 +1220,11 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
         }
         rememberCurrentForm();
         setIsFormOpen(false);
+        const sentToSelf = confirmAndSendToExpedicao && expedicaoId === currentUser.id;
         showToast(
-          confirmAndSendToExpedicao
+          sentToSelf
+            ? `Frete ${res.freight?.protocol || ''} contratado e atribuído a você na Expedição. Abrindo a Expedição para continuar…`
+            : confirmAndSendToExpedicao
             ? `Frete ${res.freight?.protocol || ''} contratado e enviado à Expedição!`
             : `Rascunho do frete ${res.freight?.protocol || ''} salvo em "Em negociação".`,
           {
@@ -1223,6 +1234,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
         );
         await fetchFreights(true);
         notifyOtherModulesOfMutation(res.freight);
+        if (sentToSelf) continueInExpedicao(res.freight?.id);
       }
     } finally {
       setFormSubmitting(false);
@@ -1255,7 +1267,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       targetStatus === 'CONTRATADO'
     ) {
       setSendModalFreight(freight);
-      setSelectedExpedicaoAssignee(freight.expedicaoResponsavelId || 'FILA_DISPONIVEL');
+      setSelectedExpedicaoAssignee(freight.expedicaoResponsavelId || defaultExpedicaoAssignee);
       return;
     }
 
@@ -1302,13 +1314,17 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       if (!res.ok) {
         reportErrorBanner(res.error || 'Erro ao enviar frete para a Expedição.');
       } else {
+        const sentToSelf = expedicaoId === currentUser.id;
         showToast(
-          `Contratação confirmada! Frete ${sendModalFreight.protocol} enviado à Expedição (${
-            expedicaoId ? res.freight?.expedicaoResponsavelNome : 'Fila disponível do setor'
-          }).`,
+          sentToSelf
+            ? `Contratação confirmada! Frete ${sendModalFreight.protocol} atribuído a você na Expedição. Abrindo a Expedição para continuar…`
+            : `Contratação confirmada! Frete ${sendModalFreight.protocol} enviado à Expedição (${
+                expedicaoId ? res.freight?.expedicaoResponsavelNome : 'Fila disponível do setor'
+              }).`,
           { type: 'transfer', title: 'Enviado à Expedição' }
         );
         setSendModalFreight(null);
+        if (sentToSelf) continueInExpedicao(sendModalFreight.id);
         await fetchFreights(true);
         notifyOtherModulesOfMutation(res.freight);
         if (selectedFreightId === sendModalFreight.id) {
@@ -1884,7 +1900,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                           {/* Top Row: Protocol & Pickup Date */}
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-base text-slate-900 tracking-tight">
-                              {f.protocol}
+                              {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" />
                             </span>
                             <span className="text-xs text-slate-400 tabular-nums">
                               {formatFullDatePtBr(f.dataColetaIso)}
@@ -2110,7 +2126,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       onClick={() => loadFreightDetails(f.id)}
                       className="hover:bg-slate-50/90 cursor-pointer transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}</td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{f.cliente}</div>
                         <div className="text-xs text-slate-500">
@@ -2493,6 +2509,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     maxLength={18}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  <DocHint kind="cpfCnpj" value={formState.clienteCnpj} />
+                  <CnpjLookupHint value={formState.clienteCnpj} />
                 </div>
 
                 {/* Contato do Cliente */}
@@ -2509,8 +2527,20 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Nome / WhatsApp / Telefone"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
                   />
+                  {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
                 </div>
               </div>
+              <CustomerCheckBanner
+                loading={customerCheck.loading}
+                result={customerCheck.result}
+                currentName={formState.cliente}
+                currentCnpj={formState.clienteCnpj}
+                onUse={(c) => {
+                  applyClientMemory(directoryToMemory(c));
+                  setFormState((s) => ({ ...s, cliente: c.nome, clienteCnpj: c.cnpj || s.clienteCnpj }));
+                }}
+                onNotSame={(keys) => setNotSameKeys((k) => [...new Set([...k, ...keys])])}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
@@ -2599,7 +2629,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               </div>
 
               {formState.origemComercial === 'FRETEBRAS' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
                   <div>
                     <label className="block text-[11px] font-bold text-amber-900 mb-1">
                       Referência / Código Anúncio FreteBras
@@ -2611,20 +2641,6 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, fretebrasAnuncioRef: e.target.value }))
                       }
                       placeholder="Ex: FB-948201"
-                      className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-amber-900 mb-1">
-                      Link de Origem (Opcional)
-                    </label>
-                    <input
-                      type="url"
-                      value={formState.fretebrasLinkOrigem}
-                      onChange={(e) =>
-                        setFormState((s) => ({ ...s, fretebrasLinkOrigem: e.target.value }))
-                      }
-                      placeholder="https://www.fretebras.com.br/..."
                       className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
                     />
                   </div>
@@ -2690,6 +2706,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     placeholder="Rodovia, Km, Galpão / CD de coleta"
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
                   />
+                  <CepAddressHelper onAddress={(endereco) => setFormState((s) => ({ ...s, enderecoColeta: endereco }))} />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -2959,6 +2976,19 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               </div>
             </div>
 
+            {/* Descarga, chapas/ajudantes, valores por entrega e RPA */}
+            <FreightExtrasSection
+              extras={extras}
+              setExtras={setExtras}
+              destinoCidadeUf={formState.destinoCidadeUf}
+              entregas={formState.multiStopEntregas}
+              setEntregaValor={(id, field, c) =>
+                setFormState((st) => ({ ...st, multiStopEntregas: st.multiStopEntregas.map((x) => (x.id === id ? { ...x, [field]: c } : x)) }))
+              }
+              valorCobradoCentavos={parseBrlInputToCentavos(formState.valorCobradoReais) || 0}
+              onUseSumAsTotal={(c) => setFormState((st) => ({ ...st, valorCobradoReais: (c / 100).toFixed(2).replace('.', ',') }))}
+            />
+
             {/* CARD 4: VALORES COMERCIAIS E ENCAMINHAMENTO */}
             <div className="bg-[#F8FAFC] border border-gray-200/90 rounded-2xl p-4 space-y-3.5 shadow-2xs">
               <div className="flex items-center gap-2 pb-2 border-b border-gray-200">
@@ -3033,7 +3063,12 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     <option value="FILA_DISPONIVEL">
                       Fila Disponível da Expedição (Qualquer operador autorizado)
                     </option>
-                    {expedicaoOperators.map((op) => (
+                    {selfIsExpedicao && (
+                      <option value={currentUser.id}>
+                        Eu mesmo(a) — {currentUser.name} (Comercial + Expedição)
+                      </option>
+                    )}
+                    {expedicaoOperators.filter((op) => op.id !== currentUser.id).map((op) => (
                       <option key={op.id} value={op.id}>
                         Operador: {op.name} ({op.roleTitle})
                       </option>
@@ -3323,8 +3358,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
             dataColetaLabel: `${formatFullDatePtBr(sendModalFreight.dataColetaIso)} às ${sendModalFreight.janelaColetaInicio}`,
             valorLabel: formatCentavosToBrl(sendModalFreight.valorCobradoClienteCentavos),
             camposPendentesExpedicao: sendModalFreight.camposPendentesExpedicao,
+            unidadeOperacional: sendModalFreight.unidadeOperacional,
           }}
           operators={expedicaoOperators}
+          currentUserId={currentUser.id}
           selected={selectedExpedicaoAssignee}
           onSelect={setSelectedExpedicaoAssignee}
           sending={sendingToExpedicao}
@@ -3347,10 +3384,11 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 <div>
                   <div className="mb-2">
                     <CarrierBrandLogo brand={detailFreight.empresaMarca || 'RODOVAR'} size="lg" />
+                    <UnitUnavailableBadge unit={detailFreight.unidadeOperacional} className="ml-2 align-middle" />
                   </div>
                   <div className="flex items-center gap-2.5">
                     <h2 className="text-xl font-bold text-slate-900">
-                      Frete {detailFreight.protocol}
+                      Frete {detailFreight.protocol}<ViagemBadge protocolo={detailFreight.viagemProtocolo} ordem={detailFreight.viagemOrdem} />
                     </h2>
                     {renderCardStatusPill(detailFreight)}
                     {detailFreight.situacaoComercial === 'CANCELADO' && canCancel && (
@@ -3452,33 +3490,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         </div>
                       )}
 
-                      {/* 4 Separated Statuses (Comercial / Expedição / Monitoramento / Financeiro) */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Etapa Comercial</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoComercialLabel(detailFreight.situacaoComercial)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Etapa Expedição</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoOperacionalLabel(detailFreight.situacaoOperacional)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Monitoramento</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoMonitoramentoLabel(detailFreight.situacaoMonitoramento)}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                          <div className="text-[11px] text-slate-500">Financeiro</div>
-                          <div className="font-bold text-slate-900 text-xs mt-0.5 break-words">
-                            {formatSituacaoFinanceiraLabel(detailFreight.situacaoFinanceira)}
-                          </div>
-                        </div>
-                      </div>
+                      {/* Onde está o frete: linha do tempo, agora, próximo passo e quem cuida */}
+                      <FreightJourneyCard freight={detailFreight} />
 
                       {/* Um Frete, Três Responsáveis */}
                       <div className="p-4 rounded-xl bg-slate-900 text-white grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">

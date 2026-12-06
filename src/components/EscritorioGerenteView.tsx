@@ -10,7 +10,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileCheck2,
   FileText,
+  FileX2,
+  Filter,
   Loader2,
   Monitor,
   Pin,
@@ -20,6 +23,7 @@ import {
   Trash2,
   Truck,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import type { Employee } from '../types';
 import { getAuthHeaders } from '../lib/serverApi';
@@ -44,7 +48,10 @@ interface Occ {
 }
 interface Data {
   gerente: { nome: string; cargo: string; setor: string; unidade: string };
+  unidades?: string[];
+  unidade?: string;
   kpis: Record<string, number>;
+  oficina?: { key: string; placa: string; modelo: string; motorista: string; status: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO'; label: string; protocol: string }[];
   ocorrencias: Occ[];
   resolvidasRecentes: Occ[];
   notas: { id: string; text: string; color: string; pinned: boolean; updatedAtIso: string }[];
@@ -65,7 +72,8 @@ async function api(path: string, init: RequestInit = {}) {
   if (!r.ok) throw new Error(j.error || 'Não foi possível concluir.');
   return j;
 }
-const go = (section: string) => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section } }));
+const go = (section: string, recordId?: string) => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section, ...(recordId ? { recordId } : {}) } }));
+const SHOP_TONE: Record<string, string> = { QUEBRADO: 'bg-red-100 text-red-800', MANUTENCAO: 'bg-amber-100 text-amber-900', PARADO: 'bg-slate-200 text-slate-700' };
 const greeting = () => {
   const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', hour12: false }).format(new Date()));
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -81,16 +89,17 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
   const [newNote, setNewNote] = useState({ text: '', color: 'amarelo' });
   const [newRem, setNewRem] = useState({ text: '', due: '' });
   const [now, setNow] = useState(new Date());
+  const [unidade, setUnidade] = useState('');
 
   const load = useCallback(async () => {
     try {
-      setD(await api('/api/escritorio'));
+      setD(await api(`/api/escritorio${unidade ? `?unidade=${encodeURIComponent(unidade)}` : ''}`));
     } catch (e) {
       emitPortalToast({ type: 'error', message: e instanceof Error ? e.message : 'Falha ao carregar.' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [unidade]);
   useEffect(() => {
     void load();
     const t = window.setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
@@ -160,26 +169,43 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
   return (
     <div className="space-y-4">
       {/* Boas-vindas */}
-      <header className="relative overflow-hidden rounded-3xl p-6 sm:p-7 text-white bg-[radial-gradient(circle_at_85%_0%,rgba(255,212,0,.25),transparent_45%),linear-gradient(120deg,#070b14,#132036_60%,#1d2b45)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
-        <div className="absolute -right-10 -top-16 w-24 h-72 bg-[#FFD400] rotate-[24deg] opacity-90" aria-hidden="true" />
-        <div className="relative flex flex-wrap items-end justify-between gap-4 pr-10">
-          <div className="max-w-2xl">
+      <header className="relative overflow-hidden rounded-3xl text-white bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.16),transparent_40%),linear-gradient(120deg,#070b14,#111b2e_60%,#1a2740)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FFD400] via-[#FFD400]/70 to-transparent" aria-hidden="true" />
+        <div className="relative grid gap-5 p-6 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div className="min-w-0">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD400]/15 text-[#FFD400] text-[11px] font-black uppercase tracking-wider"><Building2 size={13} /> Escritório do Gerente</span>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-2">{greeting()}, {first}!</h1>
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-3">{greeting()}, {first}!</h1>
             <p className="text-sm text-slate-300 mt-1">
-              {d.gerente.cargo || 'Gerência'}{d.gerente.setor ? ` · ${d.gerente.setor}` : ''}{d.gerente.unidade ? ` · Unidade ${d.gerente.unidade}` : ''} ·{' '}
-              {now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
+              {d.gerente.cargo || 'Gerência'}{d.gerente.setor ? ` · ${d.gerente.setor}` : ''}{d.gerente.unidade ? ` · Unidade ${d.gerente.unidade}` : ''}
             </p>
-            <p className="mt-3 text-[15px] font-semibold text-white/90">
-              {k.ocorrenciasAbertas === 0
-                ? 'Nenhuma ocorrência aberta. Operação tranquila até agora. 👏'
-                : `Você tem ${k.ocorrenciasAbertas} ocorrência(s) para tratar${k.impeditivas ? `, sendo ${k.impeditivas} impeditiva(s)` : ''}.`}
-              {k.atrasados ? ` ${k.atrasados} frete(s) com entrega atrasada.` : ''}
-            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {k.ocorrenciasAbertas === 0 ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-400/15 text-emerald-300 text-[13px] font-bold"><CheckCircle2 size={15} /> Nenhuma ocorrência aberta</span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 text-red-200 text-[13px] font-bold"><AlertTriangle size={15} /> {k.ocorrenciasAbertas} ocorrência(s) para tratar{k.impeditivas ? ` · ${k.impeditivas} impeditiva(s)` : ''}</span>
+              )}
+              {!!k.atrasados && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 text-amber-200 text-[13px] font-bold"><Clock size={15} /> {k.atrasados} frete(s) com entrega atrasada</span>
+              )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.07] text-slate-200 text-[13px] font-bold"><Truck size={15} /> {k.emTransporte} em transporte</span>
+            </div>
           </div>
-          <div className="text-right">
-            <strong className="block text-5xl font-black text-[#FFD400] tabular-nums">{now.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</strong>
-            <button type="button" onClick={() => void load()} className="mt-2 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1"><RefreshCw size={12} /> Atualizar</button>
+          <div className="rounded-2xl bg-white/[0.06] border border-white/10 backdrop-blur px-5 py-4 min-w-[220px] lg:text-right">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Agora · Salvador</span>
+            <strong className="block text-5xl font-black text-[#FFD400] tabular-nums leading-none mt-1">{now.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</strong>
+            <span className="block text-[13px] text-slate-300 mt-1.5 capitalize">{now.toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: 'long' })}</span>
+            <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap lg:justify-end gap-1.5">
+              {(d.unidades?.length || 0) > 1 && (
+                <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 text-xs font-bold">
+                  <Filter size={12} />
+                  <select aria-label="Filtrar por unidade" value={unidade} onChange={(e) => setUnidade(e.target.value)} className="bg-transparent outline-none text-white [&>option]:text-slate-900">
+                    <option value="">Todas as unidades</option>
+                    {d.unidades!.map((un) => <option key={un} value={un}>{un}</option>)}
+                  </select>
+                </label>
+              )}
+              <button type="button" onClick={() => void load()} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1"><RefreshCw size={12} /> Atualizar</button>
+            </div>
           </div>
         </div>
       </header>
@@ -203,6 +229,28 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
           </button>
         ))}
       </div>
+
+      {/* Fluxo, documentos, canhotos, oficina e pagamentos (só quantidades) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
+        {[
+          ['Entregues 48h', k.entregues48h ?? 0, 'text-emerald-700', CheckCircle2, 'fretes_ativos', k.entreguesHoje ? `${k.entreguesHoje} hoje` : ''],
+          ['Aguard. emissão', k.aguardandoEmissao ?? 0, k.emissaoMais1h ? 'text-red-600' : 'text-violet-700', FileCheck2, 'emissao_documentos', k.emissaoMais1h ? `${k.emissaoMais1h} há +1h` : ''],
+          ['Baixas CT-e/MDF-e', k.baixasPendentes ?? 0, k.baixasPendentes ? 'text-amber-700' : 'text-slate-800', FileX2, 'emissao_documentos', ''],
+          ['Canhotos a conferir', k.canhotosAConferir ?? 0, k.canhotosAConferir ? 'text-amber-700' : 'text-slate-800', ClipboardCheck, 'fretes_ativos', ''],
+          ['Veículos na oficina', k.veiculosOficina ?? 0, k.veiculosOficina ? 'text-red-600' : 'text-slate-800', Wrench, 'painel_tv', ''],
+          ['Adiant. a pagar', k.adiantamentosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
+          ['Saldos a pagar', k.saldosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
+          ['Viagens consolidadas', k.viagensAtivas ?? 0, 'text-[#B8860B]', Truck, 'fretes_ativos', k.viagensEntregasRestantes ? `${k.viagensEntregasRestantes} entrega(s) restantes` : ''],
+        ].map(([label, n, cls, Icon, target, hint]: any) => (
+          <button key={label} type="button" onClick={() => go(target)} className="rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
+            <Icon size={16} className="text-slate-400" />
+            <strong className={`block text-2xl font-black mt-1 tabular-nums ${cls}`}>{n}</strong>
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</span>
+            {hint && <span className="block text-[10px] font-bold text-red-600 mt-0.5">{hint}</span>}
+          </button>
+        ))}
+      </div>
+
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         {/* Ocorrências */}
@@ -252,7 +300,7 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
                     ) : (
                       <div className="mt-2.5 flex gap-2">
                         <button type="button" onClick={() => { setTreating(o.id); setNota(''); }} className="px-3 py-1.5 rounded-lg bg-slate-900 text-[#FFD400] text-xs font-black">Tratar</button>
-                        <button type="button" onClick={() => go('fretes_ativos')} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold inline-flex items-center gap-1">Ver frete <ArrowRight size={12} /></button>
+                        <button type="button" onClick={() => go('fretes_ativos', o.freightId)} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold inline-flex items-center gap-1">Ver frete <ArrowRight size={12} /></button>
                       </div>
                     )
                   )}
@@ -263,6 +311,26 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
         </section>
 
         <div className="space-y-4">
+          {/* Oficina: veículos quebrados, em manutenção ou parados (mesma regra do Painel TV) */}
+          <section className="rounded-3xl bg-white border border-slate-200 p-4">
+            <h2 className="text-base font-black text-slate-900 flex items-center gap-2 mb-2"><Wrench size={17} className="text-red-500" /> Veículos parados / na oficina</h2>
+            {(d.oficina || []).length === 0 ? (
+              <p className="text-xs text-slate-500">Nenhum veículo parado. Quebras e manutenções marcadas na Frota, no Painel TV ou em ocorrências aparecem aqui.</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-56 overflow-y-auto">
+                {d.oficina!.map((v) => (
+                  <li key={v.key} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-2">
+                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${SHOP_TONE[v.status] || SHOP_TONE.PARADO}`}>{v.label}</span>
+                    <span className="flex-1 min-w-0 text-[12px] text-slate-800 truncate">
+                      <b className="font-mono">{v.placa || '—'}</b>{v.modelo ? ` · ${v.modelo}` : ''}{v.motorista ? ` · ${v.motorista}` : ''}
+                    </span>
+                    {v.protocol && <span className="text-[11px] font-black text-[#B8860B]">{v.protocol}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           {/* Lembretes */}
           <section className="rounded-3xl bg-white border border-slate-200 p-4">
             <h2 className="text-base font-black text-slate-900 flex items-center gap-2 mb-2"><AlarmClock size={17} className="text-violet-600" /> Lembretes</h2>
@@ -293,7 +361,7 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2"><ClipboardCheck size={17} className="text-emerald-600" /> Checklist do galpão · hoje</h2>
               <span className="text-xs font-black text-slate-600">{doneCount}/{d.checklist.itens.length}</span>
             </div>
-            <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-2"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${(doneCount / d.checklist.itens.length) * 100}%` }} /></div>
+            <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-2"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${d.checklist.itens.length ? (doneCount / d.checklist.itens.length) * 100 : 0}%` }} /></div>
             <ul className="space-y-1">
               {d.checklist.itens.map((i) => (
                 <li key={i.key}>

@@ -31,6 +31,12 @@ import {
   Contact,
   Megaphone as MegaphoneIcon,
   type LucideIcon,
+  IdCard,
+  Radar,
+  PackageCheck,
+  Navigation,
+  Warehouse,
+  FileCheck2,
 } from 'lucide-react';
 import type { Announcement, Employee, MenuSection, SystemConfig } from '../types';
 import {
@@ -48,7 +54,7 @@ import {
   FREIGHTS_UPDATED_EVENT,
   freightQueryKeys,
 } from '../lib/freightQueryCache';
-import { compareRecent } from '../lib/activityOrder';
+import { compareInternalFirst } from '../lib/activityOrder';
 import { WelcomeBannerCarousel } from './WelcomeBannerCarousel';
 import './HomePremium.css';
 
@@ -107,13 +113,18 @@ function renderSeverityIcon(severity: WorkspaceActionSeverity) {
  * Atalhos complementares: toda página liberada para a pessoa vira um atalho (em tempo real,
  * conforme as permissões), completando a linha até o lado direito da tela.
  */
+/** Guia rápido da Início: no máximo 6 atalhos para todos os perfis. */
+export const HOME_GUIDE_LIMIT = 6;
+
 const PAGE_SHORTCUTS: { section: MenuSection; label: string; description: string; Icon: LucideIcon }[] = [
   { section: 'fretes_comercial', label: 'Fretes Comercial', description: 'Negociações e envio à Expedição', Icon: Truck },
   { section: 'fretes_expedicao', label: 'Fretes Expedição', description: 'Fechamento e liberação', Icon: ClipboardCheck },
   { section: 'fretes_ativos', label: 'Fretes Ativos', description: 'Monitoramento em tempo real', Icon: Truck },
+  { section: 'monitora_2xr', label: 'MONITORA 2XR', description: 'Fila ao vivo, chapa, munk e lembretes', Icon: Radar },
   { section: 'clientes', label: 'Clientes', description: 'Carteira, rastreio e histórico', Icon: Building2 },
   { section: 'motoristas_bloqueados', label: 'Motoristas Bloqueados', description: 'Consultar CPF e placa', Icon: Ban },
   { section: 'escritorio_gerente', label: 'Escritório do Gerente', description: 'Ocorrências, lembretes e checklist', Icon: Briefcase },
+  { section: 'rh_pessoas', label: 'RH · Gestão de Pessoas', description: 'Fichas, fotos e contracheques', Icon: IdCard },
   { section: 'painel_tv', label: 'Painel TV', description: 'Quadro de fretes do galpão', Icon: Tv },
   { section: 'comunicados', label: 'Mural', description: 'Comunicados e notícias', Icon: MegaphoneIcon },
   { section: 'mensagens' as MenuSection, label: 'Mensagens', description: 'Conversas com a equipe', Icon: MessageSquare },
@@ -145,6 +156,24 @@ function renderQuickActionIcon(iconKey: WorkspaceQuickAction['iconKey']) {
       return <CalendarDays size={22} aria-hidden="true" />;
     case 'documents':
       return <FolderOpen size={22} aria-hidden="true" />;
+    case 'rh':
+      return <IdCard size={22} aria-hidden="true" />;
+    case 'monitora':
+      return <Radar size={22} aria-hidden="true" />;
+    case 'expedition':
+      return <PackageCheck size={22} aria-hidden="true" />;
+    case 'mural':
+      return <Megaphone size={22} aria-hidden="true" />;
+    case 'active':
+      return <Navigation size={22} aria-hidden="true" />;
+    case 'logistics':
+      return <Warehouse size={22} aria-hidden="true" />;
+    case 'emission':
+      return <FileCheck2 size={22} aria-hidden="true" />;
+    case 'tv':
+      return <Tv size={22} aria-hidden="true" />;
+    case 'directory':
+      return <Contact size={22} aria-hidden="true" />;
     default:
       return <Zap size={22} aria-hidden="true" />;
   }
@@ -269,7 +298,7 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
   // Comunicados
   const announcements = useMemo(() => {
     const raw = workspace?.announcements || [];
-    return [...raw].filter((a) => !a.archived).sort(compareRecent);
+    return [...raw].filter((a) => !a.archived).sort((a, b) => compareInternalFirst(a, b));
   }, [workspace?.announcements]);
   const featuredIdx = newsIndex % Math.max(announcements.length, 1);
   const featured = announcements[featuredIdx];
@@ -296,6 +325,20 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
     return PAGE_SHORTCUTS.filter((p) => !used.has(p.section) && hasPagePermission(user, p.section));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, workspace, canEstatisticas]);
+  // Guia rápido: atalhos do setor (vindos do servidor), depois Estatísticas e páginas liberadas — limitado a 6
+  const guideItems = useMemo(() => {
+    const items: { key: string; label: string; description: string; icon: React.ReactNode; onClick: () => void }[] = [];
+    for (const qa of quickActions)
+      items.push({ key: qa.id, label: qa.label, description: qa.description, icon: renderQuickActionIcon(qa.iconKey), onClick: () => dispatchNavigation({ section: qa.targetSection, actionHint: qa.actionHint }) });
+    // Setor com Guia rápido padronizado: mostra exatamente a lista do setor
+    if (quickActions.some((qa) => qa.id.startsWith('qg-'))) return items.slice(0, HOME_GUIDE_LIMIT);
+    if (canEstatisticas)
+      items.push({ key: 'estatisticas', label: 'Estatísticas', description: 'Indicadores e gráficos', icon: <BarChart3 size={22} />, onClick: () => dispatchNavigation({ section: 'estatisticas' }) });
+    for (const { section, label, description, Icon } of extraShortcuts)
+      items.push({ key: section, label, description, icon: <Icon size={22} aria-hidden="true" />, onClick: () => dispatchNavigation({ section }) });
+    return items.slice(0, HOME_GUIDE_LIMIT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickActions, canEstatisticas, extraShortcuts]);
   const firstName = (user.name || '').split(' ')[0];
 
   const handleActionClick = (item: WorkspaceActionItem) =>
@@ -328,37 +371,22 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
         </div>
       )}
 
-      {/* 2. ATALHOS */}
-      {(quickActions.length > 0 || canEstatisticas || extraShortcuts.length > 0) && (
-        <section aria-label="Acessos rápidos" className="hp2-shortcuts">
-          {canEstatisticas && (
-            <button type="button" className="hp2-shortcut" onClick={() => dispatchNavigation({ section: 'estatisticas' })}>
-              <span className="hp2-shortcut-icon">
-                <BarChart3 size={22} />
-              </span>
-              <strong>Estatísticas</strong>
-              <small>Indicadores e gráficos</small>
-            </button>
-          )}
-          {quickActions.map((qa) => (
-            <button
-              key={qa.id}
-              type="button"
-              className="hp2-shortcut"
-              onClick={() => dispatchNavigation({ section: qa.targetSection, actionHint: qa.actionHint })}
-            >
-              <span className="hp2-shortcut-icon">{renderQuickActionIcon(qa.iconKey)}</span>
-              <strong>{qa.label}</strong>
-              <small>{qa.description}</small>
-            </button>
-          ))}
-          {extraShortcuts.map(({ section, label, description, Icon }) => (
-            <button key={section} type="button" className="hp2-shortcut" onClick={() => dispatchNavigation({ section })}>
-              <span className="hp2-shortcut-icon"><Icon size={22} aria-hidden="true" /></span>
-              <strong>{label}</strong>
-              <small>{description}</small>
-            </button>
-          ))}
+      {/* 2. GUIA RÁPIDO: no máximo 6 atalhos (os do setor primeiro). Não substitui o menu lateral. */}
+      {guideItems.length > 0 && (
+        <section aria-label="Guia rápido" className="hp2-guide">
+          <div className="hp2-guide-head">
+            <strong>Guia rápido</strong>
+            <span>Todas as páginas continuam no menu ao lado</span>
+          </div>
+          <div className="hp2-shortcuts">
+            {guideItems.map((it) => (
+              <button key={it.key} type="button" className="hp2-shortcut" onClick={it.onClick}>
+                <span className="hp2-shortcut-icon">{it.icon}</span>
+                <strong>{it.label}</strong>
+                <small>{it.description}</small>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

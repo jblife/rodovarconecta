@@ -24,6 +24,8 @@ export type MenuSection =
   | 'motoristas_bloqueados'
   | 'escritorio_gerente'
   | 'atendimento_rh'
+  | 'rh_pessoas'
+  | 'monitora_2xr'
   | 'comunicados'
   | 'fretes_comercial'
   | 'fretes_expedicao'
@@ -32,6 +34,7 @@ export type MenuSection =
   | 'frota_rodovar'
   | 'autorizacoes_coleta'
   | 'emissao_documentos'
+  | 'centro_logistico'
   | 'solicitacoes'
   | 'financeiro'
   | 'agenda'
@@ -478,6 +481,12 @@ export interface FreightDocumentFile {
 
 export interface FreightRecord {
   id: string;
+  /** Viagem consolidada (VG-001) da qual o frete faz parte. */
+  viagemProtocolo?: string;
+  /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */
+  canhotoWhatsappEm?: string;
+  canhotoWhatsappPor?: string;
+  canhotoWhatsappObs?: string;
   code: string; // e.g., "#0842"
   createdAtDate: string; // e.g., "26/10/2026"
   createdAtIso: string;
@@ -853,6 +862,14 @@ export interface FreightDocumentEmission {
   concluidaEmIso?: string;
   concluidaEmFormatado?: string;
   concluidaPorNome?: string;
+  /** Baixa depois da entrega: quem emitiu encerra o MDF-e e dá baixa no CT-e (setor Emissão, não o Financeiro). */
+  baixa?: {
+    feitaEmIso: string;
+    feitaEmFormatado: string;
+    feitaPorId: string;
+    feitaPorNome: string;
+    observacao?: string;
+  };
 }
 
 export type MandatoryFreightDocStatus = 'PENDENTE' | 'ANEXADO' | 'VALIDADO' | 'IGNORADO';
@@ -885,6 +902,7 @@ export interface VideochamadaStageDispensation {
 }
 
 export type FreightHistoryEventType =
+  | 'VIAGEM_CONSOLIDADA'
   | 'EMISSAO_ORDEM_COLETA'
   | 'OCORRENCIA_CRIADA'
   | 'REGISTRO_LOCALIZACAO'
@@ -1237,6 +1255,7 @@ export interface IntelligentRouteRecord {
   protocol: string; // ROTA-RDV-001
   titulo: string;
   operacaoMunk?: RouteMunkOperation;
+  equipeApoio?: EquipeApoio;
   status: RouteStatus;
   dataOperacaoIso: string;
   horarioSaidaPrevisto: string;
@@ -1304,7 +1323,27 @@ export interface FreightRouteStop {
   endereco: string;
   dataPrevistaIso?: string;
   observacao?: string;
+  /** Valor cobrado do cliente por esta entrega (quando os valores são por entrega). */
+  valorClienteCentavos?: number;
+  /** Valor pago ao motorista por esta entrega (vai para o RPA). */
+  valorMotoristaCentavos?: number;
 }
+
+/** Chapas e ajudantes da operação, com quantidade e valor de cada um. */
+export interface EquipeApoio {
+  chapas: number;
+  valorChapaCentavos: number;
+  ajudantes: number;
+  valorAjudanteCentavos: number;
+  /** Quem paga: a transportadora (entra no RPA/custo) ou o cliente (só informativo). */
+  pagoPor: 'TRANSPORTADORA' | 'CLIENTE';
+  observacao?: string;
+}
+
+/** Valores com várias entregas: um valor só para o frete ou um valor por entrega. */
+export type ValoresEntregaModo = 'UNICO' | 'POR_ENTREGA';
+/** Pagamento ao motorista: tudo junto em um RPA ou um RPA por entrega. */
+export type RpaModo = 'JUNTO' | 'SEPARADO';
 
 export interface FreightSecondaryDriver {
   id: string;
@@ -1348,6 +1387,14 @@ export interface UnifiedFreightRecord {
   destinoCidadeUf: string;
   enderecoEntrega: string;
   multiStopEntregas?: FreightRouteStop[];
+  /** Valor da entrega principal (destino) quando os valores são por entrega. */
+  valorEntregaPrincipalClienteCentavos?: number;
+  valorEntregaPrincipalMotoristaCentavos?: number;
+  valoresEntregaModo?: ValoresEntregaModo;
+  rpaModo?: RpaModo;
+  equipeApoio?: EquipeApoio;
+  /** Carga livre de descarga: o cliente descarrega (sem chapa por nossa conta). */
+  cargaLivreDescarga?: boolean;
   instrucoesColetaEntrega?: string;
   // Carga e Veículo Necessário
   tipoCarga: string;
@@ -1434,6 +1481,13 @@ export interface UnifiedFreightRecord {
   ultimaLocalizacaoAtualizadaPor?: string;
   /** Emissão de documentos (CT-e, MDF-e, CIOT) feita pelo setor Emissão depois do carregamento. */
   emissaoDocumentos?: FreightDocumentEmission;
+  /** Viagem consolidada: um motorista leva fretes de vários vendedores (cada um com seu cliente e valor). */
+  viagemId?: string;
+  viagemProtocolo?: string;
+  /** Ordem de entrega dentro da viagem (1 = primeira parada). */
+  viagemOrdem?: number;
+  /** MONITORA 2XR: programação de chapa e munk, lembretes e prioridade. */
+  monitora?: import('../lib/monitora2xr').FreightMonitora;
   /** Situação do veículo marcada no Painel TV (quebrado, em manutenção ou parado → oficina). */
   veiculoSituacao?: 'QUEBRADO' | 'MANUTENCAO' | 'PARADO';
   veiculoSituacaoEm?: string;
@@ -1555,3 +1609,31 @@ export interface SocialPost {
 
 
 
+
+export type TripAllocationMode = 'VALOR' | 'PESO' | 'MANUAL';
+
+/** Viagem consolidada (VG-001): um motorista e um caminhão para vários fretes. */
+export interface FreightTripRecord {
+  id: string;
+  protocol: string;
+  freightIds: string[];
+  motoristaNome: string;
+  motoristaCpf?: string;
+  motoristaTelefone?: string;
+  transportadorNome?: string;
+  placaVeiculo: string;
+  placaCarreta?: string;
+  modalidadeExecucao: FreightExecutionModality;
+  /** Valor total combinado com o motorista para a viagem inteira. */
+  valorMotoristaCentavos: number;
+  rateioModo: TripAllocationMode;
+  /** Parte do valor do motorista que cabe a cada frete (vira o valor contratado do frete). */
+  rateio: Record<string, number>;
+  condicoesPagamento: string;
+  criadaPorId: string;
+  criadaPorNome: string;
+  criadaEmIso: string;
+  criadaEmFormatado: string;
+  canceladaEmIso?: string;
+  historico: { emIso: string; emFormatado: string; porNome: string; texto: string }[];
+}

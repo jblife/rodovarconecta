@@ -1,4 +1,5 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
+import { firstInvalidDoc } from '../../lib/brDocs.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { MANDATORY_FREIGHT_DOC_LABELS, MANDATORY_FREIGHT_DOC_TYPES, buildAndValidatePaymentConfig, effectiveExpeditionChecklist, expeditionPaymentMode, formatBRLFromCentavos, hasDriverDocumentAttachment, hasVideochamadaProofOrDispensation } from '../../lib/expeditionValidation.ts';
@@ -6,7 +7,7 @@ import { formatIsoDateBr } from '../../lib/freightClassificationLabels.ts';
 import { canAccessComercialFreights, canAccessExpedicaoFreights, canAccessMonitoramentoFreights, canOperateMonitoring, canViewFreightTeam, hasPagePermission } from '../../lib/permissions.ts';
 import type { Employee, FreightCommercialOrigin, FreightExecutionModality, FreightPaymentConditionsConfig, MandatoryDocDispensation, MandatoryFreightDocType, MonitoringFreightStatus, VideochamadaStageDispensation } from '../../types/index.ts';
 import { getOrLoadLogisticsHubState } from '../logisticsHubEngine.ts';
-import { EMISSION_DOC_LABEL, emissionPendingDocs, newEmissionRecord } from '../../lib/documentEmission.ts';
+import { EMISSION_DOC_LABEL, emissionPendingDocs, needsBaixa, newEmissionRecord } from '../../lib/documentEmission.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
 import type { Response } from 'express';
 
@@ -74,6 +75,20 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
       const body = req.body || {};
       if (app.locals.checkDriverBinding && ['motoristaCpf','motoristaNome','motoristaTelefone'].some(field=>body[field]!==undefined) && !app.locals.checkDriverBinding(req,res,body.motoristaCpf??freight.motoristaCpf??'')) return;
+      // Documentos do motorista e do veículo precisam ser válidos (não aceita números inventados)
+      {
+        const docErr = firstInvalidDoc([
+          { label: 'CPF do motorista', kind: 'cpf', value: body.motoristaCpf },
+          { label: 'Telefone do motorista', kind: 'phone', value: body.motoristaTelefone },
+          { label: 'Placa do veículo', kind: 'placa', value: body.placaVeiculo },
+          { label: 'Placa da carreta', kind: 'placa', value: body.placaCarreta },
+          { label: 'CPF/CNPJ do proprietário', kind: 'cpfCnpj', value: body.transportadorDocumento },
+        ]);
+        if (docErr) {
+          res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+          return;
+        }
+      }
 
       if (body.enderecoEntrega !== undefined && String(body.enderecoEntrega).trim() !== (freight.enderecoEntrega || '')) {
         res.status(403).json({error:'O endereço detalhado de entrega deve ser registrado pelo Monitoramento.',code:'DELIVERY_ADDRESS_MONITORING_ONLY'});
@@ -1822,7 +1837,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
         const stageLabels: Record<MonitoringFreightStatus, string> = {
           NAO_LIBERADO: 'Não liberado',
-          NOVO_PARA_CARREGAR: 'Novo para carregar',
+          NOVO_PARA_CARREGAR: 'Aguardando ida à coleta',
           EM_DESLOCAMENTO_COLETA: 'Em deslocamento para coleta',
           NO_LOCAL_COLETA: 'No local de coleta',
           AGUARDANDO_EMISSAO: 'Carregado — aguardando emissão de documentos',
@@ -1923,6 +1938,15 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
                 modalidade: freight.modalidadeExecucao,
                 notasFiscais: nfs,
               });
+              // Viagem consolidada: se outro frete da viagem já tem o MDF-e, ele vale para este também
+              if (freight.viagemId) {
+                for (const sib of freightsIndex.values()) {
+                  if (sib.id !== freight.id && sib.viagemId === freight.viagemId && sib.emissaoDocumentos?.docs.MDFE.status === 'EMITIDO') {
+                    freight.emissaoDocumentos.docs.MDFE = { ...sib.emissaoDocumentos.docs.MDFE };
+                    break;
+                  }
+                }
+              }
             } else if (nfs) {
               freight.emissaoDocumentos.notasFiscais = nfs;
             }
@@ -1967,27 +1991,24 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         });
 
         persistFreightAndSubDoc(freight, sub);
-        if (targetStage === 'FINALIZADO') {
-          const allUsers = getAllServerUsers();
-          const targetRecipients = new Set<string>();
-          if (freight.expedicaoResponsavelId) targetRecipients.add(freight.expedicaoResponsavelId);
-          if (freight.monitoramentoResponsavelId) targetRecipients.add(freight.monitoramentoResponsavelId);
-          for (const u of allUsers) {
+        // Carga entregue: quem emitiu (setor Emissão) encerra o MDF-e e dá baixa no CT-e.
+        // O Financeiro cuida só dos pagamentos; este aviso não vai para ele.
+        if ((targetStage === 'ENTREGUE' || targetStage === 'FINALIZADO') && needsBaixa(freight.emissaoDocumentos, freight.situacaoMonitoramento)) {
+          const em = freight.emissaoDocumentos!;
+          const recipients = new Set<string>();
+          for (const u of getAllServerUsers()) {
             if (!u || !u.active || u.approvalStatus !== 'APROVADO') continue;
-            const profile = String(u.accessProfile || '').toUpperCase();
-            if (profile === 'FINANCEIRO') {
-              targetRecipients.add(u.id);
-            }
+            if (u.id === em.responsavelId || (u.accessLevel !== 'ADMINISTRADOR' && hasPagePermission(u, 'emissao_documentos'))) recipients.add(u.id);
           }
-          for (const recipientId of targetRecipients) {
+          for (const recipientId of recipients) {
             pushFreightNotification({
-              recipientId: recipientId,
-              title: 'Frete Finalizado: Pendência de Baixa no CT-e (' + freight.protocol + ')',
-              subtitle: 'Frete finalizado para ' + (freight.cliente || 'Cliente') + '. Responsáveis do frete e Financeiro notificados: acesse o sistema externo para dar baixa oficial no CT-e.',
+              recipientId,
+              title: `Encerrar MDF-e e dar baixa no CT-e — ${freight.protocol}`,
+              subtitle: `Carga entregue para ${freight.cliente || 'Cliente'}. CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'}. Registre a baixa em Emissão de Documentos › Baixas pendentes.`,
               dotColor: 'yellow',
-              targetSection: 'fretes_ativos',
+              targetSection: 'emissao_documentos',
               targetId: freight.id,
-              dedupeKey: 'finalize-cte-notice:' + freight.id + ':' + recipientId
+              dedupeKey: `emissao-baixa:${freight.id}:${recipientId}`,
             });
           }
         }
@@ -1997,6 +2018,9 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
             // ignore notification sync error
           }
           const commercialMilestoneStages: MonitoringFreightStatus[] = [
+            // Auditoria 04/12/2026: o vendedor também acompanha o carregamento e a chegada ao destino
+            'AGUARDANDO_EMISSAO',
+            'NO_LOCAL_ENTREGA',
             'CARREGADO_EM_TRANSPORTE',
             'ENTREGUE',
             'FINALIZADO',

@@ -167,7 +167,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
 
       const targetName = passwordModalTarget.name;
       setPasswordModalTarget(null);
-      const okMsg = `Senha de ${targetName} alterada e salva no Neon com sucesso.`;
+      const okMsg = `Senha de ${targetName} alterada e salva com sucesso.`;
       setFeedbackBanner({ type: 'success', message: okMsg });
       emitPortalToast({ type: 'success', title: 'Senha alterada', message: okMsg });
       await loadData();
@@ -405,7 +405,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
             <span className="text-xl font-extrabold text-emerald-700 tabular-nums">
               {paginated ? (statusCounts.APROVADO || 0) : accounts.filter((a) => (a.approvalStatus || 'APROVADO') === 'APROVADO' && a.active).length}
             </span>
-            <span className="text-[11px] text-gray-400">no Neon</span>
+            <span className="text-[11px] text-gray-400">no servidor</span>
           </div>
         </div>
 
@@ -527,7 +527,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
                           Nenhuma solicitação de acesso pendente
                         </h3>
                         <p className="text-xs text-gray-500 leading-relaxed">
-                          Todos os <strong>{accounts.length} colaboradores corporativos</strong> cadastrados já possuem acesso aprovado e sincronizado no Neon PostgreSQL. Novas solicitações de acesso realizadas por colaboradores na tela inicial entrarão automaticamente nesta fila para deliberação do administrador.
+                          Todos os <strong>{accounts.length} colaboradores corporativos</strong> cadastrados já possuem acesso aprovado e sincronizado no servidor PostgreSQL. Novas solicitações de acesso realizadas por colaboradores na tela inicial entrarão automaticamente nesta fila para deliberação do administrador.
                         </p>
                         <div className="pt-2">
                           <button
@@ -660,7 +660,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
                             </button>
                           )}
 
-                          {/* Alterar senha (vinculado ao Neon para qualquer colaborador) */}
+                          {/* Alterar senha (qualquer colaborador) */}
                           <button
                             type="button"
                             aria-label={`Alterar senha de ${acc.name}`}
@@ -755,7 +755,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
         )}
       </div>
 
-      {/* Modal: Alterar Senha de Qualquer Colaborador (Neon) */}
+      {/* Modal: Alterar Senha de Qualquer Colaborador */}
       <CorporateModal
         isOpen={!!passwordModalTarget}
         onClose={() => {
@@ -786,7 +786,7 @@ export const AccessReleaseTab: React.FC<AccessReleaseTabProps> = ({
               disabled={isSavingPassword}
               className="rounded-lg bg-[#FFD400] hover:bg-[#ffdf33] px-4 py-2 text-xs font-extrabold text-[#080B0D] disabled:opacity-50 cursor-pointer shadow-xs"
             >
-              {isSavingPassword ? 'Salvando no Neon...' : 'Salvar Nova Senha'}
+              {isSavingPassword ? 'Salvando...' : 'Salvar Nova Senha'}
             </button>
           </>
         }

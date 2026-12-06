@@ -1,11 +1,12 @@
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
+import { publishFlowChange, publishNotification } from './realtimeBus.ts';
 import {
   computeFreightMargin,
   formatMargemIndice,
   MARGEM_INDICE_MINIMO,
   MARGEM_INDICE_CRITICO,
 } from '../lib/freightMargin.ts';
-import {
+import { SALDO_PRAZO_HORAS,
   buildAndValidatePaymentConfig,
   classifyMandatoryDocumentByFileName,
   computeMandatoryDocumentsStatus,
@@ -106,6 +107,9 @@ import { registerFreightQueryRoutes } from './routes/freightQueryRoutes.ts';
 import { registerFreightCommercialRoutes } from './routes/freightCommercialRoutes.ts';
 import { registerFreightOperationRoutes } from './routes/freightOperationRoutes.ts';
 import { registerEmissionRoutes } from './routes/emissionRoutes.ts';
+import { registerTripRoutes } from './routes/tripRoutes.ts';
+import { registerLogisticsCenterRoutes } from './routes/logisticsCenterRoutes.ts';
+import { registerMonitora2xrRoutes } from './routes/monitora2xrRoutes.ts';
 import { registerFreightRecordRoutes } from './routes/freightRecordRoutes.ts';
 import { registerFreightImportRoutes } from './routes/freightImportRoutes.ts';
 import { registerFreightChatRoutes } from './routes/freightChatRoutes.ts';
@@ -1101,6 +1105,7 @@ function applyFinancialAlertToRecipient(
         financialDeadlineMeta: recipientMeta,
       };
       serverNotifications.unshift(newNotif);
+      publishNotification(recipientUser.id);
       notifByDedupe.set(recipientUser.id + '|' + dedupeKey, newNotif);
       void persistNotificationToNeon(newNotif).catch(() => {});
       changed = true;
@@ -1247,7 +1252,7 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
             freight.dataColetaIso ||
             freight.createdAtIso);
 
-      const criticalThresholdHours = isSaldoInstallment ? 24 : 6;
+      const criticalThresholdHours = isSaldoInstallment ? SALDO_PRAZO_HORAS : 6;
       const deadlineInfo = evaluateFinancialObligationDeadline({
         vencimentoIso: vencIso,
         pago: isPaid,
@@ -1269,11 +1274,11 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
           ? 'Pago (alerta encerrado)'
           : deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
           ? isSaldoInstallment
-            ? `PRAZO DE 24H EXCEDIDO • ${deadlineInfo.delayLabel}`
+            ? `PRAZO DE 48H EXCEDIDO • ${deadlineInfo.delayLabel}`
             : `ADIANTAMENTO > 6H EM ATRASO • ${deadlineInfo.delayLabel}`
           : deadlineInfo.paymentStatus === 'VENCIDO'
           ? isSaldoInstallment
-            ? `Pendência de Saldo (vencido há até 24h) • ${deadlineInfo.delayLabel}`
+            ? `Pendência de Saldo (vencido há até 48h) • ${deadlineInfo.delayLabel}`
             : `Adiantamento vencido (até 6h) • ${deadlineInfo.delayLabel}`
           : isSaldoInstallment && isSaldoPendingState
           ? 'Pendência de Saldo'
@@ -1281,7 +1286,7 @@ export function syncFinancialDeadlineNotifications(targetFreightId?: string, fre
 
       const title =
         isSaldoInstallment && deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
-          ? `ALERTA VERMELHO: Saldo atrasado (> 24h) — Frete ${freight.protocol}`
+          ? `ALERTA VERMELHO: Saldo atrasado (> 48h) — Frete ${freight.protocol}`
           : !isSaldoInstallment && deadlineInfo.paymentStatus === 'ATRASADO_CRITICO'
           ? `ALERTA VERMELHO: Adiantamento atrasado (> 6h) — Frete ${freight.protocol}`
           : isSaldoInstallment && !isPaid && deadlineInfo.dotColor === 'yellow'
@@ -1703,6 +1708,7 @@ export function persistFreightAndSubDoc(
   writeJsonAtomically(getFreightDocPath(freight.id), freight);
   writeJsonAtomically(getFreightSubDocPath(freight.id), existingSub);
   for (const listener of financeListeners) listener(freight);
+  publishFlowChange();
   if (!options?.skipNeon) {
     void persistFreightToNeon(freight);
     void persistDocumentRowToNeon('freight_sub', freight.id, existingSub);
@@ -1784,7 +1790,7 @@ export function pushFreightNotification(params: {
   title: string;
   subtitle: string;
   dotColor?: 'red' | 'yellow' | 'blue';
-  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro' | 'emissao_documentos';
+  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro' | 'emissao_documentos' | 'centro_logistico';
   targetId: string;
   dedupeKey?: string;
 }): void {
@@ -1844,6 +1850,7 @@ export function pushFreightNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 
@@ -1881,6 +1888,7 @@ export function pushDirectMessageNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 
@@ -1916,6 +1924,7 @@ export function pushPortalNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 export function markDirectMessageNotificationsRead(recipientId: string, senderId: string): number {
@@ -3107,6 +3116,9 @@ export function registerUnifiedFreightRoutes(
   registerFreightCommercialRoutes(app, freightCtx);
   registerFreightOperationRoutes(app, freightCtx);
   registerEmissionRoutes(app, freightCtx);
+  registerTripRoutes(app, freightCtx);
+  registerLogisticsCenterRoutes(app, freightCtx);
+  registerMonitora2xrRoutes(app, freightCtx);
   registerFreightRecordRoutes(app, freightCtx);
   registerFreightImportRoutes(app, freightCtx);
   registerFreightChatRoutes(app, freightCtx);

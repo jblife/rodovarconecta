@@ -148,3 +148,6 @@
 .hc2-hero--compact h1{font-size:20px}
 .hc2-hero--compact .hc2-search{height:46px}
 .hc2-crumbs{scroll-margin-top:12px}
+.hc2-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.hc2-section-head h2{margin-bottom:0}
+.hc2-section-head p{font-size:13.5px;color:#65676b}

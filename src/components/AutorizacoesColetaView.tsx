@@ -535,207 +535,213 @@ export const AutorizacoesColetaView: React.FC<AutorizacoesColetaViewProps> = ({
       )}
 
       {/* Modal Nova Solicitação */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
-            <div className="px-6 py-4 bg-zinc-950 text-white flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-extrabold">Nova Solicitação — Carro da Casa</h2>
-                <p className="text-xs text-zinc-400">
-                  Solicitante: {currentUser.name} ({currentUser.department})
-                </p>
-              </div>
-              <button type="button" onClick={() => setCreateOpen(false)} className="text-zinc-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
+      {createOpen && (() => {
+        const veic = vehicles.find((v) => v.id === form.veiculoFrotaId);
+        const peso = Number(form.pesoKg) || 0;
+        const ocup = veic && veic.capacidadeKg ? Math.round((peso / veic.capacidadeKg) * 100) : 0;
+        const urg = { NORMAL: 'bg-slate-100 text-slate-700', ALTA: 'bg-amber-100 text-amber-800', CRITICA: 'bg-red-100 text-red-700' }[form.urgencia];
+        const inp = 'w-full px-3 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-[#FFD400]/40 transition';
+        const lab = 'text-[11.5px] font-semibold text-zinc-600 block mb-1';
+        const Step = ({ n, title, hint }: { n: number; title: string; hint: string }) => (
+          <div className="flex items-start gap-3 mb-3">
+            <span className="w-7 h-7 rounded-full bg-zinc-950 text-[#FFD400] text-xs font-black flex items-center justify-center shrink-0">{n}</span>
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900 leading-tight">{title}</h3>
+              <p className="text-[11.5px] text-zinc-500">{hint}</p>
             </div>
-            <form onSubmit={handleCreate} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="font-bold text-zinc-700 block mb-1">Cliente *</label>
-                  <input
-                    required
-                    value={form.cliente}
-                    onChange={(e) => setForm({ ...form, cliente: e.target.value })}
-                    placeholder="Razão Social / Nome do Cliente"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Urgência</label>
-                  <select
-                    value={form.urgencia}
-                    onChange={(e) => setForm({ ...form, urgencia: e.target.value as CollectionUrgencyLevel })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
-                  >
-                    <option value="NORMAL">Normal</option>
-                    <option value="ALTA">Alta</option>
-                    <option value="CRITICA">Crítica</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Data Coleta *</label>
-                  <input
-                    type="date"
-                    required
-                    value={form.dataColetaIso}
-                    onChange={(e) => setForm({ ...form, dataColetaIso: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Horário *</label>
-                  <input
-                    type="time"
-                    required
-                    value={form.horarioColeta}
-                    onChange={(e) => setForm({ ...form, horarioColeta: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Peso (kg) *</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={form.pesoKg}
-                    onChange={(e) => setForm({ ...form, pesoKg: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Volumes *</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={form.volumes}
-                    onChange={(e) => setForm({ ...form, volumes: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Cidade/UF Coleta *</label>
-                  <input
-                    required
-                    value={form.origemCidadeUf}
-                    onChange={(e) => setForm({ ...form, origemCidadeUf: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Endereço Completo da Coleta *</label>
-                  <input
-                    required
-                    value={form.enderecoColeta}
-                    onChange={(e) => setForm({ ...form, enderecoColeta: e.target.value })}
-                    placeholder="Rua, nº, Bairro, Referência"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Cidade/UF Entrega *</label>
-                  <input
-                    required
-                    value={form.destinoCidadeUf}
-                    onChange={(e) => setForm({ ...form, destinoCidadeUf: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Endereço de Entrega *</label>
-                  <input
-                    required
-                    value={form.enderecoEntrega}
-                    onChange={(e) => setForm({ ...form, enderecoEntrega: e.target.value })}
-                    placeholder="Galpão Rodovar ou Destinatário"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-bold text-zinc-700 block mb-1">Material / Carga *</label>
-                <input
-                  required
-                  value={form.material}
-                  onChange={(e) => setForm({ ...form, material: e.target.value })}
-                  placeholder="Ex: Bobinas de aço paletizadas / Peças industriais"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Veículo Solicitado (Frota Rodovar) *</label>
-                  <select
-                    required
-                    value={form.veiculoFrotaId}
-                    onChange={(e) => handleSelectVehicleInForm(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white"
-                  >
-                    <option value="">Selecione um veículo próprio...</option>
-                    {vehicles.map((v) => {
-                      const blocked = v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'QUEBRADO' || v.statusOperacional === 'INDISPONIVEL';
-                      return (
-                        <option key={v.id} value={v.id} disabled={blocked}>
-                          {v.codigoInterno} — {v.placa} ({v.modelo} • {(v.capacidadeKg / 1000).toFixed(1)}t) —{' '}
-                          {FLEET_STATUS_META[v.statusOperacional].label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Motorista</label>
-                  <input
-                    value={form.motoristaNome}
-                    onChange={(e) => setForm({ ...form, motoristaNome: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-bold text-zinc-700 block mb-1">Observações</label>
-                <textarea
-                  rows={2}
-                  value={form.observacoes}
-                  onChange={(e) => setForm({ ...form, observacoes: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-300"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-zinc-300 text-zinc-700 font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold"
-                >
-                  {saving ? 'Enviando...' : 'Enviar Solicitação de Coleta'}
-                </button>
-              </div>
-            </form>
           </div>
-        </div>
-      )}
+        );
+        return (
+          <div className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="nova-coleta-title">
+            <div className="bg-[#F6F7F9] rounded-3xl w-full max-w-5xl max-h-[92dvh] flex flex-col overflow-hidden shadow-[0_40px_80px_-30px_rgba(0,0,0,.6)]">
+              <div className="relative px-6 py-5 bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.18),transparent_45%),linear-gradient(120deg,#07090c,#141a22)] text-white flex items-start gap-4">
+                <span className="w-11 h-11 rounded-2xl bg-[#FFD400] text-zinc-950 flex items-center justify-center shrink-0"><Truck className="w-6 h-6" /></span>
+                <div className="flex-1 min-w-0">
+                  <h2 id="nova-coleta-title" className="text-lg font-black tracking-tight">Nova solicitação de coleta</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">Carro da Casa · veículo da frota RODOVAR · {currentUser.name} ({currentUser.department})</p>
+                </div>
+                <button type="button" onClick={() => setCreateOpen(false)} aria-label="Fechar" className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={(e) => { if (!form.veiculoFrotaId) { e.preventDefault(); setErrorMsg('Escolha o veículo da frota.'); return; } void handleCreate(e); }} className="flex-1 min-h-0 grid lg:grid-cols-[minmax(0,1fr)_320px]">
+                <div className="overflow-y-auto p-5 sm:p-6 space-y-4">
+                  <section className="rounded-2xl bg-white border border-zinc-200 p-4 sm:p-5">
+                    <Step n={1} title="Cliente e carga" hint="Quem pediu e o que será coletado" />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className={lab}>Cliente *</label>
+                        <input required value={form.cliente} onChange={(e) => setForm({ ...form, cliente: e.target.value })} placeholder="Razão social ou nome do cliente" className={inp} />
+                      </div>
+                      <div>
+                        <label className={lab}>Urgência</label>
+                        <select value={form.urgencia} onChange={(e) => setForm({ ...form, urgencia: e.target.value as CollectionUrgencyLevel })} className={inp}>
+                          <option value="NORMAL">Normal</option>
+                          <option value="ALTA">Alta</option>
+                          <option value="CRITICA">Crítica</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className={lab}>Material / carga *</label>
+                        <input required value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} placeholder="Ex.: bobinas de aço paletizadas, peças industriais" className={inp} />
+                      </div>
+                      <div>
+                        <label className={lab}>Peso (kg) *</label>
+                        <input type="number" required min={1} value={form.pesoKg} onChange={(e) => setForm({ ...form, pesoKg: e.target.value })} className={inp} />
+                      </div>
+                      <div>
+                        <label className={lab}>Volumes *</label>
+                        <input type="number" required min={1} value={form.volumes} onChange={(e) => setForm({ ...form, volumes: e.target.value })} className={inp} />
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="rounded-2xl bg-white border border-zinc-200 p-4 sm:p-5">
+                    <Step n={2} title="Coleta e entrega" hint="Quando e onde buscar, e para onde levar" />
+                    <div className="grid grid-cols-2 gap-3 mb-3">
+                      <div>
+                        <label className={lab}>Data da coleta *</label>
+                        <input type="date" required value={form.dataColetaIso} onChange={(e) => setForm({ ...form, dataColetaIso: e.target.value })} className={inp} />
+                      </div>
+                      <div>
+                        <label className={lab}>Horário *</label>
+                        <input type="time" required value={form.horarioColeta} onChange={(e) => setForm({ ...form, horarioColeta: e.target.value })} className={inp} />
+                      </div>
+                    </div>
+                    <div className="relative grid gap-3 pl-6">
+                      <span className="absolute left-[7px] top-3 bottom-3 w-px bg-zinc-200" aria-hidden="true" />
+                      <div className="relative grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] gap-3">
+                        <span className="absolute -left-6 top-8 w-3.5 h-3.5 rounded-full border-2 border-zinc-900 bg-white" aria-hidden="true" />
+                        <div>
+                          <label className={lab}>Cidade/UF da coleta *</label>
+                          <input required value={form.origemCidadeUf} onChange={(e) => setForm({ ...form, origemCidadeUf: e.target.value })} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lab}>Endereço da coleta *</label>
+                          <input required value={form.enderecoColeta} onChange={(e) => setForm({ ...form, enderecoColeta: e.target.value })} placeholder="Rua, nº, bairro, referência" className={inp} />
+                        </div>
+                      </div>
+                      <div className="relative grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] gap-3">
+                        <span className="absolute -left-6 top-8 w-3.5 h-3.5 rounded-full bg-[#FFD400] border-2 border-zinc-900" aria-hidden="true" />
+                        <div>
+                          <label className={lab}>Cidade/UF da entrega *</label>
+                          <input required value={form.destinoCidadeUf} onChange={(e) => setForm({ ...form, destinoCidadeUf: e.target.value })} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lab}>Endereço da entrega *</label>
+                          <input required value={form.enderecoEntrega} onChange={(e) => setForm({ ...form, enderecoEntrega: e.target.value })} placeholder="Galpão RODOVAR ou destinatário" className={inp} />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="rounded-2xl bg-white border border-zinc-200 p-4 sm:p-5">
+                    <Step n={3} title="Veículo e motorista" hint="Escolha um veículo livre da frota própria" />
+                    {vehicles.length === 0 ? (
+                      <p className="text-sm text-zinc-500 rounded-xl border border-dashed border-zinc-300 p-4 text-center">Nenhum veículo cadastrado na Frota RODOVAR.</p>
+                    ) : (
+                      <div className="grid sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Veículo da frota">
+                        {vehicles.map((v) => {
+                          const blocked = v.statusOperacional === 'MANUTENCAO' || v.statusOperacional === 'QUEBRADO' || v.statusOperacional === 'INDISPONIVEL';
+                          const on = form.veiculoFrotaId === v.id;
+                          const meta = FLEET_STATUS_META[v.statusOperacional];
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              disabled={blocked}
+                              onClick={() => handleSelectVehicleInForm(v.id)}
+                              className={`text-left rounded-xl border p-3 transition flex gap-3 items-start ${on ? 'border-zinc-900 ring-2 ring-[#FFD400]/60 bg-[#FFFBEA]' : 'border-zinc-200 hover:border-zinc-400 bg-white'} disabled:opacity-45 disabled:cursor-not-allowed`}
+                            >
+                              <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${on ? 'bg-zinc-950 text-[#FFD400]' : 'bg-zinc-100 text-zinc-600'}`}><Truck className="w-4.5 h-4.5" /></span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-2">
+                                  <b className="text-sm text-zinc-900">{v.placa}</b>
+                                  <span className="text-[11px] text-zinc-500">{v.codigoInterno}</span>
+                                </span>
+                                <span className="block text-xs text-zinc-600 truncate">{v.modelo} · {v.tipoVeiculo} · {(v.capacidadeKg / 1000).toFixed(1)} t</span>
+                                <span className={`inline-flex mt-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold ${meta.badgeClass}`}>{meta.label}</span>
+                              </span>
+                              {on && <CheckCircle2 className="w-5 h-5 text-zinc-900 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                      <div>
+                        <label className={lab}>Motorista</label>
+                        <input value={form.motoristaNome} onChange={(e) => setForm({ ...form, motoristaNome: e.target.value })} placeholder="Preenchido pelo veículo escolhido" className={inp} />
+                      </div>
+                      <div>
+                        <label className={lab}>Observações</label>
+                        <input value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} placeholder="Portaria, contato no local, EPI…" className={inp} />
+                      </div>
+                    </div>
+                  </section>
+                </div>
+
+                {/* Resumo ao vivo */}
+                <aside className="border-t lg:border-t-0 lg:border-l border-zinc-200 bg-white p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Resumo</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${urg}`}>Urgência {form.urgencia === 'CRITICA' ? 'crítica' : form.urgencia === 'ALTA' ? 'alta' : 'normal'}</span>
+                  </div>
+                  <div>
+                    <b className="block text-base text-zinc-900 leading-snug">{form.cliente || 'Cliente não informado'}</b>
+                    <span className="text-xs text-zinc-500">{form.material || 'Carga não informada'}</span>
+                  </div>
+                  <div className="rounded-2xl bg-zinc-950 text-white p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <MapPin className="w-4 h-4 text-zinc-400 shrink-0" /><span className="truncate">{form.origemCidadeUf || '—'}</span>
+                    </div>
+                    <div className="ml-[7px] my-1 h-4 border-l border-dashed border-zinc-600" />
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <MapPin className="w-4 h-4 text-[#FFD400] shrink-0" /><span className="truncate">{form.destinoCidadeUf || '—'}</span>
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-2 text-xs text-zinc-300">
+                      <Clock className="w-3.5 h-3.5" />
+                      {form.dataColetaIso ? form.dataColetaIso.split('-').reverse().join('/') : '—'} às {form.horarioColeta || '—'}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3"><span className="text-[11px] text-zinc-500">Peso</span><b className="block text-lg text-zinc-900 tabular-nums">{peso.toLocaleString('pt-BR')} kg</b></div>
+                    <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3"><span className="text-[11px] text-zinc-500">Volumes</span><b className="block text-lg text-zinc-900 tabular-nums">{form.volumes || 0}</b></div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 p-3">
+                    <span className="text-[11px] text-zinc-500">Veículo</span>
+                    {veic ? (
+                      <>
+                        <b className="block text-sm text-zinc-900">{veic.placa} · {veic.modelo}</b>
+                        <div className="mt-2 flex items-center gap-2">
+                          <div className="flex-1 h-1.5 rounded-full bg-zinc-100 overflow-hidden"><div className={`h-full rounded-full ${ocup > 100 ? 'bg-red-500' : ocup > 85 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, ocup)}%` }} /></div>
+                          <span className={`text-[11px] font-bold tabular-nums ${ocup > 100 ? 'text-red-600' : 'text-zinc-600'}`}>{ocup}%</span>
+                        </div>
+                        <span className={`block text-[11px] mt-1 ${ocup > 100 ? 'text-red-600 font-semibold' : 'text-zinc-500'}`}>{ocup > 100 ? 'Peso acima da capacidade do veículo' : `da capacidade (${(veic.capacidadeKg / 1000).toFixed(1)} t)`}</span>
+                      </>
+                    ) : (
+                      <b className="block text-sm text-zinc-400">Escolha um veículo</b>
+                    )}
+                  </div>
+                  <p className="text-[11.5px] text-zinc-500 leading-relaxed">
+                    Depois de enviar, a <b className="text-zinc-700">Expedição</b>, a Gestão de Logística ou a Diretoria aprova a coleta. Você recebe o aviso no sino.
+                  </p>
+                  {errorMsg && <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl p-2.5">{errorMsg}</p>}
+                  <div className="mt-auto grid gap-2">
+                    <button type="submit" disabled={saving} className="w-full px-5 py-3 rounded-xl bg-[#FFD400] hover:brightness-105 text-zinc-950 text-sm font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">
+                      {saving ? 'Enviando…' : <>Enviar solicitação <ClipboardCheck className="w-4 h-4" /></>}
+                    </button>
+                    <button type="button" onClick={() => setCreateOpen(false)} className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 text-zinc-700 text-sm font-semibold hover:bg-zinc-50">Cancelar</button>
+                  </div>
+                </aside>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal Justificativa de Rejeição */}
       {decisionTarget && (

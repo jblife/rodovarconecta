@@ -1,5 +1,9 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
-import { isKnownUnitName } from './unitsRoutes.ts';
+import { firstInvalidDoc } from '../../lib/brDocs.ts';
+import { applyFreightExtras } from '../../lib/freightExtrasServer.ts';
+import { canonicalCustomer } from './customersRoutes.ts';
+import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
+import { defaultUnitName, isKnownUnitName } from './unitsRoutes.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { canAccessComercialFreights, canAccessExpedicaoFreights, canViewFreightTeam } from '../../lib/permissions.ts';
@@ -44,7 +48,18 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
     if (idemKey === '__HANDLED__') return;
 
     const body = req.body || {};
-    const cliente = String(body.cliente || '').trim();
+    // Documento do cliente precisa ser válido (CPF ou CNPJ)
+    {
+      const docErr = firstInvalidDoc([{ label: 'CPF/CNPJ do cliente', kind: 'cpfCnpj', value: body.clienteCnpj }]);
+      if (docErr) {
+        res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+        return;
+      }
+    }
+    // Cadastro único: liga ao cliente que já existe (nome oficial e CNPJ), sem criar outro
+    const canon = canonicalCustomer(String(body.cliente || '').trim(), String(body.clienteCnpj || '').trim(), getUnifiedFreightsSnapshot());
+    body.clienteCnpj = canon.clienteCnpj;
+    const cliente = canon.cliente.trim();
     const origemCidadeUf = String(body.origemCidadeUf || '').trim();
     const destinoCidadeUf = String(body.destinoCidadeUf || '').trim();
     const confirmAndSendToExpedicao = Boolean(body.confirmAndSendToExpedicao);
@@ -182,7 +197,7 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         : 'RODOVAR') as CarrierBrand,
       unidadeOperacional: (isKnownUnitName(body.unidadeOperacional)
         ? body.unidadeOperacional
-        : 'BA - Salvador') as OperationalUnit,
+        : defaultUnitName()) as OperationalUnit,
       origemComercial,
       modalidadeExecucao,
       fretebrasInfo,
@@ -203,6 +218,7 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
       instrucoesColetaEntrega:
         String(body.instrucoesColetaEntrega || '').trim().slice(0, 1000) || undefined,
       tipoCarga,
+      ...applyFreightExtras({}, body),
       pesoKg: Math.max(0, Number(body.pesoKg) || 0),
       volumes: Math.max(0, Math.round(Number(body.volumes) || 0)),
       veiculoNecessario: String(body.veiculoNecessario || '').trim().slice(0, 100),
@@ -387,6 +403,14 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
       }
 
       const body = req.body || {};
+      // Documento do cliente precisa ser válido (CPF ou CNPJ)
+      {
+        const docErr = firstInvalidDoc([{ label: 'CPF/CNPJ do cliente', kind: 'cpfCnpj', value: body.clienteCnpj }]);
+        if (docErr) {
+          res.status(400).json({ error: docErr, code: 'INVALID_DOCUMENT' });
+          return;
+        }
+      }
       if (typeof body.baseRevision === 'number' && body.baseRevision !== freight.revision) {
         res.status(409).json({
           error:
@@ -461,6 +485,8 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         freight.instrucoesColetaEntrega =
           String(body.instrucoesColetaEntrega).trim().slice(0, 1000) || undefined;
       }
+      // Entregas/coletas adicionais, valores por entrega, chapas/ajudantes, descarga e modo do RPA
+      Object.assign(freight, applyFreightExtras(freight, body));
       if (body.tipoCarga !== undefined && String(body.tipoCarga).trim() !== freight.tipoCarga) {
         changedRelevantFields.push(`Carga (${freight.tipoCarga} → ${String(body.tipoCarga).trim()})`);
         freight.tipoCarga = String(body.tipoCarga).trim().slice(0, 120);

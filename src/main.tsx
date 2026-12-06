@@ -1,3 +1,4 @@
+import './lib/cryptoPolyfill';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { appQueryClient } from './lib/freightQueryCache';
 import { GlobalLoading } from './components/GlobalLoading';
@@ -6,6 +7,13 @@ import { createRoot } from 'react-dom/client';
 import { lazy, Suspense } from 'react';
 import App from './App.tsx';
 import './index.css';
+import { installOfflineMode } from './lib/offlineSync';
+import { installClientErrorReporter } from './lib/clientErrorReporter';
+import { getAuthHeaders } from './lib/serverApi';
+
+// Modo offline (cache das consultas + fila das ações) e envio dos erros de tela para a Auditoria
+installOfflineMode(() => getAuthHeaders());
+installClientErrorReporter(() => { const h = getAuthHeaders(); delete h['Content-Type']; return h; });
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD && window.isSecureContext) {
