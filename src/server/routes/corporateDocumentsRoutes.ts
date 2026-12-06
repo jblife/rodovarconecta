@@ -11,6 +11,7 @@ import {
   persistDocumentRowToNeon,
 } from '../../../neon.ts';
 import crypto from 'crypto';
+import { canPublishCorporateDocuments } from '../../lib/permissions.ts';
 
 const COLLECTION = 'corporate_document';
 
@@ -22,9 +23,8 @@ type StoredDocument = CorporateDocument & {
   removedByName?: string;
 };
 
-export function canManageCorporateDocuments(user: { accessLevel?: string; accessProfile?: string } | undefined): boolean {
-  if (!user) return false;
-  return user.accessLevel === 'ADMINISTRADOR' || user.accessLevel === 'DIRETORIA' || user.accessProfile === 'DIRETORIA';
+export function canManageCorporateDocuments(user: Record<string, any> | undefined): boolean {
+  return canPublishCorporateDocuments(user as any);
 }
 
 const ALLOWED_TYPES = new Set(['PDF', 'DOCX', 'XLSX', 'DOC', 'XLS']);
@@ -136,7 +136,7 @@ export function registerCorporateDocumentsRoutes(app: Express, ctx: RouteContext
   app.post('/api/documentos', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     if (!canManageCorporateDocuments(user)) {
-      res.status(403).json({ error: 'Somente Administrador ou Diretoria podem adicionar documentos da empresa.' });
+      res.status(403).json({ error: 'Somente Administrador, Diretoria, Gerência, RH, Financeiro ou Monitoramento podem adicionar documentos da empresa.' });
       return;
     }
     const input = sanitizeDocInput(req.body || {});
@@ -173,7 +173,7 @@ export function registerCorporateDocumentsRoutes(app: Express, ctx: RouteContext
   app.put('/api/documentos/:docId', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     if (!canManageCorporateDocuments(user)) {
-      res.status(403).json({ error: 'Somente Administrador ou Diretoria podem alterar documentos da empresa.' });
+      res.status(403).json({ error: 'Somente Administrador, Diretoria, Gerência, RH, Financeiro ou Monitoramento podem alterar documentos da empresa.' });
       return;
     }
     const doc = store().find((d) => d.id === String(req.params.docId || '') && !d.removedAtIso);
@@ -203,7 +203,7 @@ export function registerCorporateDocumentsRoutes(app: Express, ctx: RouteContext
   app.delete('/api/documentos/:docId', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     if (!canManageCorporateDocuments(user)) {
-      res.status(403).json({ error: 'Somente Administrador ou Diretoria podem remover documentos da empresa.' });
+      res.status(403).json({ error: 'Somente Administrador, Diretoria, Gerência, RH, Financeiro ou Monitoramento podem remover documentos da empresa.' });
       return;
     }
     const doc = store().find((d) => d.id === String(req.params.docId || '') && !d.removedAtIso);

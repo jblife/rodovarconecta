@@ -6,7 +6,7 @@ import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import type { AuthenticatedRequest } from '../serverTypes.ts';
 import type { Employee, UnifiedFreightRecord } from '../../types/index.ts';
-import { canAccessMonitoramentoFreights, hasPagePermission } from '../../lib/permissions.ts';
+import { canAccessComercialFreights, canAccessMonitoramentoFreights, hasPagePermission } from '../../lib/permissions.ts';
 import { emissionPendingDocs } from '../../lib/documentEmission.ts';
 import { deliveryDayIso } from '../../lib/deliveryDate.ts';
 import { monitoraAlerts, sanitizeProg, PROG_STATUS_LABEL, PROG_TIPO_LABEL, type FreightMonitora, type Prioridade, type ProgTipo } from '../../lib/monitora2xr.ts';
@@ -24,6 +24,48 @@ const HIDDEN = new Set(['NAO_LIBERADO', 'DEVOLVIDO_EXPEDICAO', 'CANCELADO', 'FIN
 
 export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext): void {
   const { requireApprovedSession, freightsIndex, getOrCreateSubDoc, appendHistoryEntry, persistFreightAndSubDoc } = ctx;
+
+  // Motoristas já usados em fretes (Consultar Motorista do Comercial). Nome, telefone, placas e
+  // contato de emergência vêm de todos os fretes; dados de pagamento só dos fretes do próprio usuário
+  // (ou de todos, para Administrador e Diretoria).
+  app.get('/api/comercial/motoristas', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canAccessComercialFreights(user)) {
+      res.status(403).json({ error: 'Sem acesso aos fretes do Comercial.' });
+      return;
+    }
+    const seesAllPayments = user.accessLevel === 'ADMINISTRADOR' || user.accessLevel === 'DIRETORIA';
+    const norm = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+    const map = new Map<string, any>();
+    const all = [...freightsIndex.values()].sort((a: any, b: any) => String(b.dataColetaIso || '').localeCompare(String(a.dataColetaIso || '')));
+    for (const f of all as any[]) {
+      const nome = String(f.motoristaNome || '').trim();
+      if (!nome || f.situacaoComercial === 'CANCELADO') continue;
+      const key = norm(nome);
+      const d = map.get(key) || { nome, usos: 0 };
+      d.usos += 1;
+      const fill = (k: string, v: unknown) => {
+        const val = String(v ?? '').trim();
+        if (val && !d[k]) d[k] = val.slice(0, 160);
+      };
+      fill('telefone', f.motoristaTelefone);
+      fill('emergenciaNome', f.emergenciaNome);
+      fill('emergenciaTelefone', f.emergenciaTelefone);
+      fill('placa', [f.placaVeiculo, f.placaCarreta].filter(Boolean).join(' + '));
+      fill('transportador', f.transportadorNome);
+      fill('ultimaRota', [f.origemCidadeUf, f.destinoCidadeUf].filter(Boolean).join(' → '));
+      fill('ultimaData', f.dataColetaIso);
+      if (seesAllPayments || f.comercialResponsavelId === user.id) {
+        fill('favorecidoPagamento', f.favorecidoPagamento);
+        fill('tipoChavePix', f.tipoChavePix);
+        fill('chavePix', f.chavePix);
+        fill('bancoPagamento', f.bancoPagamento);
+      }
+      map.set(key, d);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ motoristas: [...map.values()].slice(0, 400) });
+  });
   const allowed = (u: Employee) => hasPagePermission(u, 'monitora_2xr') && (canAccessMonitoramentoFreights(u) || u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA');
   const guard = (req: any, res: any, next: any) => (allowed(req.sessionUser) ? next() : res.status(403).json({ error: 'MONITORA 2XR é exclusivo do Monitoramento e da gestão.' }));
 

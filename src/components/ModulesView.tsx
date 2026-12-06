@@ -102,7 +102,7 @@ import {
   UserRole,
 } from '../types';
 import { printRequestCsiReceipt } from '../lib/csiReceiptPrinter';
-import { canPublishMural,
+import { canPublishCorporateDocuments, canPublishMural,
   hasPagePermission,
   AVAILABLE_MODULES,
   MONITORING_GRANT_ID,
@@ -317,7 +317,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
   profileInitialTab = 'social',
   profileTabRequestKey = 0,
 }) => {
-  const canPublish = canPublishMural(currentUser);
+  const canPublish = canPublishCorporateDocuments(currentUser);
   const isStrictAdmin = currentUser.accessLevel === 'ADMINISTRADOR';
   const [confirmRestoreDefaults, setConfirmRestoreDefaults] = useState(false);
   const [adminSubTab, setAdminSubTab] = useState<

@@ -2008,9 +2008,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 
       {/* 3. FILTER BAR (CONTEXTUAL: ATIVOS vs FINALIZADOS) */}
       {panelMode === 'ATIVOS' ? (
-        <div className="bg-white rounded-2xl p-3 border border-gray-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
+        <div className="bg-white rounded-2xl p-3 border border-gray-200/80 shadow-2xs flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto lg:flex-1">
+            <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -2021,12 +2021,12 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               />
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
               <User className="w-3.5 h-3.5 text-gray-500" />
               <select
                 value={viewScope === 'MINE' ? 'MINE' : responsibleFilterId || 'TEAM'}
                 onChange={(e) => changeScopeFilter(e.target.value)}
-                className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
+                className="min-w-0 w-full sm:w-auto truncate bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
                 <option value="MINE">
                   Meus fretes em monitoramento ({currentUser.name.split(' ')[0]})
@@ -2041,14 +2041,14 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </select>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
               <select
                 value={stageFilter}
                 onChange={(e) => {
                   setStageFilter(e.target.value);
                   setActivePage(1);
                 }}
-                className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
+                className="min-w-0 w-full sm:w-auto truncate bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
                 <option value="TODOS">Etapa ativa: Todas</option>
                 {MONITORING_STAGES_ORDER.filter(
@@ -2061,7 +2061,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </select>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
               <Calendar className="w-3.5 h-3.5 text-gray-500" />
               <select
                 value={periodFilter}
@@ -2069,7 +2069,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                   setPeriodFilter(e.target.value as 'HOJE' | 'SEMANA' | 'MES' | 'TODOS');
                   setActivePage(1);
                 }}
-                className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
+                className="min-w-0 w-full sm:w-auto truncate bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
                 <option value="TODOS">Todos os dias</option>
                 <option value="HOJE">Coletas de hoje</option>
@@ -2078,14 +2078,14 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </select>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
               <select
                 value={origemFilter}
                 onChange={(e) => {
                   setOrigemFilter(e.target.value as 'TODAS' | FreightCommercialOrigin);
                   setActivePage(1);
                 }}
-                className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
+                className="min-w-0 w-full sm:w-auto truncate bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
                 <option value="TODAS">Origem: Todas</option>
                 <option value="FRETEBRAS">FreteBras</option>
@@ -2095,14 +2095,14 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </select>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="inline-flex min-w-0 items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
               <select
                 value={modalidadeFilter}
                 onChange={(e) => {
                   setModalidadeFilter(e.target.value as 'TODAS' | FreightExecutionModality);
                   setActivePage(1);
                 }}
-                className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
+                className="min-w-0 w-full sm:w-auto truncate bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
                 <option value="TODAS">Execução: Todas</option>
                 <option value="FROTA_PROPRIA">Frota Própria</option>
@@ -2120,18 +2120,18 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                 setActivePage(1);
               }}
               placeholder="CT-e / Chave"
-              className="w-28 px-2.5 py-1.5 rounded-xl bg-[#F3F5F7] border border-gray-200 text-xs text-[#15191D] placeholder-gray-400 focus:outline-none focus:border-[#FFD400]"
+              className="min-w-0 w-full sm:w-28 px-2.5 py-1.5 rounded-xl bg-[#F3F5F7] border border-gray-200 text-xs text-[#15191D] placeholder-gray-400 focus:outline-none focus:border-[#FFD400]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 setFinPage(1);
                 setPanelMode('FINALIZADOS');
               }}
-              className="inline-flex items-center gap-1.5 bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-xs cursor-pointer transition"
+              className="inline-flex items-center justify-center gap-1.5 bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-xs cursor-pointer transition"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>Ver Finalizados</span>
@@ -2143,7 +2143,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
             <button
               type="button"
               onClick={() => void handleManualRefresh()}
-              className="inline-flex items-center gap-1.5 bg-[#F3F5F7] hover:bg-gray-200 text-[#15191D] text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 bg-[#F3F5F7] hover:bg-gray-200 text-[#15191D] text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Atualizar</span>
@@ -2500,7 +2500,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
             badge={
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-lg border px-2.5 py-0.5 text-xs font-extrabold ${getMonitoringBadgeStyle(
+                  className={`rounded-lg border px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-xs font-extrabold ${getMonitoringBadgeStyle(
                     selectedFreight.situacaoMonitoramento
                   )}`}
                 >
@@ -2508,8 +2508,8 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                 </span>
                 {selectedFreight.empresaMarca &&
                   (CARRIER_BRANDS as readonly string[]).includes(selectedFreight.empresaMarca) && (
-                    <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-2xs">
-                      <CarrierBrandLogo brand={selectedFreight.empresaMarca} size="md" />
+                    <span className="inline-flex items-center rounded-md sm:rounded-lg border border-slate-200 bg-white px-1 py-0 sm:px-2.5 sm:py-1 shadow-2xs">
+                      <CarrierBrandLogo brand={selectedFreight.empresaMarca} size="md" className="max-sm:h-5 max-sm:px-1 max-sm:py-0 max-sm:border-0 max-sm:shadow-none" />
                     </span>
                   )}
                 <UnitUnavailableBadge unit={selectedFreight.unidadeOperacional} />
@@ -2527,8 +2527,8 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               selectedFreight.situacaoFinanceira
             )}`}
             footer={
-              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&_button]:whitespace-nowrap items-center justify-between gap-2 w-full">
+                <div className="flex flex-wrap max-sm:flex-nowrap max-sm:shrink-0 items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setScriptExportFreight(selectedFreight)}
@@ -2592,7 +2592,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     <span>Excluir</span>
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 max-sm:shrink-0">
                   {activeTab !== 'ACOMPANHAMENTO' &&
                     selectedFreight.situacaoMonitoramento !== 'FINALIZADO' && (
                       <button

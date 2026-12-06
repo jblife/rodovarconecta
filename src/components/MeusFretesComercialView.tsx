@@ -7,6 +7,7 @@ import { monStageLabel } from '../lib/freightJourney';
 import { FreightJourneyCard } from './FreightJourneyCard';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import {DriverLookupButton} from './DriverCenter';
+import { DriverPickerModal } from './comercial/DriverPickerModal';
 import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
 import {useGlobalLoading} from './GlobalLoading';
@@ -37,6 +38,7 @@ import {
   ChevronUp,
   Lock,
   Trash2,
+  Loader2,
 } from 'lucide-react';
 import { CorporateModal } from './ui/CorporateModal';
 import { emitPortalToast, PortalToastType } from './ui/GlobalToastViewport';
@@ -47,6 +49,7 @@ import { SendToExpedicaoModal } from './SendToExpedicaoModal';
 import {
   loadClientMemory,
   loadFormDefaults,
+  rememberDriver,
   normalizeClientKey,
   rememberClient,
   rememberFormDefaults,
@@ -567,6 +570,19 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       modalidadeExecucao: formState.modalidadeExecucao,
       condicoesComerciais: formState.condicoesComerciais.trim(),
     });
+    if (formState.motoristaNome.trim()) {
+      rememberDriver(currentUser.id, {
+        nome: formState.motoristaNome.trim(),
+        telefone: formState.motoristaTelefone.trim(),
+        emergenciaNome: formState.emergenciaNome.trim(),
+        emergenciaTelefone: formState.emergenciaTelefone.trim(),
+        favorecidoPagamento: formState.favorecidoPagamento.trim(),
+        tipoChavePix: formState.tipoChavePix.trim(),
+        chavePix: formState.chavePix.trim(),
+        bancoPagamento: formState.bancoPagamento.trim(),
+        ultimaRota: [formState.origemCidadeUf.trim(), formState.destinoCidadeUf.trim()].filter(Boolean).join(' → '),
+      });
+    }
     setClientMemory(loadClientMemory(currentUser.id));
   };
 
@@ -623,6 +639,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
   // Transfer & Cancel Modals
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [driverPickerOpen, setDriverPickerOpen] = useState(false);
   const [transferTargetUserId, setTransferTargetUserId] = useState('');
   const [transferReason, setTransferReason] = useState('');
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -1566,7 +1583,30 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
               Meus Fretes — Comercial
-            </h1><DriverLookupButton/>
+            </h1><DriverLookupButton onOpen={() => setDriverPickerOpen(true)} />
+            <DriverPickerModal
+              open={driverPickerOpen}
+              userId={currentUser.id}
+              freights={items}
+              onClose={() => setDriverPickerOpen(false)}
+              onPick={(d) => {
+                setDriverPickerOpen(false);
+                openCreateModal();
+                setFormState((s) => ({
+                  ...s,
+                  motoristaNome: d.nome || '',
+                  motoristaTelefone: d.telefone || '',
+                  emergenciaNome: d.emergenciaNome || '',
+                  emergenciaTelefone: d.emergenciaTelefone || '',
+                  favorecidoPagamento: d.favorecidoPagamento || s.favorecidoPagamento,
+                  tipoChavePix: d.tipoChavePix || s.tipoChavePix,
+                  chavePix: d.chavePix || s.chavePix,
+                  bancoPagamento: d.bancoPagamento || s.bancoPagamento,
+                }));
+                setShowImportedOpFields(true);
+                if (d.nome) showToast(`Dados de ${d.nome.split(' ')[0]} preenchidos. Complete o restante do frete.`);
+              }}
+            />
             {canAlsoAccessExpedicao && onSwitchToExpedicao && (
               <button
                 type="button"
@@ -1597,19 +1637,6 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setFreteBrasImportError(null);
-              setFreteBrasPreviewRows([]);
-              setFreteBrasFileName('');
-              setIsFreteBrasImportOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-[#FFD400] border border-[#FFD400]/40 font-semibold text-xs shadow-xs transition-colors cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
-            Importar FreteBras
-          </button>
 
           {/* Primary Action: + Novo frete */}
           <button
@@ -2518,6 +2545,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
                     Contato do Cliente / Telefone
                   </label>
+                  <span className="relative block">
                   <input
                     type="text"
                     value={formState.clienteContato}
@@ -2525,8 +2553,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       setFormState((s) => ({ ...s, clienteContato: e.target.value }))
                     }
                     placeholder="Nome / WhatsApp / Telefone"
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
+                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400] pr-8"
                   />
+                  {formState.clienteContato && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, clienteContato: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                  </span>
                   {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
                 </div>
               </div>
@@ -2634,6 +2664,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     <label className="block text-[11px] font-bold text-amber-900 mb-1">
                       Referência / Código Anúncio FreteBras
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.fretebrasAnuncioRef}
@@ -2641,8 +2672,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, fretebrasAnuncioRef: e.target.value }))
                       }
                       placeholder="Ex: FB-948201"
-                      className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs pr-8"
                     />
+                    {formState.fretebrasAnuncioRef && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, fretebrasAnuncioRef: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-amber-900 mb-1">
@@ -2697,6 +2730,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
                     Endereço de Coleta <span className="text-[#E5252A]">*</span>
                   </label>
+                  <span className="relative block">
                   <input
                     type="text"
                     value={formState.enderecoColeta}
@@ -2704,8 +2738,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       setFormState((s) => ({ ...s, enderecoColeta: e.target.value }))
                     }
                     placeholder="Rodovia, Km, Galpão / CD de coleta"
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                   />
+                  {formState.enderecoColeta && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, enderecoColeta: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                  </span>
                   <CepAddressHelper onAddress={(endereco) => setFormState((s) => ({ ...s, enderecoColeta: endereco }))} />
                 </div>
                 <div>
@@ -2734,6 +2770,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       Opcional no Comercial
                     </span>
                   </div>
+                  <span className="relative block">
                   <input
                     type="text"
                     value={formState.enderecoEntrega}
@@ -2741,8 +2778,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       setFormState((s) => ({ ...s, enderecoEntrega: e.target.value }))
                     }
                     placeholder="Rua, número, galpão de descarga..."
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                   />
+                  {formState.enderecoEntrega && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, enderecoEntrega: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                  </span>
                   <p className="text-[10px] text-gray-500 mt-1 italic">
                     Se não informado, o Monitoramento solicitará e completará.
                   </p>
@@ -2962,6 +3001,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">
                   Tipo de Veículo Sugerido (se já acordado)
                 </label>
+                <span className="relative block">
                 <input
                   type="text"
                   value={formState.veiculoNecessario}
@@ -2971,8 +3011,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   list="rc-veiculos"
                   autoComplete="off"
                   placeholder="Ex: Carreta Sider 3 Eixos / Grade Baixa"
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                 />
+                {formState.veiculoNecessario && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, veiculoNecessario: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                </span>
               </div>
             </div>
 
@@ -3006,6 +3048,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs font-bold text-gray-400">R$</span>
+                  <span className="relative block">
                   <input
                     type="text"
                     value={formState.valorCobradoReais}
@@ -3013,8 +3056,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       setFormState((s) => ({ ...s, valorCobradoReais: e.target.value }))
                     }
                     placeholder="8.500,00"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl font-black text-sm text-[#080B0D] focus:outline-none focus:border-[#FFD400]"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-300 rounded-xl font-black text-sm text-[#080B0D] focus:outline-none focus:border-[#FFD400] pr-8"
                   />
+                  {formState.valorCobradoReais && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, valorCobradoReais: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                  </span>
                 </div>
               </div>
 
@@ -3104,7 +3149,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       Motorista, PIX, Emergência e Observações (Opcional)
                     </h3>
                     <p className="text-[11px] text-gray-500">
-                      Preenchido automaticamente ao importar script; campos não informados ficam em branco.
+                      Preenchido ao escolher um motorista em Consultar Motorista. O X apaga o texto de cada campo.
                     </p>
                   </div>
                 </div>
@@ -3121,6 +3166,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Comercial (Script)
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.comercialScriptRef}
@@ -3128,13 +3174,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, comercialScriptRef: e.target.value }))
                       }
                       placeholder="Ex: MARIVAL/CÉSAR"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.comercialScriptRef && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, comercialScriptRef: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Motorista
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.motoristaNome}
@@ -3142,13 +3191,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, motoristaNome: e.target.value }))
                       }
                       placeholder="Nome completo do motorista"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.motoristaNome && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, motoristaNome: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Tel. Motorista
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.motoristaTelefone}
@@ -3156,13 +3208,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, motoristaTelefone: e.target.value }))
                       }
                       placeholder="(00) 00000-0000"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.motoristaTelefone && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, motoristaTelefone: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Contato de Emergência
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.emergenciaNome}
@@ -3170,13 +3225,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, emergenciaNome: e.target.value }))
                       }
                       placeholder="Deixar em branco se não houver"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.emergenciaNome && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, emergenciaNome: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Tel. Emergência
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.emergenciaTelefone}
@@ -3184,13 +3242,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, emergenciaTelefone: e.target.value }))
                       }
                       placeholder="Deixar em branco se não houver"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.emergenciaTelefone && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, emergenciaTelefone: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Frete Motorista (R$)
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.valorContratadoReais}
@@ -3198,13 +3259,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, valorContratadoReais: e.target.value }))
                       }
                       placeholder="Ex: 900,00"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold pr-8"
                     />
+                    {formState.valorContratadoReais && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, valorContratadoReais: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Favorecido
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.favorecidoPagamento}
@@ -3212,13 +3276,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, favorecidoPagamento: e.target.value }))
                       }
                       placeholder="Nome do favorecido PIX"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.favorecidoPagamento && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, favorecidoPagamento: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Chave PIX
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.chavePix}
@@ -3226,13 +3293,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, chavePix: e.target.value }))
                       }
                       placeholder="Chave PIX"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.chavePix && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, chavePix: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Banco
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.bancoPagamento}
@@ -3240,13 +3310,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, bancoPagamento: e.target.value }))
                       }
                       placeholder="Ex: Nubank"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.bancoPagamento && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, bancoPagamento: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
                   <div className="sm:col-span-3">
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Observações Gerais (Obs.)
                     </label>
+                    <span className="relative block">
                     <input
                       type="text"
                       value={formState.observacoes}
@@ -3254,8 +3327,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, observacoes: e.target.value }))
                       }
                       placeholder="Ex: PAGAMENTO INTEGRAL DO FRETE"
-                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs"
+                      className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs pr-8"
                     />
+                    {formState.observacoes && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, observacoes: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                    </span>
                   </div>
 
                   {/* Dois Motoristas / Motoristas Secundários */}
@@ -3971,7 +4046,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       <button
                         type="button"
                         onClick={() => {
-                          setTransferTargetUserId(comercialOperators[0]?.id || '');
+                          setTransferTargetUserId('');
                           setTransferModalOpen(true);
                         }}
                         className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 flex items-center gap-1.5 cursor-pointer"
@@ -4026,64 +4101,81 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       )}
 
       {/* MODAL DE TRANSFERÊNCIA DE RESPONSABILIDADE COMERCIAL */}
-      {transferModalOpen && detailFreight && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              Transferir Responsabilidade Comercial ({detailFreight.protocol})
-            </h3>
-            <form onSubmit={handleTransferSubmit} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Novo Responsável Comercial *
+      {transferModalOpen && detailFreight && (() => {
+        const df: any = detailFreight;
+        const target = comercialOperators.find((op) => op.id === transferTargetUserId);
+        const currentName = df.comercialResponsavelNome || df.comercialResponsavel || currentUser.name;
+        const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+        const Face = ({ name, avatar, size = 44 }: { name: string; avatar?: string; size?: number }) =>
+          avatar ? (
+            <img src={avatar} alt="" className="rounded-full object-cover ring-2 ring-white shadow" style={{ width: size, height: size }} />
+          ) : (
+            <span className="grid place-items-center rounded-full bg-slate-900 text-[#FFD400] font-black ring-2 ring-white shadow" style={{ width: size, height: size, fontSize: size * 0.34 }}>{initials(name || '?')}</span>
+          );
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={() => !actionBusy && setTransferModalOpen(false)}>
+            <div role="dialog" aria-modal="true" aria-label="Transferir responsabilidade comercial" onClick={(e) => e.stopPropagation()} className="bg-white w-full sm:max-w-xl max-h-[94dvh] flex flex-col rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+              <div className="relative bg-[radial-gradient(120%_160%_at_0%_0%,#1D2630_0%,#0B1015_60%,#05080B_100%)] px-5 sm:px-6 py-4 text-white">
+                <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#FFD400] to-transparent" />
+                <button type="button" onClick={() => setTransferModalOpen(false)} aria-label="Fechar" className="absolute right-3 top-3 w-9 h-9 grid place-items-center rounded-full bg-white/10 hover:bg-white/20"><X className="w-4 h-4" /></button>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#FFD400]">Transferir responsabilidade</p>
+                <h3 className="mt-0.5 text-lg font-black">{detailFreight.protocol} · {df.clienteNomeFantasia || detailFreight.cliente}</h3>
+                <p className="text-xs text-slate-300 truncate">{df.origemCidadeUf || '—'} → {df.destinoCidadeUf || '—'}{df.dataColetaIso ? ` · coleta ${String(df.dataColetaIso).slice(8, 10)}/${String(df.dataColetaIso).slice(5, 7)}` : ''}</p>
+              </div>
+              <form onSubmit={handleTransferSubmit} className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4 text-sm">
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2"><span className="block text-slate-500 font-bold uppercase text-[9px]">Valor cliente</span><b className="text-slate-900">{df.valorCobradoClienteCentavos ? formatCentavosToBrl(df.valorCobradoClienteCentavos) : '—'}</b></div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2 min-w-0"><span className="block text-slate-500 font-bold uppercase text-[9px]">Motorista</span><b className="block truncate text-slate-900">{df.motoristaNome || '—'}</b></div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-2 min-w-0"><span className="block text-slate-500 font-bold uppercase text-[9px]">Situação</span><b className="block truncate text-slate-900">{String(df.situacaoComercial || '—').replace(/_/g, ' ').toLowerCase()}</b></div>
+                </div>
+
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3">
+                  <div className="flex flex-col items-center gap-1 w-20 text-center min-w-0">
+                    <Face name={currentName} avatar={df.comercialResponsavelId === currentUser.id ? currentUser.avatar : undefined} />
+                    <span className="text-[10px] font-bold text-slate-500 truncate w-full">{currentName.split(' ')[0]}</span>
+                  </div>
+                  <div className="flex-1 h-[2px] bg-gradient-to-r from-slate-200 via-[#FFD400] to-slate-200 relative"><span className="absolute left-1/2 -translate-x-1/2 -top-2.5 grid place-items-center w-5 h-5 rounded-full bg-[#FFD400] text-slate-950 text-xs font-black">→</span></div>
+                  <div className="flex flex-col items-center gap-1 w-20 text-center min-w-0">
+                    {target ? <Face name={target.name} avatar={target.avatar} /> : <span className="w-11 h-11 rounded-full border-2 border-dashed border-slate-300" />}
+                    <span className="text-[10px] font-bold text-slate-700 truncate w-full">{target ? target.name.split(' ')[0] : 'Escolha'}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-500">Novo responsável comercial *</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                    {comercialOperators.filter((op) => op.id !== df.comercialResponsavelId).map((op) => {
+                      const on = op.id === transferTargetUserId;
+                      return (
+                        <button key={op.id} type="button" onClick={() => setTransferTargetUserId(op.id)} aria-pressed={on} className={`flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition ${on ? 'border-[#FFD400] bg-[#FFFBEA] ring-2 ring-[#FFD400]/40' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}>
+                          <Face name={op.name} avatar={op.avatar} size={38} />
+                          <span className="min-w-0 flex-1"><b className="block truncate text-[13px] text-slate-900">{op.name}</b><small className="block truncate text-[11px] text-slate-500">{op.roleTitle || op.department}</small></span>
+                          {on && <CheckCircle2 className="w-5 h-5 shrink-0 text-amber-500" />}
+                        </button>
+                      );
+                    })}
+                    {!comercialOperators.length && <p className="text-xs text-slate-500">Nenhum colaborador do Comercial disponível.</p>}
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-black uppercase tracking-wider text-slate-500">Motivo da transferência *</span>
+                  <textarea rows={3} required maxLength={500} value={transferReason} onChange={(e) => setTransferReason(e.target.value)} placeholder="Ex.: cliente atendido pela carteira da Monica a partir de hoje." className="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#FFD400] focus:ring-2 focus:ring-[#FFD400]/30" />
+                  <span className="mt-1 block text-[11px] text-slate-500">Fica registrado no histórico do frete e na auditoria.</span>
                 </label>
-                <select
-                  required
-                  value={transferTargetUserId}
-                  onChange={(e) => setTransferTargetUserId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                >
-                  <option value="">Selecione...</option>
-                  {comercialOperators.map((op) => (
-                    <option key={op.id} value={op.id}>
-                      {op.name} ({op.roleTitle})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Motivo da Transferência *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={transferReason}
-                  onChange={(e) => setTransferReason(e.target.value)}
-                  placeholder="Informe o motivo para registro no histórico de auditoria..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setTransferModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 font-semibold"
-                >
-                  Voltar
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionBusy}
-                  className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold"
-                >
-                  Confirmar Transferência
-                </button>
-              </div>
-            </form>
+
+                <div className="sticky bottom-0 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                  <button type="button" onClick={() => setTransferModalOpen(false)} className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700 hover:bg-slate-50">Voltar</button>
+                  <button type="submit" disabled={actionBusy || !transferTargetUserId || !transferReason.trim()} className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#FFD400] text-slate-950 font-black shadow-sm hover:brightness-95 disabled:opacity-50">
+                    {actionBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    {target ? `Confirmar para ${target.name.split(' ')[0]}` : 'Confirmar transferência'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL DE CANCELAMENTO DE FRETE */}
       {cancelModalOpen && detailFreight && (

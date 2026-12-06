@@ -5,7 +5,7 @@ import {
   AlarmClock, AlertTriangle, Bell, CalendarClock, Check, ChevronRight, Construction, ExternalLink, FileWarning, Flame, HardHat, Loader2, MapPin, MessageCircle, Package, Phone, Radar, Search, Trash2, Truck, User, X,
 } from 'lucide-react';
 import type { Employee, MenuSection } from '../../types';
-import { getAuthHeaders } from '../../lib/serverApi';
+import { apiMonitoramentoAction, getAuthHeaders } from '../../lib/serverApi';
 import { monStageLabel, monStageShort } from '../../lib/freightJourney';
 import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
 import { MonitoraBadges } from './MonitoraBadges';
@@ -48,6 +48,7 @@ interface Row {
   alertas: MonitoraAlert[];
   historico: { em: string; por: string; texto: string }[];
   atualizadoEm: string;
+  revision?: number;
 }
 
 async function req<T = any>(url: string, body?: unknown): Promise<T> {
@@ -361,6 +362,8 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
         {!!r.documentosPendentes.length && <div className="flex items-center gap-2 text-xs font-bold rounded-xl px-3 py-2 bg-violet-500/15 text-violet-300"><FileWarning className="w-4 h-4" /> Aguardando: {r.documentosPendentes.join(', ')}</div>}
         {r.orientacoes && <div className="text-xs text-slate-400 bg-white/[0.03] rounded-xl p-3 border border-white/5"><b className="text-slate-300">Orientações:</b> {r.orientacoes}</div>}
 
+        <StageChanger key={`s-${r.id}-${r.situacaoMonitoramento}`} r={r} onChanged={onChanged} />
+
         <ProgCard key={`c-${r.id}`} freightId={r.id} tipo="chapa" item={r.monitora.chapa} onChanged={onChanged} />
         <ProgCard key={`m-${r.id}`} freightId={r.id} tipo="munk" item={r.monitora.munk} onChanged={onChanged} />
         <Lembretes key={`l-${r.id}`} r={r} onChanged={onChanged} />
@@ -380,6 +383,74 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Mudar a etapa do frete direto daqui (mesma regra do Fretes Ativos, com registro no histórico). */
+function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
+  const idx = FILA_ETAPAS.indexOf(r.situacaoMonitoramento as any);
+  const next = idx >= 0 && idx < FILA_ETAPAS.length - 1 ? FILA_ETAPAS[idx + 1] : '';
+  const [target, setTarget] = useState<string>(next || r.situacaoMonitoramento);
+  const [local, setLocal] = useState('');
+  const [obs, setObs] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const submit = async () => {
+    if (!target || target === r.situacaoMonitoramento) return setMsg({ ok: false, text: 'Escolha uma etapa diferente da atual.' });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await apiMonitoramentoAction(r.id, {
+        action: 'AVANCAR_ETAPA',
+        targetStage: target as any,
+        ultimaLocalizacaoInformada: local.trim() || undefined,
+        observacoes: obs.trim() || undefined,
+        baseRevision: Number(r.revision) || 0,
+        idempotencyKey: `m2xr-${r.id}-${target}-${Date.now()}`,
+      });
+      if (!res.ok) throw new Error(res.error || 'Não foi possível mudar a etapa.');
+      setMsg({ ok: true, text: `Etapa alterada para "${monStageLabel(target)}".` });
+      setLocal('');
+      setObs('');
+      onChanged();
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rounded-2xl border border-[#FFD400]/30 bg-[#FFD400]/[0.06] p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-black uppercase tracking-wider text-[#FFD400]">Mudar etapa do frete</div>
+        <span className="text-[10px] text-slate-400">Atual: {monStageShort(r.situacaoMonitoramento)}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {FILA_ETAPAS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setTarget(s)}
+            disabled={s === r.situacaoMonitoramento}
+            className={`px-2 py-1 rounded-lg text-[10px] font-black border transition ${
+              s === r.situacaoMonitoramento
+                ? 'border-white/10 text-slate-500 cursor-default'
+                : target === s
+                ? 'bg-[#FFD400] text-slate-950 border-[#FFD400]'
+                : 'border-white/15 text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            {monStageShort(s)}
+          </button>
+        ))}
+      </div>
+      <input value={local} onChange={(e) => setLocal(e.target.value)} maxLength={200} placeholder="Localização informada (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      <input value={obs} onChange={(e) => setObs(e.target.value)} maxLength={400} placeholder="Observação (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      <button type="button" disabled={busy || target === r.situacaoMonitoramento} onClick={() => void submit()} className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black hover:brightness-95 disabled:opacity-50">
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Aplicar: {monStageLabel(target)}
+      </button>
+      {msg && <div className={`text-xs font-bold ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`}>{msg.text}</div>}
     </div>
   );
 }

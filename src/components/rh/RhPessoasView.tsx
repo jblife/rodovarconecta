@@ -109,6 +109,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   const [unidade, setUnidade] = useState('');
   const [open, setOpen] = useState<RhEmployee | 'novo' | null>(null);
   const [lote, setLote] = useState(false);
+  const [ordem, setOrdem] = useState<'nome' | 'ficha' | 'casa' | 'recentes'>('nome');
   const [modo, setModoState] = useState<Modo>(() => (typeof localStorage !== 'undefined' && localStorage.getItem('rh-modo') === 'lista' ? 'lista' : 'cartoes'));
   const setModo = (m: Modo) => {
     setModoState(m);
@@ -146,8 +147,54 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
         if (!t) return true;
         return [f.nome, f.cargo, f.setor, f.unidade, f.email].some((v) => String(v || '').toLowerCase().includes(t)) || (!!tD && tD.length >= 3 && (f.cpf || '').includes(tD));
       })
-      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [data, q, filtro, setor, unidade, mes]);
+      .sort((a, b) =>
+        ordem === 'ficha'
+          ? a.completo - b.completo || a.nome.localeCompare(b.nome, 'pt-BR')
+          : ordem === 'casa'
+          ? (a.admissao || '9999').localeCompare(b.admissao || '9999')
+          : ordem === 'recentes'
+          ? (b.admissao || '').localeCompare(a.admissao || '')
+          : a.nome.localeCompare(b.nome, 'pt-BR'),
+      );
+  }, [data, q, filtro, setor, unidade, mes, ordem]);
+
+  // Aniversário de empresa: quem completa mais um ano de casa neste mês.
+  const marcosDeCasa = useMemo(() => {
+    const ano = new Date().getFullYear();
+    return (data?.funcionarios || [])
+      .filter((f) => f.status !== 'DESLIGADO' && f.admissao && f.admissao.slice(5, 7) === mes && Number(f.admissao.slice(0, 4)) < ano)
+      .map((f) => ({ f, anos: ano - Number(f.admissao!.slice(0, 4)) }))
+      .sort((a, b) => (a.f.admissao || '').slice(8, 10).localeCompare((b.f.admissao || '').slice(8, 10)));
+  }, [data, mes]);
+
+  const exportarCsv = () => {
+    if (!data) return;
+    const cols = ['Nome', 'Cargo', 'Setor', 'Unidade', 'Situação', 'Contrato', 'Admissão', 'Tempo de casa', 'Telefone', 'E-mail', 'Ficha (%)', `Contracheque ${competenciaLabel(data.competenciaAtual)}`];
+    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = lista.map((f) => [
+      f.nome,
+      prettyLabel(f.cargo),
+      prettyLabel(f.setor),
+      f.unidade,
+      STATUS_INFO[f.status].label,
+      CONTRATO_LABEL[f.contrato],
+      f.admissao ? f.admissao.split('-').reverse().join('/') : '',
+      f.admissao ? tempoDeCasa(f.admissao) : '',
+      f.telefone,
+      f.email,
+      f.completo,
+      recebeContracheque(f) ? (f.contracheques.some((c) => c.competencia === data.competenciaAtual) ? 'Enviado' : 'Pendente') : 'Não se aplica',
+    ]);
+    const csv = '\uFEFF' + [cols, ...rows].map((r) => r.map(cell).join(';')).join(String.fromCharCode(13, 10));
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `equipe-rodovar-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
 
   const setores = useMemo(() => [...new Set((data?.funcionarios || []).map((f) => f.setor).filter(Boolean) as string[])].sort(), [data]);
   const unidades = useMemo(() => [...new Set((data?.funcionarios || []).map((f) => f.unidade).filter(Boolean) as string[])].sort(), [data]);
@@ -215,7 +262,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
             <Kpi label="Férias" value={k.ferias} hint="em férias agora" dot="bg-sky-400" onClick={() => toggle('FERIAS')} active={filtro === 'FERIAS'} />
             <Kpi label="Afastados" value={k.afastados} hint="licença ou atestado" dot="bg-amber-400" onClick={() => toggle('AFASTADO')} active={filtro === 'AFASTADO'} />
             <Kpi label="Aniversários" value={k.aniversariantes} hint="neste mês" dot="bg-pink-400" onClick={() => toggle('ANIVERSARIO')} active={filtro === 'ANIVERSARIO'} />
-            <Kpi label={`Contracheques ${comp}`} value={`${ccFeitos}/${ccLista.length}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
+            <Kpi label="Contracheques" value={`${ccFeitos}/${ccLista.length}`} hint={semHolerite ? `${semHolerite} a enviar · ${comp}` : `todos enviados · ${comp}`} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
             <Kpi label="Fichas incompletas" value={k.cadastrosIncompletos} hint="faltam dados ou foto" dot="bg-orange-400" onClick={() => toggle('INCOMPLETO')} active={filtro === 'INCOMPLETO'} />
           </div>
         )}
@@ -264,6 +311,13 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               <option value="">Todas as unidades</option>
               {unidades.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
+            <select value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)} aria-label="Ordenar" className="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="nome">Ordem: nome</option>
+              <option value="ficha">Ficha mais incompleta</option>
+              <option value="casa">Mais tempo de casa</option>
+              <option value="recentes">Admitidos recentemente</option>
+            </select>
+            <button type="button" onClick={exportarCsv} disabled={!lista.length} title="Baixar a lista filtrada em planilha" className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 disabled:opacity-50"><Download className="w-4 h-4" /> Planilha</button>
           </div>
 
           {(filtrosExtras || temFiltro) && data && (
@@ -398,6 +452,21 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               {!porSetor.length && <p className="text-xs text-slate-400">Sem dados.</p>}
             </div>
           </div>
+
+          {marcosDeCasa.length > 0 && (
+            <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><BriefcaseBusiness className="w-4 h-4 text-amber-500" /> Aniversário de empresa</div>
+              <div className="mt-3 space-y-1">
+                {marcosDeCasa.map(({ f, anos }) => (
+                  <button key={f.id} onClick={() => setOpen(f)} className="w-full flex items-center gap-2.5 text-left px-2 py-1.5 rounded-lg hover:bg-slate-50">
+                    <RhAvatar e={f} size={32} />
+                    <span className="text-[13px] text-slate-700 truncate flex-1">{f.nome}</span>
+                    <span className="text-xs font-bold text-amber-700 tabular-nums whitespace-nowrap">{anos} ano{anos > 1 ? 's' : ''} · dia {(f.admissao || '').slice(8, 10)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {aniversariantes.length > 0 && (
             <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm">

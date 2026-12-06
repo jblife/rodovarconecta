@@ -24,6 +24,7 @@ import {
   Truck,
   User,
   X,
+  Download,
 } from 'lucide-react';
 import type { Employee } from '../types';
 import { getAuthHeaders } from '../lib/serverApi';
@@ -32,6 +33,7 @@ import { buildLocationMapUrl } from '../lib/locationMap';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import './ClientesView.css';
 import { CustomerDuplicatesPanel } from './clientes/CustomerDuplicatesPanel';
+import { openDeliveryReport } from './clientes/deliveryReport';
 
 /* ------------------------------------------------------------------ tipos */
 interface FreightRow {
@@ -346,7 +348,8 @@ function FreightHistoryRow({ f, showValues }: { f: FreightRow; showValues: boole
 }
 
 /* ------------------------------------------------------------------ ficha do cliente */
-function CustomerDrawer({ customerKey, version, onClose }: { customerKey: string; version: string; onClose: () => void }) {
+function CustomerDrawer({ customerKey, version, reportBy, onClose }: { customerKey: string; version: string; reportBy: string; onClose: () => void }) {
+  const [reporting, setReporting] = useState(false);
   const [data, setData] = useState<{ cliente: Customer; fretes: FreightRow[]; canhotosUltimaEntrega: Canhoto[]; showValues: boolean } | null>(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -471,7 +474,26 @@ function CustomerDrawer({ customerKey, version, onClose }: { customerKey: string
               </section>
 
               <section>
-                <h4 className="cv-h4"><History size={15} /> Histórico de fretes</h4>
+                <div className="cv-hist-head">
+                  <h4 className="cv-h4"><History size={15} /> Histórico de fretes</h4>
+                  <button
+                    type="button"
+                    className="cv-report-btn"
+                    disabled={reporting}
+                    title="Relatório com as entregas do filtro atual e os canhotos"
+                    onClick={() => {
+                      const win = window.open('', '_blank');
+                      if (!win) return alert('Libere as janelas pop-up do navegador para gerar o relatório.');
+                      setReporting(true);
+                      const periodoLabel = period === 'tudo' ? 'Todo o período' : period === '365' ? 'Último ano' : `Últimos ${period} dias`;
+                      void openDeliveryReport({ win, cliente: c, fretes: history, periodoLabel, showValues: data.showValues, geradoPor: reportBy, formatDoc })
+                        .catch(() => win.close())
+                        .finally(() => setReporting(false));
+                    }}
+                  >
+                    {reporting ? <Loader2 size={14} className="cv-spin" /> : <Download size={14} />} Relatório de entregas + canhotos
+                  </button>
+                </div>
                 <div className="cv-hist-tools">
                   <label className="cv-search cv-search--sm">
                     <Search size={14} />
@@ -519,6 +541,7 @@ type Sort = 'atividade' | 'fretes' | 'az';
 
 // currentUser fica disponível para ações futuras (ex.: editar a capa do cliente)
 export function ClientesView(_props: { currentUser: Employee }) {
+  const reportBy = _props.currentUser?.name || 'Portal';
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [showValues, setShowValues] = useState(false);
   const [version, setVersion] = useState('');
@@ -752,7 +775,7 @@ export function ClientesView(_props: { currentUser: Employee }) {
         </div>
       )}
 
-      {openKey && <CustomerDrawer customerKey={openKey} version={version} onClose={() => setOpenKey('')} />}
+      {openKey && <CustomerDrawer customerKey={openKey} version={version} reportBy={reportBy} onClose={() => setOpenKey('')} />}
     </div>
   );
 }

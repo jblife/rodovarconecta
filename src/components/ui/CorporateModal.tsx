@@ -133,22 +133,22 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
         {/* Faixa de identidade RODOVAR */}
         <div className="h-[3px] shrink-0 bg-gradient-to-r from-[#080B0D] via-[#FFD400] to-[#080B0D]" aria-hidden="true" />
         {/* Cabeçalho corporativo */}
-        <div className={`flex items-center justify-between gap-3 shrink-0 ${plus ? 'px-5 sm:px-8 py-4 sm:py-5 bg-[radial-gradient(120%_180%_at_0%_0%,#1D2630_0%,#0B1015_55%,#05080B_100%)] border-b border-[#FFD400]/25' : 'px-5 sm:px-6 py-3.5 bg-white border-b border-slate-200'}`}>
+        <div className={`flex items-center justify-between gap-3 shrink-0 ${plus ? 'px-3 sm:px-8 py-2 sm:py-5 bg-[radial-gradient(120%_180%_at_0%_0%,#1D2630_0%,#0B1015_55%,#05080B_100%)] border-b border-[#FFD400]/25' : 'px-5 sm:px-6 py-3.5 bg-white border-b border-slate-200'}`}>
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
-              <div className={`${plus ? 'w-12 h-12 rounded-xl bg-[#FFD400] text-[#080B0D] shadow-[0_0_0_4px_rgba(255,212,0,0.15)]' : 'w-10 h-10 rounded-lg bg-[#080B0D] text-[#FFD400] ring-1 ring-black/10'} flex items-center justify-center shrink-0`}>
+              <div className={`${plus ? 'hidden sm:flex w-12 h-12 rounded-xl bg-[#FFD400] text-[#080B0D] shadow-[0_0_0_4px_rgba(255,212,0,0.15)]' : 'w-10 h-10 rounded-lg bg-[#080B0D] text-[#FFD400] ring-1 ring-black/10 flex'} items-center justify-center shrink-0`}>
                 {icon}
               </div>
             )}
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className={`font-bold tracking-tight truncate ${plus ? 'text-lg sm:text-2xl text-white' : 'text-base sm:text-[17px] text-[#0F1419]'}`}>
+              <div className={`flex flex-wrap items-center ${plus ? 'gap-1.5 sm:gap-2 cm-plus-badges' : 'gap-2'}`}>
+                <h2 className={`font-bold tracking-tight truncate max-w-full ${plus ? 'text-[15px] sm:text-2xl text-white' : 'text-base sm:text-[17px] text-[#0F1419]'}`}>
                   {title}
                 </h2>
                 {badge}
               </div>
               {subtitle && (
-                <div className={`mt-0.5 truncate ${plus ? 'text-sm text-slate-300' : 'text-[12.5px] text-slate-500'}`}>{subtitle}</div>
+                <div className={`mt-0.5 truncate ${plus ? 'text-[11px] sm:text-sm text-slate-300' : 'text-[12.5px] text-slate-500'}`}>{subtitle}</div>
               )}
             </div>
           </div>
@@ -175,7 +175,7 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
 
         {/* Optional Footer */}
         {footer && (
-          <div className={`border-t flex flex-wrap items-center justify-between gap-3 shrink-0 min-w-0 ${plus ? 'px-4 sm:px-8 py-4 bg-white border-slate-200 shadow-[0_-8px_24px_-16px_rgba(8,11,13,0.25)]' : 'px-4 sm:px-6 py-3.5 bg-slate-50 border-slate-200'}`}>
+          <div className={`border-t flex flex-wrap items-center justify-between gap-3 shrink-0 min-w-0 ${plus ? 'px-3 sm:px-8 py-2.5 sm:py-4 bg-white border-slate-200 shadow-[0_-8px_24px_-16px_rgba(8,11,13,0.25)]' : 'px-4 sm:px-6 py-3.5 bg-slate-50 border-slate-200'}`}>
             {footer}
           </div>
         )}

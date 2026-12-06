@@ -261,3 +261,11 @@
   linear-gradient(180deg,rgba(5,8,15,.55) 0%,#05080f 62%),
   url('/assets/banner-rodovar-truck.jpg') right 25% top/auto 70% no-repeat,
   #05080f}}
+
+/* Relatório de entregas + canhotos */
+.cv-hist-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cv-hist-head .cv-h4{margin-bottom:0}
+.cv-report-btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:12px;padding:8px 12px;background:#0b1015;color:#FFD400;font:800 12px Inter,Arial,sans-serif;cursor:pointer;box-shadow:0 8px 18px -12px rgba(11,16,21,.8)}
+.cv-report-btn:hover{background:#1d2630}
+.cv-report-btn:disabled{opacity:.6;cursor:wait}
+@media (max-width:520px){.cv-report-btn{width:100%;justify-content:center}}
