@@ -2689,7 +2689,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               <div key={frete.id} className={`p-3.5 space-y-2.5 ${mobileCardTone}`}>
                 <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-100">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 min-w-[112px]" />
+                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 max-w-full" />
                     <span className="px-2 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[10px] whitespace-nowrap shrink-0">
                       {getUnitShortTag(frete.unidadeOperacional)}
                     </span>

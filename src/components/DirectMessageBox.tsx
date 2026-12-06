@@ -16,6 +16,7 @@ import {
   MapPin,
   MessageSquareText,
   Phone,
+  Play,
   Search,
   Send,
   Truck,
@@ -44,6 +45,7 @@ import {
   subscribeFreightCache,
 } from '../lib/chatFreights';
 import './DirectMessageBox.css';
+import { ImageLightbox, LinkPreviews, isInternalAnnouncementLink, splitLinks } from './chat/ChatPreviews';
 import { QUICK_REPLY_GROUPS } from '../lib/chatQuickReplies';
 
 const POLL_MS = 5000;
@@ -236,7 +238,10 @@ type PendingAttachment = {
 function MessageAttachment({ att }: { att: NonNullable<DirectMessageDto['attachment']> }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const autoLoad = att.kind === 'imagem' || att.kind === 'audio';
+  const [zoom, setZoom] = useState(false);
+  const isVideo = att.mimeType.startsWith('video/');
+  const [wantVideo, setWantVideo] = useState(false);
+  const autoLoad = att.kind === 'imagem' || att.kind === 'audio' || (isVideo && wantVideo);
 
   useEffect(() => {
     if (!autoLoad) return;
@@ -256,6 +261,7 @@ function MessageAttachment({ att }: { att: NonNullable<DirectMessageDto['attachm
       if (created) URL.revokeObjectURL(created);
     };
   }, [att.id, autoLoad]);
+
 
   const download = async () => {
     const u = url || (await apiDmAttachmentBlobUrl(att.id));
@@ -277,9 +283,12 @@ function MessageAttachment({ att }: { att: NonNullable<DirectMessageDto['attachm
 
   if (att.kind === 'imagem') {
     return url ? (
-      <button type="button" className="chat-att-image" onClick={() => window.open(url, '_blank', 'noopener')} title="Abrir foto">
-        <img src={url} alt={att.fileName} />
-      </button>
+      <>
+        <button type="button" className="chat-att-image" onClick={() => setZoom(true)} title="Ver foto em tela cheia">
+          <img src={url} alt={att.fileName} />
+        </button>
+        {zoom && <ImageLightbox src={url} name={att.fileName} onClose={() => setZoom(false)} />}
+      </>
     ) : (
       <div className="chat-att-image chat-att-image--loading">
         <Loader2 size={18} className="chat-spin" />
@@ -296,6 +305,19 @@ function MessageAttachment({ att }: { att: NonNullable<DirectMessageDto['attachm
         {url ? <audio controls preload="metadata" src={url} /> : <Loader2 size={16} className="chat-spin" />}
         {att.durationSec ? <small>{formatDuration(att.durationSec)}</small> : null}
       </div>
+    );
+  }
+
+  if (isVideo) {
+    return url ? (
+      <div className="chat-link-video chat-link-video--native">
+        <video src={url} controls playsInline autoPlay preload="metadata" />
+      </div>
+    ) : (
+      <button type="button" className="chat-link-video chat-link-video--thumb chat-att-video" onClick={() => setWantVideo(true)} aria-label={`Assistir ${att.fileName}`}>
+        {wantVideo ? <Loader2 size={20} className="chat-spin" /> : <span className="chat-play"><Play size={22} fill="currentColor" /></span>}
+        <span className="chat-link-badge">Vídeo · {formatBytes(att.sizeBytes)}</span>
+      </button>
     );
   }
 
@@ -339,7 +361,15 @@ function MessageText({ text, highlight }: { text: string; highlight: string }) {
             {p.value}
           </span>
         ) : (
-          mark(p.value, String(i))
+          splitLinks(p.value).map((seg, j) =>
+            seg.type === 'link' && isInternalAnnouncementLink(seg.value) ? null : seg.type === 'link' ? (
+              <a key={`${i}-${j}`} href={seg.value} target="_blank" rel="noopener noreferrer" className="chat-link">
+                {seg.value.replace(/^https?:\/\//, '').slice(0, 60)}{seg.value.replace(/^https?:\/\//, '').length > 60 ? '…' : ''}
+              </a>
+            ) : (
+              mark(seg.value, `${i}-${j}`)
+            )
+          )
         )
       )}
     </p>
@@ -891,6 +921,7 @@ export function DirectMessageBox({
                     <>
                       {m.attachment && <MessageAttachment att={m.attachment} />}
                       {m.text && <MessageText text={m.text} highlight={term} />}
+                      {m.text && <LinkPreviews text={m.text} />}
                     </>
                   )}
                   {!m.deletedAtIso &&

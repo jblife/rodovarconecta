@@ -222,10 +222,10 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
           ['Autorizações', k.autorizacoesPendentes, 'text-violet-600', Bell, 'autorizacoes_coleta'],
           ['Requisições', k.requisicoesAbertas, 'text-orange-600', Wallet, 'solicitacoes'],
         ].map(([label, n, cls, Icon, target]: any) => (
-          <button key={label} type="button" onClick={() => go(target)} className="rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
+          <button key={label} type="button" onClick={() => go(target)} className="min-w-0 rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
             <Icon size={16} className="text-slate-400" />
             <strong className={`block text-2xl font-black mt-1 tabular-nums ${cls}`}>{n}</strong>
-            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</span>
+            <span className="block text-[11px] font-bold uppercase leading-tight tracking-wide text-slate-500 [overflow-wrap:anywhere]">{label}</span>
           </button>
         ))}
       </div>
@@ -235,17 +235,17 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
         {[
           ['Entregues 48h', k.entregues48h ?? 0, 'text-emerald-700', CheckCircle2, 'fretes_ativos', k.entreguesHoje ? `${k.entreguesHoje} hoje` : ''],
           ['Aguard. emissão', k.aguardandoEmissao ?? 0, k.emissaoMais1h ? 'text-red-600' : 'text-violet-700', FileCheck2, 'emissao_documentos', k.emissaoMais1h ? `${k.emissaoMais1h} há +1h` : ''],
-          ['Baixas CT-e/MDF-e', k.baixasPendentes ?? 0, k.baixasPendentes ? 'text-amber-700' : 'text-slate-800', FileX2, 'emissao_documentos', ''],
+          ['Baixas CT-e / MDF-e', k.baixasPendentes ?? 0, k.baixasPendentes ? 'text-amber-700' : 'text-slate-800', FileX2, 'emissao_documentos', ''],
           ['Canhotos a conferir', k.canhotosAConferir ?? 0, k.canhotosAConferir ? 'text-amber-700' : 'text-slate-800', ClipboardCheck, 'fretes_ativos', ''],
           ['Veículos na oficina', k.veiculosOficina ?? 0, k.veiculosOficina ? 'text-red-600' : 'text-slate-800', Wrench, 'painel_tv', ''],
           ['Adiant. a pagar', k.adiantamentosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
           ['Saldos a pagar', k.saldosAPagar ?? 0, 'text-slate-800', Wallet, 'financeiro', ''],
           ['Viagens consolidadas', k.viagensAtivas ?? 0, 'text-[#B8860B]', Truck, 'fretes_ativos', k.viagensEntregasRestantes ? `${k.viagensEntregasRestantes} entrega(s) restantes` : ''],
         ].map(([label, n, cls, Icon, target, hint]: any) => (
-          <button key={label} type="button" onClick={() => go(target)} className="rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
+          <button key={label} type="button" onClick={() => go(target)} className="min-w-0 rounded-2xl bg-white border border-slate-200 p-3 text-left hover:border-[#e9be00] hover:shadow-md transition">
             <Icon size={16} className="text-slate-400" />
             <strong className={`block text-2xl font-black mt-1 tabular-nums ${cls}`}>{n}</strong>
-            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</span>
+            <span className="block text-[11px] font-bold uppercase leading-tight tracking-wide text-slate-500 [overflow-wrap:anywhere]">{label}</span>
             {hint && <span className="block text-[10px] font-bold text-red-600 mt-0.5">{hint}</span>}
           </button>
         ))}

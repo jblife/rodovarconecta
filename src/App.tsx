@@ -10,6 +10,7 @@ import {notificationUrl,notificationRecord,notificationMatches,orderedNotificati
 import './components/NotificationsClean.css';
 import { GlobalToastViewport, emitPortalToast } from './components/ui/GlobalToastViewport';
 import { OpeningAnnouncementGate } from './components/mural/OpeningAnnouncementGate';
+import { AnnouncementQuickView } from './components/mural/AnnouncementQuickView';
 import { OfflineStatusBar } from './components/OfflineStatusBar';
 import { clearOfflineCache, setOfflineUser } from './lib/offlineSync';
 /**
@@ -3953,71 +3954,18 @@ export default function App() {
           MODAL: FEATURED ANNOUNCEMENT READER + MANDATORY READ CONFIRMATION
       ===================================================================== */}
       {selectedAnnouncementModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Comunicado" onClick={(e) => { if (e.target === e.currentTarget) setSelectedAnnouncementModal(null); }}>
-          <div className="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl max-h-[92dvh] overflow-y-auto overscroll-contain">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="bg-[#E5252A] text-white text-xs font-bold px-2.5 py-0.5 rounded">
-                    {selectedAnnouncementModal.category}
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    {selectedAnnouncementModal.dateFormatted} •{' '}
-                    {selectedAnnouncementModal.department}
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-extrabold text-[#15191D] mt-1.5 uppercase break-words">
-                  {selectedAnnouncementModal.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Fechar comunicado"
-                onClick={() => setSelectedAnnouncementModal(null)}
-                className="p-2 -m-1 shrink-0 text-gray-400 hover:text-gray-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3 text-sm text-gray-700 whitespace-pre-line leading-relaxed max-h-80 overflow-y-auto">
-              {selectedAnnouncementModal.content}
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-              {selectedAnnouncementModal.requireReadConfirmation ? (
-                selectedAnnouncementModal.readReceipts.some(
-                  (r) => r.userId === currentUser.id
-                ) ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-lg">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Leitura Confirmada Registrada
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => handleConfirmRead(selectedAnnouncementModal.id)}
-                    className="bg-[#FFD400] hover:bg-[#ffdf33] text-[#080B0D] text-xs font-extrabold px-5 py-2.5 rounded-lg inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
-                  >
-                    <Check className="w-4 h-4 stroke-[2.5]" />
-                    Confirmar leitura obrigatória
-                  </button>
-                )
-              ) : (
-                <span className="text-xs text-gray-400">Comunicado informativo</span>
-              )}
-
-              <button
-                onClick={() => {
-                  setSelectedAnnouncementModal(null);
-                  setActiveSection('comunicados');
-                }}
-                className="text-xs font-bold text-gray-600 hover:text-[#15191D] px-3 py-2 cursor-pointer"
-              >
-                Abrir no Mural Completo →
-              </button>
-            </div>
-          </div>
-        </div>
+        <AnnouncementQuickView
+          announcement={selectedAnnouncementModal}
+          currentUserId={currentUser.id}
+          onClose={() => setSelectedAnnouncementModal(null)}
+          onConfirmed={(id) => void handleConfirmRead(id)}
+          onOpenMural={(id) => {
+            setSelectedAnnouncementModal(null);
+            window.history.pushState({ section: 'comunicados' }, '', `/comunicados?registro=${encodeURIComponent(id)}`);
+            setActiveSection('comunicados' as MenuSection);
+            window.setTimeout(() => window.dispatchEvent(new Event('rodovar:record')), 60);
+          }}
+        />
       )}
 
       {/* =====================================================================
