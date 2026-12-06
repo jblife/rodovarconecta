@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { CorporateModal } from './ui/CorporateModal';
 import './HelpCenterMeta.css';
-import { MacroFlowGuide } from './help/MacroFlowGuide';
+import { HelpRulesAndNews, MacroFlowGuide } from './help/MacroFlowGuide';
 import { emitPortalToast, inferToastTypeFromMessage } from './ui/GlobalToastViewport';
 import { hasPagePermission } from '../lib/permissions';
 import { getAuthHeaders } from '../lib/serverApi';
@@ -1948,9 +1948,11 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
       {/* ── INÍCIO DA CENTRAL ── */}
       {helpView.kind === 'home' && (
         <>
-          <MacroFlowGuide onNavigate={onNavigate} canOpen={(sec) => hasPagePermission(currentUser, sec)} />
           <section className="hc2-section" aria-labelledby="hc2-topics">
-            <h2 id="hc2-topics">Navegue por assunto</h2>
+            <div className="hc2-section-head">
+              <h2 id="hc2-topics">Navegue por assunto</h2>
+              <p>Artigos, manual e treinamento organizados por área.</p>
+            </div>
             <div className="hc2-topics">
               {HELP_TOPICS.map((t) => (
                 <button key={t.id} type="button" className="hc2-topic" onClick={t.open}>
@@ -1962,6 +1964,8 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
               ))}
             </div>
           </section>
+
+          <MacroFlowGuide onNavigate={onNavigate} canOpen={(sec) => hasPagePermission(currentUser, sec)} />
 
           <div className="hc2-two">
             <section className="hc2-panel" aria-labelledby="hc2-popular">
@@ -1990,6 +1994,8 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
               </button>
             </section>
           </div>
+
+          <HelpRulesAndNews />
         </>
       )}
 

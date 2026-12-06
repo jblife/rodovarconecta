@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Bell, CheckCircle2, ClipboardCheck, FileCheck2, Landmark, Radar, Sparkles, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, CheckCircle2, ClipboardCheck, FileCheck2, Landmark, Radar, Send, ShieldCheck, Sparkles, Truck } from 'lucide-react';
 import type { MenuSection } from '../../types';
 import './MacroFlowGuide.css';
 
@@ -168,101 +168,165 @@ export const HELP_NEWS = [
   },
 ];
 
+
+const toneOf = (s: Stage) => `mfg-tone-${s.tone}`;
+
+/** Fluxo do frete: linha do tempo com as 5 etapas e o detalhe da etapa escolhida. */
 export function MacroFlowGuide({ onNavigate, canOpen }: { onNavigate: (s: MenuSection) => void; canOpen: (s: MenuSection) => boolean }) {
-  const [active, setActive] = useState<string>('emissao');
-  const stage = MACRO_FLOW_STAGES.find((s) => s.key === active) || MACRO_FLOW_STAGES[0];
+  const [active, setActive] = useState<string>('expedicao');
+  const idx = Math.max(0, MACRO_FLOW_STAGES.findIndex((s) => s.key === active));
+  const stage = MACRO_FLOW_STAGES[idx];
+  const prev = MACRO_FLOW_STAGES[idx - 1];
+  const next = MACRO_FLOW_STAGES[idx + 1];
 
   return (
     <section className="mfg" aria-labelledby="mfg-title">
       <header className="mfg-head">
         <div>
           <span className="mfg-kicker">Como funciona</span>
-          <h2 id="mfg-title">Fluxo Macro do Processo</h2>
-          <p>Expedição ➔ Monitoramento ➔ Emissão de Documento ➔ Monitoramento ➔ Financeiro</p>
+          <h2 id="mfg-title">Fluxo do frete, do início ao fim</h2>
+          <p>Cada setor cuida de uma etapa e passa o frete adiante. Escolha uma etapa para ver o que é feito, os status e quem é avisado.</p>
         </div>
+        <dl className="mfg-facts">
+          <div><dt>Etapas</dt><dd>{MACRO_FLOW_STAGES.length}</dd></div>
+          <div><dt>Setores</dt><dd>{new Set(MACRO_FLOW_STAGES.map((s) => s.section)).size}</dd></div>
+        </dl>
       </header>
 
-      <ol className="mfg-track" aria-label="Etapas do fluxo">
-        {MACRO_FLOW_STAGES.map((s, i) => (
-          <li key={s.key} className="mfg-track-item">
-            <button
-              type="button"
-              className={`mfg-stage mfg-tone-${s.tone} ${active === s.key ? 'is-active' : ''}`}
-              aria-pressed={active === s.key}
-              onClick={() => setActive(s.key)}
-            >
-              <span className="mfg-step">{s.step}</span>
-              <s.icon size={22} />
-              <strong>{s.title}</strong>
-              <small>{s.who}</small>
-            </button>
-            {i < MACRO_FLOW_STAGES.length - 1 && <ArrowRight className="mfg-arrow" size={20} aria-hidden="true" />}
-          </li>
-        ))}
+      <ol className="mfg-track" role="tablist" aria-label="Etapas do fluxo">
+        {MACRO_FLOW_STAGES.map((s, i) => {
+          const state = i < idx ? 'is-past' : i === idx ? 'is-active' : '';
+          return (
+            <li key={s.key} className={`mfg-track-item ${toneOf(s)} ${state}`}>
+              <button
+                type="button"
+                role="tab"
+                id={`mfg-tab-${s.key}`}
+                aria-selected={i === idx}
+                aria-controls="mfg-panel"
+                className="mfg-stage"
+                onClick={() => setActive(s.key)}
+              >
+                <span className="mfg-node"><s.icon size={20} /></span>
+                <span className="mfg-stage-text">
+                  <small>Etapa {s.step}</small>
+                  <strong>{s.title}</strong>
+                  <em>{s.who}</em>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
-      <article className={`mfg-detail mfg-tone-${stage.tone}`} aria-live="polite">
-        <div className="mfg-detail-main">
-          <h3>
-            <span className="mfg-step">{stage.step}</span> {stage.title} <small>· {stage.who}</small>
-          </h3>
-          <ul className="mfg-does">
-            {stage.does.map((d) => (
-              <li key={d}>
-                <CheckCircle2 size={16} />
-                <span>{d}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mfg-status">
-            {stage.status.map((st) => (
-              <span key={st}>{st}</span>
-            ))}
-          </div>
-        </div>
-        <aside className="mfg-detail-side">
-          <div className="mfg-box">
-            <b>Passa adiante</b>
-            <p>{stage.handoff}</p>
-          </div>
-          <div className="mfg-box">
-            <b>
-              <Bell size={14} /> Quem é avisado
-            </b>
-            <p>{stage.notice}</p>
+      <article id="mfg-panel" role="tabpanel" aria-labelledby={`mfg-tab-${stage.key}`} className={`mfg-detail ${toneOf(stage)}`}>
+        <header className="mfg-detail-head">
+          <span className="mfg-detail-icon"><stage.icon size={22} /></span>
+          <div>
+            <small>Etapa {stage.step} de {MACRO_FLOW_STAGES.length} · {stage.who}</small>
+            <h3>{stage.title}</h3>
           </div>
           {canOpen(stage.section) && (
             <button type="button" className="mfg-open" onClick={() => onNavigate(stage.section)}>
               Abrir {stage.pageLabel} <ArrowRight size={16} />
             </button>
           )}
-        </aside>
-      </article>
+        </header>
 
-      <div className="mfg-bottom">
-        <div className="mfg-rules">
-          <h3>Regras de ouro</h3>
-          <ul>
-            {GOLDEN_RULES.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
+        <div className="mfg-detail-body">
+          <div className="mfg-col">
+            <h4>O que o setor faz</h4>
+            <ul className="mfg-does">
+              {stage.does.map((d) => (
+                <li key={d}>
+                  <CheckCircle2 size={16} />
+                  <span>{d}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mfg-col">
+            <h4>Status no sistema</h4>
+            <ol className="mfg-status">
+              {stage.status.map((st) => (
+                <li key={st}>{st}</li>
+              ))}
+            </ol>
+          </div>
+          <div className="mfg-col mfg-col--side">
+            <div className="mfg-box">
+              <h4><Send size={14} /> Passa adiante</h4>
+              <p>{stage.handoff}</p>
+            </div>
+            <div className="mfg-box">
+              <h4><Bell size={14} /> Quem é avisado</h4>
+              <p>{stage.notice}</p>
+            </div>
+          </div>
         </div>
-        <div className="mfg-news">
-          <h3>
-            <Sparkles size={18} /> Novidades
-          </h3>
-          <ul>
-            {HELP_NEWS.map((n) => (
-              <li key={n.title}>
-                <small>{n.date}</small>
+
+        <footer className="mfg-detail-foot">
+          <button type="button" disabled={!prev} onClick={() => prev && setActive(prev.key)}>
+            <ArrowLeft size={15} /> {prev ? prev.title : 'Início do fluxo'}
+          </button>
+          <span>{stage.step}/{MACRO_FLOW_STAGES.length}</span>
+          <button type="button" disabled={!next} onClick={() => next && setActive(next.key)}>
+            {next ? next.title : 'Fim do fluxo'} <ArrowRight size={15} />
+          </button>
+        </footer>
+      </article>
+    </section>
+  );
+}
+
+/** Regras de ouro do processo e novidades do portal, lado a lado. */
+export function HelpRulesAndNews() {
+  const [allNews, setAllNews] = useState(false);
+  const news = allNews ? HELP_NEWS : HELP_NEWS.slice(0, 4);
+  return (
+    <div className="mfg-bottom">
+      <section className="mfg-card" aria-labelledby="mfg-rules-title">
+        <header>
+          <span className="mfg-card-icon mfg-card-icon--rules"><ShieldCheck size={18} /></span>
+          <div>
+            <h3 id="mfg-rules-title">Regras de ouro</h3>
+            <p>O que vale para todos os setores</p>
+          </div>
+        </header>
+        <ol className="mfg-rules">
+          {GOLDEN_RULES.map((r, i) => (
+            <li key={r}>
+              <span>{String(i + 1).padStart(2, '0')}</span>
+              <p>{r}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="mfg-card" aria-labelledby="mfg-news-title">
+        <header>
+          <span className="mfg-card-icon mfg-card-icon--news"><Sparkles size={18} /></span>
+          <div>
+            <h3 id="mfg-news-title">Novidades</h3>
+            <p>Mudanças recentes no portal</p>
+          </div>
+        </header>
+        <ul className="mfg-news">
+          {news.map((n) => (
+            <li key={n.title}>
+              <time>{n.date}</time>
+              <div>
                 <strong>{n.title}</strong>
                 <p>{n.text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {HELP_NEWS.length > 4 && (
+          <button type="button" className="mfg-more" onClick={() => setAllNews((v) => !v)}>
+            {allNews ? 'Mostrar menos' : `Ver todas as novidades (${HELP_NEWS.length})`}
+          </button>
+        )}
+      </section>
+    </div>
   );
 }
