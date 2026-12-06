@@ -1,7 +1,7 @@
 // RH · Gestão de Pessoas: cartões com foto, ficha completa, contracheques digitais e painel.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BadgeCheck, Cake, Camera, CheckCircle2, Download, Eye, FileText, Loader2, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, UserPlus, Users, X,
+  AlertTriangle, BriefcaseBusiness, Building2, Cake, Camera, CheckCircle2, ChevronRight, Clock, Download, Eye, FileText, LayoutGrid, List, Loader2, MapPin, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, UserPlus, Users, X,
 } from 'lucide-react';
 import type { Employee } from '../../types';
 import { DocHint, CepAddressHelper } from '../ui/SmartFields';
@@ -28,17 +28,71 @@ export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoI
   );
 }
 
-function Kpi({ icon: Icon, label, value, tone, onClick, active }: { icon: any; label: string; value: number | string; tone: string; onClick?: () => void; active?: boolean }) {
+/** Cargo/setor gravado em MAIÚSCULAS sem acento ("EXPEDICAO") vira "Expedição". */
+const ACENTOS: Record<string, string> = {
+  EXPEDICAO: 'Expedição', LOGISTICA: 'Logística', OPERACAO: 'Operação', EMISSAO: 'Emissão', GESTAO: 'Gestão', ADMINISTRACAO: 'Administração',
+  DIRECAO: 'Direção', COMUNICACAO: 'Comunicação', MANUTENCAO: 'Manutenção', ROTEIRIZACAO: 'Roteirização', TECNICO: 'Técnico', ANALISTA: 'Analista',
+};
+export function prettyLabel(s?: string): string {
+  const v = String(s || '').trim();
+  if (!v || v !== v.toUpperCase() || !/[A-Z]/.test(v)) return v;
+  return v
+    .split(/(\s+)/)
+    .map((w) => ACENTOS[w] || (w.length <= 2 && !/^(DE|DA|DO|E)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join('')
+    .replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase());
+}
+
+function Kpi({ label, value, hint, dot, onClick, active }: { label: string; value: number | string; hint?: string; dot: string; onClick?: () => void; active?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={`text-left rounded-2xl p-3 bg-white/[0.06] border transition ${active ? 'border-[#FFD400]' : 'border-white/10 hover:border-white/30'}`}>
-      <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${tone}`}><Icon className="w-4 h-4" /></div>
-      <div className="mt-2 text-2xl font-black text-white tabular-nums">{value}</div>
-      <div className="text-[10px] font-bold uppercase tracking-wider text-white/60">{label}</div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`relative text-left px-4 py-3 transition min-w-0 ${active ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
+    >
+      {active && <span className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-[#FFD400]" />}
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/60 truncate">
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="mt-1 text-2xl font-black text-white tabular-nums leading-none">{value}</div>
+      {hint && <div className="mt-1 text-[10.5px] text-white/45 truncate">{hint}</div>}
     </button>
   );
 }
 
 type Filtro = 'TODOS' | RhStatus | 'ANIVERSARIO' | 'INCOMPLETO' | 'SEM_CC';
+type Modo = 'cartoes' | 'lista';
+
+const STATUS_TABS: { id: Filtro; label: string }[] = [
+  { id: 'TODOS', label: 'Todos' },
+  { id: 'ATIVO', label: 'Ativos' },
+  { id: 'FERIAS', label: 'Férias' },
+  { id: 'AFASTADO', label: 'Afastados' },
+  { id: 'DESLIGADO', label: 'Desligados' },
+];
+
+const fichaCor = (p: number) => (p >= 100 ? 'bg-emerald-500' : p >= 60 ? 'bg-amber-400' : 'bg-slate-400');
+
+function FichaBar({ p }: { p: number }) {
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <div className="flex-1 h-1 rounded-full bg-slate-100 overflow-hidden">
+        <div className={`h-full rounded-full ${fichaCor(p)}`} style={{ width: `${p}%` }} />
+      </div>
+      <span className={`text-[11px] font-bold tabular-nums ${p >= 100 ? 'text-emerald-600' : 'text-slate-500'}`}>{p}%</span>
+    </div>
+  );
+}
+
+function HoleritePill({ ok }: { ok: boolean }) {
+  return ok ? (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold"><CheckCircle2 className="w-3 h-3" /> Holerite enviado</span>
+  ) : (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold"><Clock className="w-3 h-3" /> Holerite pendente</span>
+  );
+}
 
 export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   const [data, setData] = useState<RhPainel | null>(null);
@@ -50,6 +104,11 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   const [unidade, setUnidade] = useState('');
   const [open, setOpen] = useState<RhEmployee | 'novo' | null>(null);
   const [lote, setLote] = useState(false);
+  const [modo, setModoState] = useState<Modo>(() => (typeof localStorage !== 'undefined' && localStorage.getItem('rh-modo') === 'lista' ? 'lista' : 'cartoes'));
+  const setModo = (m: Modo) => {
+    setModoState(m);
+    try { localStorage.setItem('rh-modo', m); } catch { /* sem armazenamento */ }
+  };
 
   const load = async () => {
     try {
@@ -70,17 +129,19 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
     if (!data) return [];
     const t = q.trim().toLowerCase();
     const tD = t.replace(/\D/g, '');
-    return data.funcionarios.filter((f) => {
-      if (filtro === 'TODOS' ? f.status === 'DESLIGADO' : false) return false;
-      if (['ATIVO', 'FERIAS', 'AFASTADO', 'DESLIGADO'].includes(filtro) && f.status !== filtro) return false;
-      if (filtro === 'ANIVERSARIO' && (f.nascimento || '').slice(5, 7) !== mes) return false;
-      if (filtro === 'INCOMPLETO' && f.completo >= 100) return false;
-      if (filtro === 'SEM_CC' && (f.status === 'DESLIGADO' || f.contracheques.some((c) => c.competencia === data.competenciaAtual))) return false;
-      if (setor && f.setor !== setor) return false;
-      if (unidade && f.unidade !== unidade) return false;
-      if (!t) return true;
-      return [f.nome, f.cargo, f.setor, f.unidade, f.email].some((v) => String(v || '').toLowerCase().includes(t)) || (!!tD && tD.length >= 3 && (f.cpf || '').includes(tD));
-    });
+    return data.funcionarios
+      .filter((f) => {
+        if (filtro === 'TODOS' ? f.status === 'DESLIGADO' : false) return false;
+        if (['ATIVO', 'FERIAS', 'AFASTADO', 'DESLIGADO'].includes(filtro) && f.status !== filtro) return false;
+        if (filtro === 'ANIVERSARIO' && (f.nascimento || '').slice(5, 7) !== mes) return false;
+        if (filtro === 'INCOMPLETO' && f.completo >= 100) return false;
+        if (filtro === 'SEM_CC' && (f.status === 'DESLIGADO' || f.contracheques.some((c) => c.competencia === data.competenciaAtual))) return false;
+        if (setor && f.setor !== setor) return false;
+        if (unidade && f.unidade !== unidade) return false;
+        if (!t) return true;
+        return [f.nome, f.cargo, f.setor, f.unidade, f.email].some((v) => String(v || '').toLowerCase().includes(t)) || (!!tD && tD.length >= 3 && (f.cpf || '').includes(tD));
+      })
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }, [data, q, filtro, setor, unidade, mes]);
 
   const setores = useMemo(() => [...new Set((data?.funcionarios || []).map((f) => f.setor).filter(Boolean) as string[])].sort(), [data]);
@@ -90,6 +151,11 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
     for (const f of data?.funcionarios || []) if (f.status !== 'DESLIGADO') m.set(f.setor || 'Sem setor', (m.get(f.setor || 'Sem setor') || 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [data]);
+  const desligados = useMemo(() => (data?.funcionarios || []).filter((f) => f.status === 'DESLIGADO').length, [data]);
+  const aniversariantes = useMemo(
+    () => (data?.funcionarios || []).filter((f) => (f.nascimento || '').slice(5, 7) === mes && f.status !== 'DESLIGADO').sort((a, b) => (a.nascimento || '').localeCompare(b.nascimento || '')),
+    [data, mes],
+  );
 
   const importar = async () => {
     setBusy(true);
@@ -105,130 +171,236 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   };
 
   const k = data?.kpis;
+  const comp = data ? competenciaLabel(data.competenciaAtual) : '';
   const toggle = (f: Filtro) => setFiltro((x) => (x === f ? 'TODOS' : f));
+  const statusCount = (id: Filtro) => (id === 'TODOS' ? (k?.total ?? 0) : id === 'ATIVO' ? k?.ativos : id === 'FERIAS' ? k?.ferias : id === 'AFASTADO' ? k?.afastados : desligados) ?? 0;
+  const filtrosExtras = filtro === 'ANIVERSARIO' || filtro === 'INCOMPLETO' || filtro === 'SEM_CC';
+  const temFiltro = !!(q || setor || unidade || filtro !== 'TODOS');
+  const limpar = () => { setQ(''); setSetor(''); setUnidade(''); setFiltro('TODOS'); };
+  const holeriteOk = (f: RhEmployee) => !!data && f.contracheques.some((c) => c.competencia === data.competenciaAtual);
+  const semHolerite = k ? Math.max(0, k.total - k.contrachequesMes) : 0;
 
   return (
     <div className="space-y-4 pb-10">
-      {/* Cabeçalho com indicadores */}
-      <div className="rounded-3xl bg-[radial-gradient(circle_at_85%_0%,rgba(255,212,0,0.18),transparent_45%),linear-gradient(135deg,#0B0F14,#1C2530)] p-5 pr-16 sm:pr-40 xl:pr-52 shadow-xl">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Cabeçalho */}
+      <div className="rounded-3xl bg-[radial-gradient(circle_at_90%_0%,rgba(255,212,0,0.14),transparent_42%),linear-gradient(135deg,#0B0F14,#18202A)] shadow-xl overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
           <div className="w-11 h-11 rounded-2xl bg-[#FFD400] text-[#0B0F14] flex items-center justify-center shadow-lg"><Users className="w-6 h-6" /></div>
           <div className="min-w-0">
             <h1 className="text-xl font-black text-white tracking-tight">Gestão de Pessoas</h1>
-            <p className="text-[11px] text-white/60 flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Dados protegidos (LGPD) · contracheques digitais</p>
+            <p className="text-xs text-white/60 flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Fichas, documentos e contracheques · dados protegidos (LGPD)</p>
           </div>
           <div className="flex flex-wrap gap-2 ml-auto">
-            <button onClick={() => setOpen('novo')} className="px-3 py-2 rounded-xl bg-[#FFD400] text-[#0B0F14] text-xs font-black flex items-center gap-1.5 shadow"><UserPlus className="w-4 h-4" /> Novo colaborador</button>
-            <button onClick={() => setLote(true)} className="px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-black flex items-center gap-1.5 border border-white/15 hover:bg-white/15"><Upload className="w-4 h-4" /> Contracheques {data ? competenciaLabel(data.competenciaAtual) : ''}</button>
             {!!data?.usuariosSemFicha.length && (
-              <button disabled={busy} onClick={() => void importar()} className="px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-black flex items-center gap-1.5 border border-white/15 hover:bg-white/15 disabled:opacity-50">
+              <button disabled={busy} onClick={() => void importar()} className="px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-bold flex items-center gap-1.5 border border-white/15 hover:bg-white/15 disabled:opacity-50">
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Trazer {data.usuariosSemFicha.length} do sistema
               </button>
             )}
-            <button onClick={() => void load()} title="Atualizar" className="p-2 rounded-xl bg-white/10 text-white border border-white/15"><RefreshCw className="w-4 h-4" /></button>
+            <button onClick={() => setLote(true)} className="px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-bold flex items-center gap-1.5 border border-white/15 hover:bg-white/15"><Upload className="w-4 h-4" /> Enviar contracheques {comp}</button>
+            <button onClick={() => setOpen('novo')} className="px-3 py-2 rounded-xl bg-[#FFD400] text-[#0B0F14] text-xs font-black flex items-center gap-1.5 shadow hover:brightness-105"><UserPlus className="w-4 h-4" /> Novo colaborador</button>
+            <button onClick={() => void load()} title="Atualizar" aria-label="Atualizar" className="p-2 rounded-xl bg-white/10 text-white border border-white/15 hover:bg-white/15"><RefreshCw className="w-4 h-4" /></button>
           </div>
         </div>
         {k && (
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-            <Kpi icon={Users} label="Equipe" value={k.total} tone="bg-white/10 text-white" onClick={() => setFiltro('TODOS')} active={filtro === 'TODOS'} />
-            <Kpi icon={BadgeCheck} label="Ativos" value={k.ativos} tone="bg-emerald-500/20 text-emerald-300" onClick={() => toggle('ATIVO')} active={filtro === 'ATIVO'} />
-            <Kpi icon={Cake} label="Férias" value={k.ferias} tone="bg-sky-500/20 text-sky-300" onClick={() => toggle('FERIAS')} active={filtro === 'FERIAS'} />
-            <Kpi icon={AlertTriangle} label="Afastados" value={k.afastados} tone="bg-amber-500/20 text-amber-300" onClick={() => toggle('AFASTADO')} active={filtro === 'AFASTADO'} />
-            <Kpi icon={Cake} label="Aniversários no mês" value={k.aniversariantes} tone="bg-pink-500/20 text-pink-300" onClick={() => toggle('ANIVERSARIO')} active={filtro === 'ANIVERSARIO'} />
-            <Kpi icon={FileText} label={`Holerites ${data ? competenciaLabel(data.competenciaAtual) : ''}`} value={`${k.contrachequesMes}/${k.total}`} tone="bg-[#FFD400]/20 text-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
-            <Kpi icon={AlertTriangle} label="Cadastro incompleto" value={k.cadastrosIncompletos} tone="bg-red-500/20 text-red-300" onClick={() => toggle('INCOMPLETO')} active={filtro === 'INCOMPLETO'} />
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 border-t border-white/10 divide-x divide-white/10 [&>*]:border-b [&>*]:border-white/10 xl:[&>*]:border-b-0">
+            <Kpi label="Equipe" value={k.total} hint="colaboradores na ficha" dot="bg-white" onClick={() => setFiltro('TODOS')} active={filtro === 'TODOS'} />
+            <Kpi label="Ativos" value={k.ativos} hint="trabalhando hoje" dot="bg-emerald-400" onClick={() => toggle('ATIVO')} active={filtro === 'ATIVO'} />
+            <Kpi label="Férias" value={k.ferias} hint="em férias agora" dot="bg-sky-400" onClick={() => toggle('FERIAS')} active={filtro === 'FERIAS'} />
+            <Kpi label="Afastados" value={k.afastados} hint="licença ou atestado" dot="bg-amber-400" onClick={() => toggle('AFASTADO')} active={filtro === 'AFASTADO'} />
+            <Kpi label="Aniversários" value={k.aniversariantes} hint="neste mês" dot="bg-pink-400" onClick={() => toggle('ANIVERSARIO')} active={filtro === 'ANIVERSARIO'} />
+            <Kpi label={`Holerites ${comp}`} value={`${k.contrachequesMes}/${k.total}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
+            <Kpi label="Fichas incompletas" value={k.cadastrosIncompletos} hint="faltam dados ou foto" dot="bg-orange-400" onClick={() => toggle('INCOMPLETO')} active={filtro === 'INCOMPLETO'} />
           </div>
         )}
       </div>
 
       {err && <div className="rounded-2xl bg-red-50 border border-red-200 p-3 text-sm text-red-700 font-bold">{err}</div>}
 
-      <div className="grid lg:grid-cols-[1fr_260px] gap-4">
-        <div className="space-y-3 min-w-0">
-          {/* Busca e filtros */}
-          <div className="flex flex-wrap gap-2 items-center bg-white rounded-2xl border border-slate-200 p-2 shadow-sm">
-            <div className="flex items-center gap-2 flex-1 min-w-[200px] px-2">
-              <Search className="w-4 h-4 text-slate-400" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, cargo, setor, CPF…" className="w-full py-1.5 text-sm outline-none" />
-            </div>
-            <select value={setor} onChange={(e) => setSetor(e.target.value)} className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold bg-slate-50">
-              <option value="">Todos os setores</option>
-              {setores.map((s) => <option key={s}>{s}</option>)}
-            </select>
-            <select value={unidade} onChange={(e) => setUnidade(e.target.value)} className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold bg-slate-50">
-              <option value="">Todas as unidades</option>
-              {unidades.map((s) => <option key={s}>{s}</option>)}
-            </select>
-            <button onClick={() => toggle('DESLIGADO')} className={`px-2 py-1.5 rounded-lg text-xs font-bold border ${filtro === 'DESLIGADO' ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-200 text-slate-500'}`}>Desligados</button>
-          </div>
-
-          {!data ? (
-            <div className="p-10 text-center text-slate-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
-          ) : lista.length === 0 ? (
-            <div className="rounded-3xl border-2 border-dashed border-slate-200 p-10 text-center">
-              <Users className="w-10 h-10 mx-auto text-slate-300" />
-              <p className="mt-2 text-sm font-bold text-slate-500">{data.funcionarios.length ? 'Ninguém com esses filtros.' : 'Nenhuma ficha ainda.'}</p>
-              {!data.funcionarios.length && !!data.usuariosSemFicha.length && <button onClick={() => void importar()} className="mt-3 px-4 py-2 rounded-xl bg-slate-900 text-[#FFD400] text-xs font-black">Criar fichas dos {data.usuariosSemFicha.length} usuários do sistema</button>}
-            </div>
-          ) : (
-            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
-              {lista.map((f) => {
-                const cc = f.contracheques.some((c) => c.competencia === data.competenciaAtual);
-                const niver = (f.nascimento || '').slice(5, 7) === mes;
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
+        <div className="min-w-0 rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+          {/* Abas de status + modo de exibição */}
+          <div className="flex flex-wrap items-center gap-2 px-4 pt-3 border-b border-slate-100">
+            <div className="flex gap-1 overflow-x-auto -mb-px" role="tablist" aria-label="Situação">
+              {STATUS_TABS.map((t) => {
+                const on = filtro === t.id;
                 return (
-                  <button key={f.id} onClick={() => setOpen(f)} className="group text-left rounded-3xl bg-white border border-slate-200 p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition">
-                    <div className="flex gap-3">
-                      <RhAvatar e={f} size={60} />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-black text-slate-900 truncate flex items-center gap-1">{f.nome}{niver && <Cake className="w-3.5 h-3.5 text-pink-500 shrink-0" />}</div>
-                        <div className="text-xs text-slate-500 truncate">{f.cargo || 'Cargo não informado'}</div>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          <span className={`px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase ${STATUS_INFO[f.status].cls}`}>{STATUS_INFO[f.status].label}</span>
-                          {f.setor && <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[9px] font-bold text-slate-600">{f.setor}</span>}
-                          {f.unidade && <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[9px] font-bold text-slate-600">{f.unidade}</span>}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex items-center gap-2">
-                      <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                        <div className={`h-full rounded-full ${f.completo >= 100 ? 'bg-emerald-500' : f.completo >= 60 ? 'bg-[#FFD400]' : 'bg-red-400'}`} style={{ width: `${f.completo}%` }} />
-                      </div>
-                      <span className="text-[10px] font-black text-slate-500 tabular-nums">{f.completo}%</span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] font-bold">
-                      <span className="text-slate-400">{f.admissao ? `${tempoDeCasa(f.admissao)} de casa` : CONTRATO_LABEL[f.contrato]}</span>
-                      {f.status !== 'DESLIGADO' && (cc ? <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Holerite</span> : <span className="text-amber-600">Holerite pendente</span>)}
-                    </div>
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setFiltro(t.id)}
+                    className={`px-3 pb-2.5 pt-1 text-sm font-semibold border-b-2 whitespace-nowrap transition ${on ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                  >
+                    {t.label} <span className={`ml-1 px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${on ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'}`}>{statusCount(t.id)}</span>
                   </button>
                 );
               })}
             </div>
+            <div className="ml-auto flex items-center gap-1 pb-2" role="group" aria-label="Modo de exibição">
+              <button onClick={() => setModo('cartoes')} aria-pressed={modo === 'cartoes'} title="Cartões" className={`p-1.5 rounded-lg ${modo === 'cartoes' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}><LayoutGrid className="w-4 h-4" /></button>
+              <button onClick={() => setModo('lista')} aria-pressed={modo === 'lista'} title="Lista" className={`p-1.5 rounded-lg ${modo === 'lista' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}><List className="w-4 h-4" /></button>
+            </div>
+          </div>
+
+          {/* Busca e filtros */}
+          <div className="flex flex-wrap gap-2 items-center px-4 py-3 bg-slate-50/70 border-b border-slate-100">
+            <label className="flex items-center gap-2 flex-1 min-w-[220px] px-3 rounded-xl bg-white border border-slate-200 focus-within:border-slate-400">
+              <Search className="w-4 h-4 text-slate-400" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, cargo, setor ou CPF" aria-label="Buscar colaborador" className="w-full py-2 text-sm outline-none bg-transparent" />
+              {q && <button onClick={() => setQ('')} aria-label="Limpar busca" className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>}
+            </label>
+            <select value={setor} onChange={(e) => setSetor(e.target.value)} aria-label="Setor" className="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="">Todos os setores</option>
+              {setores.map((s) => <option key={s} value={s}>{prettyLabel(s)}</option>)}
+            </select>
+            <select value={unidade} onChange={(e) => setUnidade(e.target.value)} aria-label="Unidade" className="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="">Todas as unidades</option>
+              {unidades.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+
+          {(filtrosExtras || temFiltro) && data && (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs text-slate-500 border-b border-slate-100">
+              <span><b className="text-slate-800">{lista.length}</b> de {data.funcionarios.length} colaborador(es)</span>
+              {filtrosExtras && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFD400]/25 text-slate-800 font-semibold">
+                  {filtro === 'ANIVERSARIO' ? 'Aniversariantes do mês' : filtro === 'INCOMPLETO' ? 'Fichas incompletas' : `Sem holerite ${comp}`}
+                  <button onClick={() => setFiltro('TODOS')} aria-label="Remover filtro"><X className="w-3 h-3" /></button>
+                </span>
+              )}
+              {temFiltro && <button onClick={limpar} className="ml-auto font-semibold text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline">Limpar filtros</button>}
+            </div>
           )}
+
+          <div className="p-4">
+            {!data ? (
+              <div className="p-10 text-center text-slate-400"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+            ) : lista.length === 0 ? (
+              <div className="rounded-2xl border-2 border-dashed border-slate-200 p-10 text-center">
+                <Users className="w-10 h-10 mx-auto text-slate-300" />
+                <p className="mt-2 text-sm font-bold text-slate-500">{data.funcionarios.length ? 'Ninguém com esses filtros.' : 'Nenhuma ficha ainda.'}</p>
+                {temFiltro && <button onClick={limpar} className="mt-3 px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">Limpar filtros</button>}
+                {!data.funcionarios.length && !!data.usuariosSemFicha.length && <button onClick={() => void importar()} className="mt-3 px-4 py-2 rounded-xl bg-slate-900 text-[#FFD400] text-xs font-black">Criar fichas dos {data.usuariosSemFicha.length} usuários do sistema</button>}
+              </div>
+            ) : modo === 'cartoes' ? (
+              <div className="grid sm:grid-cols-2 2xl:grid-cols-3 gap-3">
+                {lista.map((f) => {
+                  const niver = (f.nascimento || '').slice(5, 7) === mes;
+                  return (
+                    <button key={f.id} onClick={() => setOpen(f)} className="group text-left rounded-2xl bg-white border border-slate-200 p-4 hover:border-slate-300 hover:shadow-md transition flex flex-col gap-3">
+                      <div className="flex gap-3 items-start">
+                        <RhAvatar e={f} size={56} />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 leading-snug line-clamp-2 flex items-start gap-1" title={f.nome}>
+                            <span>{f.nome}</span>
+                            {niver && <Cake className="w-3.5 h-3.5 mt-0.5 text-pink-500 shrink-0" aria-label="Aniversariante do mês" />}
+                          </div>
+                          <div className="text-[13px] text-slate-500 truncate">{prettyLabel(f.cargo) || 'Cargo não informado'}</div>
+                        </div>
+                        <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold ${STATUS_INFO[f.status].cls}`}>{STATUS_INFO[f.status].label}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                        {f.setor && <span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5 text-slate-400" />{prettyLabel(f.setor)}</span>}
+                        {f.unidade && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-slate-400" />{f.unidade}</span>}
+                        <span className="inline-flex items-center gap-1"><BriefcaseBusiness className="w-3.5 h-3.5 text-slate-400" />{f.admissao ? `${tempoDeCasa(f.admissao)} de casa` : CONTRATO_LABEL[f.contrato]}</span>
+                      </div>
+                      <div className="mt-auto pt-3 border-t border-slate-100 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[10.5px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Ficha</div>
+                          <FichaBar p={f.completo} />
+                        </div>
+                        {f.status !== 'DESLIGADO' && <HoleritePill ok={holeriteOk(f)} />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="overflow-x-auto -mx-4 -my-4">
+                <table className="w-full text-sm min-w-[860px]">
+                  <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 whitespace-nowrap">
+                    <tr>
+                      <th className="text-left font-semibold px-4 py-2.5">Colaborador</th>
+                      <th className="text-left font-semibold px-3 py-2.5">Setor</th>
+                      <th className="text-left font-semibold px-3 py-2.5">Unidade</th>
+                      <th className="text-left font-semibold px-3 py-2.5">Situação</th>
+                      <th className="text-left font-semibold px-3 py-2.5">Tempo de casa</th>
+                      <th className="text-left font-semibold px-3 py-2.5 w-36">Ficha</th>
+                      <th className="text-left font-semibold px-4 py-2.5">Holerite {comp}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lista.map((f) => (
+                      <tr key={f.id} onClick={() => setOpen(f)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(f); }} tabIndex={0} className="cursor-pointer hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <RhAvatar e={f} size={36} />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 truncate max-w-[260px]">{f.nome}</div>
+                              <div className="text-xs text-slate-500 truncate max-w-[260px]">{prettyLabel(f.cargo) || 'Cargo não informado'}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-600">{prettyLabel(f.setor) || '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{f.unidade || '—'}</td>
+                        <td className="px-3 py-2.5"><span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_INFO[f.status].cls}`}>{STATUS_INFO[f.status].label}</span></td>
+                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{f.admissao ? tempoDeCasa(f.admissao) : CONTRATO_LABEL[f.contrato]}</td>
+                        <td className="px-3 py-2.5"><FichaBar p={f.completo} /></td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">{f.status !== 'DESLIGADO' ? <HoleritePill ok={holeriteOk(f)} /> : <span className="text-xs text-slate-400">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Distribuição por setor */}
-        <aside className="space-y-3">
+        {/* Lateral: pendências, setores e aniversariantes */}
+        <aside className="space-y-4">
+          {k && (
+            <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Pendências do RH</div>
+              <div className="mt-3 grid gap-2">
+                <button onClick={() => toggle('SEM_CC')} className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-left">
+                  <span className="w-8 h-8 rounded-lg bg-[#FFD400]/25 text-slate-800 flex items-center justify-center"><FileText className="w-4 h-4" /></span>
+                  <span className="flex-1 min-w-0"><b className="block text-sm text-slate-900">{semHolerite ? `${semHolerite} holerite(s) a enviar` : 'Holerites em dia'}</b><span className="text-xs text-slate-500">Competência {comp}</span></span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+                <button onClick={() => toggle('INCOMPLETO')} className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-left">
+                  <span className="w-8 h-8 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center"><AlertTriangle className="w-4 h-4" /></span>
+                  <span className="flex-1 min-w-0"><b className="block text-sm text-slate-900">{k.cadastrosIncompletos ? `${k.cadastrosIncompletos} ficha(s) incompleta(s)` : 'Fichas completas'}</b><span className="text-xs text-slate-500">CPF, endereço, foto e admissão</span></span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm">
-            <div className="text-xs font-black uppercase tracking-wider text-slate-500">Equipe por setor</div>
-            <div className="mt-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Equipe por setor</div>
+              {setor && <button onClick={() => setSetor('')} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800">Limpar</button>}
+            </div>
+            <div className="mt-3 space-y-1">
               {porSetor.map(([s, n]) => (
-                <button key={s} onClick={() => setSetor((x) => (x === s ? '' : s))} className="w-full text-left">
-                  <div className="flex justify-between text-[11px] font-bold text-slate-700"><span className="truncate">{s}</span><span className="tabular-nums">{n}</span></div>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden mt-0.5"><div className={`h-full rounded-full ${setor === s ? 'bg-[#FFD400]' : 'bg-slate-800'}`} style={{ width: `${(n / Math.max(1, porSetor[0]?.[1] || 1)) * 100}%` }} /></div>
+                <button key={s} onClick={() => setSetor((x) => (x === s ? '' : s))} aria-pressed={setor === s} className={`w-full text-left px-2 py-1.5 rounded-lg ${setor === s ? 'bg-[#FFD400]/20' : 'hover:bg-slate-50'}`}>
+                  <div className="flex justify-between text-[13px] text-slate-700"><span className="truncate">{prettyLabel(s)}</span><span className="tabular-nums font-semibold">{n}</span></div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1"><div className={`h-full rounded-full ${setor === s ? 'bg-[#E0B800]' : 'bg-slate-700'}`} style={{ width: `${(n / Math.max(1, porSetor[0]?.[1] || 1)) * 100}%` }} /></div>
                 </button>
               ))}
               {!porSetor.length && <p className="text-xs text-slate-400">Sem dados.</p>}
             </div>
           </div>
-          {!!data && data.funcionarios.some((f) => (f.nascimento || '').slice(5, 7) === mes && f.status !== 'DESLIGADO') && (
-            <div className="rounded-3xl bg-gradient-to-br from-pink-50 to-white border border-pink-100 p-4">
-              <div className="text-xs font-black uppercase tracking-wider text-pink-600 flex items-center gap-1"><Cake className="w-4 h-4" /> Aniversariantes</div>
-              <div className="mt-2 space-y-2">
-                {data.funcionarios.filter((f) => (f.nascimento || '').slice(5, 7) === mes && f.status !== 'DESLIGADO').sort((a, b) => (a.nascimento || '').localeCompare(b.nascimento || '')).map((f) => (
-                  <button key={f.id} onClick={() => setOpen(f)} className="w-full flex items-center gap-2 text-left">
+
+          {aniversariantes.length > 0 && (
+            <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><Cake className="w-4 h-4 text-pink-500" /> Aniversariantes do mês</div>
+              <div className="mt-3 space-y-1">
+                {aniversariantes.map((f) => (
+                  <button key={f.id} onClick={() => setOpen(f)} className="w-full flex items-center gap-2.5 text-left px-2 py-1.5 rounded-lg hover:bg-slate-50">
                     <RhAvatar e={f} size={32} />
-                    <span className="text-xs font-bold text-slate-700 truncate flex-1">{f.nome}</span>
-                    <span className="text-[10px] font-black text-pink-600">{(f.nascimento || '').slice(8, 10)}</span>
+                    <span className="text-[13px] text-slate-700 truncate flex-1">{f.nome}</span>
+                    <span className="text-xs font-bold text-pink-600 tabular-nums">dia {(f.nascimento || '').slice(8, 10)}</span>
                   </button>
                 ))}
               </div>
