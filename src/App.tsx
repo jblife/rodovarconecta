@@ -9,6 +9,9 @@ import {usePortalInitialized, useAuthenticatedPanelLoading} from './components/G
 import {notificationUrl,notificationRecord,notificationMatches,orderedNotifications} from './lib/notificationNavigation';
 import './components/NotificationsClean.css';
 import { GlobalToastViewport, emitPortalToast } from './components/ui/GlobalToastViewport';
+import { OpeningAnnouncementGate } from './components/mural/OpeningAnnouncementGate';
+import { OfflineStatusBar } from './components/OfflineStatusBar';
+import { clearOfflineCache, setOfflineUser } from './lib/offlineSync';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -708,6 +711,10 @@ export default function App() {
   const isOnline = useOnlineStatus();
 
   const resolvedCurrentUser = employees.find((e) => e && e.id === currentUserId);
+  // Modo offline: cópia local e fila de ações separadas por usuário
+  useEffect(() => {
+    if (isAuthenticated && currentUserId) setOfflineUser(currentUserId);
+  }, [isAuthenticated, currentUserId]);
   const currentUser = resolvedCurrentUser || UNAUTHENTICATED_FALLBACK_USER;
 
   // Unidades (filiais) cadastradas: usadas nos fretes e no cabeçalho da Ordem de Coleta
@@ -1500,6 +1507,8 @@ export default function App() {
       clearPrivateFreightCache();
       await apiLogout();
       await clearSensitiveDataOnLogout();
+      await clearOfflineCache();
+      setOfflineUser(null);
       await clearSharedReceiptDraft();
       if (logoutUserId) {
         clearOfflinePendingReceiptsForUser(logoutUserId);
@@ -4400,17 +4409,16 @@ export default function App() {
       {/* =====================================================================
           INDICADOR DE CONEXÃO OFFLINE
       ===================================================================== */}
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 left-4 right-4 sm:right-auto z-50 flex items-center gap-2.5 rounded-xl bg-[#080B0D] border-2 border-[#FFD400] px-4 py-3 text-xs font-extrabold text-[#FFD400] shadow-2xl"
-        >
-          <WifiOff className="w-4 h-4 text-[#E5252A] animate-pulse shrink-0" />
-          <span>Você está sem conexão. Algumas funções precisam de internet.</span>
-        </div>
-      )}
+      <OfflineStatusBar />
 
+      <OpeningAnnouncementGate
+        userId={resolvedCurrentUser.id}
+        onOpenMural={(id) => {
+          window.history.pushState({ section: 'comunicados' }, '', `/comunicados?registro=${encodeURIComponent(id)}`);
+          setActiveSection('comunicados' as MenuSection);
+          window.dispatchEvent(new Event('rodovar:record'));
+        }}
+      />
       <GlobalToastViewport />
     </div>
   );

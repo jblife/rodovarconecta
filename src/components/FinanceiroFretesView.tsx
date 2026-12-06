@@ -1,4 +1,5 @@
 import { PixHint } from './ui/SmartFields';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { FinancePanelHeader, FinancePaymentInsights } from './FinancePanelExtras';
 import { UnitSelect } from './UnitSelect';
@@ -27,7 +28,6 @@ import {
   Share2,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Trash2,
   Truck,
   Upload,
@@ -88,8 +88,6 @@ import {
   CARRIER_BRANDS,
   CarrierBrandLogo,
   getUnitShortTag,
-  parseOperationalTrafficScript,
-  SAMPLE_TRAFFIC_SCRIPT,
 } from '../lib/carrierLogos';
 import {
   FreightOrderDetailsModal,
@@ -572,8 +570,6 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   const [regraTipo, setRegraTipo] = useState<FreightRuleType>('70_30');
   const [customAdiantPct, setCustomAdiantPct] = useState<number>(70);
   const [customSaldoPct, setCustomSaldoPct] = useState<number>(30);
-  const [showScriptPasteBox, setShowScriptPasteBox] = useState(false);
-  const [scriptText, setScriptText] = useState('');
 
   // Banking & PIX fields
   const [favorecido, setFavorecido] = useState('');
@@ -630,44 +626,6 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     return Number.isFinite(val) && val > 0 ? val : 0;
   }, [freteEmpresaInput]);
 
-  const handleApplyPastedScript = (rawText?: string) => {
-    const target = rawText ?? scriptText;
-    if (!target.trim()) {
-      triggerToast('Cole o texto do script primeiro');
-      return;
-    }
-    const parsed = parseOperationalTrafficScript(target);
-    setEmpresaMarca(
-      parsed.empresaMarca === 'VL TRANSPORTES' || parsed.empresaMarca === 'RCK FLUX LOG LTDA' || parsed.empresaMarca === 'RODOVAR'
-        ? parsed.empresaMarca
-        : 'RODOVAR'
-    );
-    if (parsed.unidadeOperacional) setUnidadeOperacional(parsed.unidadeOperacional);
-    setDataCarregamento(parsed.dataCarregamento || '');
-    setDataColeta(parsed.dataCarregamento ? parsed.dataCarregamento.slice(0, 5) : '');
-    setComercialResponsavel(parsed.comercialResponsavel || '');
-    if (parsed.expedicaoResponsavel) setExpedicaoResponsavel(parsed.expedicaoResponsavel);
-    setCliente(parsed.cliente || '');
-    setTelefoneCliente(parsed.telefoneCliente || '');
-    setMotoristaNome(parsed.motoristaNome || '');
-    setMotoristaTelefone(parsed.motoristaTelefone || '');
-    setContatoEmergenciaNome(parsed.emergenciaNome || '');
-    setContatoEmergenciaTelefone(parsed.emergenciaTelefone || '');
-    setOrigem(parsed.origem || '');
-    setDestino(parsed.destino || '');
-    setFreteEmpresaInput(parsed.valorFreteEmpresa ? String(parsed.valorFreteEmpresa) : '');
-    setValorTotalInput(parsed.valorFreteMotorista ? String(parsed.valorFreteMotorista) : '');
-    setFavorecido(parsed.favorecido || '');
-    setChavePix(parsed.chavePix || '');
-    if (parsed.tipoChavePix) setTipoChavePix(parsed.tipoChavePix as any);
-    setBanco(parsed.banco || '');
-    setShowScriptPasteBox(false);
-    triggerToast(
-      'Script de Tráfego importado!',
-      'Os campos encontrados foram preenchidos e os ausentes ficaram em branco.'
-    );
-  };
-
   const resetCreateModal = () => {
     setEmpresaMarca('RODOVAR');
     setUnidadeOperacional('BA - Salvador');
@@ -699,8 +657,6 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     setMdfeFile(null);
     setRpaFile(null);
     financialDraftId.current = null;
-    setScriptText('');
-    setShowScriptPasteBox(false);
   };
 
   const handleCreateFreightSubmit = async (e: React.FormEvent) => {
@@ -2360,11 +2316,12 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                       {/* Col 1: ID / Marca / Unidade */}
                       <td className="py-4 px-4 whitespace-nowrap tabular-nums">
                         <div className="flex items-center gap-1.5 mb-1">
-                          <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="sm" />
+                          <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="md" />
                           <span className="px-1.5 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[9.5px] whitespace-nowrap shrink-0">
                             {getUnitShortTag(frete.unidadeOperacional)}
                           </span>
                         </div>
+                        <UnitUnavailableBadge unit={frete.unidadeOperacional} compact className="mb-1" />
                         <p className="font-extrabold text-[#15191D]">
                           {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
@@ -2731,11 +2688,12 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
             return (
               <div key={frete.id} className={`p-3.5 space-y-2.5 ${mobileCardTone}`}>
                 <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-100">
-                  <div className="flex items-center gap-1.5">
-                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="sm" />
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 min-w-[112px]" />
                     <span className="px-2 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[10px] whitespace-nowrap shrink-0">
                       {getUnitShortTag(frete.unidadeOperacional)}
                     </span>
+                    <UnitUnavailableBadge unit={frete.unidadeOperacional} compact />
                   </div>
                   <span className="text-[11px] font-black text-gray-500 tabular-nums">
                     {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> • {frete.dataCarregamento || frete.createdAtDate}
@@ -3070,63 +3028,6 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
             </div>
 
             <form onSubmit={handleCreateFreightSubmit} className="flex-1 min-h-0 p-5 md:p-6 space-y-5 overflow-y-auto overscroll-contain [overflow-anchor:none]">
-              {/* Barra de Preenchimento Rápido por Script de Tráfego */}
-              <div className="bg-amber-50/90 border border-[#FACC15] rounded-2xl p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-700 shrink-0" />
-                    <div>
-                      <p className="text-xs font-black text-[#15191D] uppercase">
-                        Preenchimento Rápido por Script de Tráfego
-                      </p>
-                      <p className="text-[11px] text-gray-600">
-                        Cole o script operacional padrão ou carregue um exemplo completo em 1 clique.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setScriptText(SAMPLE_TRAFFIC_SCRIPT);
-                        handleApplyPastedScript(SAMPLE_TRAFFIC_SCRIPT);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-[#15191D] border border-gray-300 font-bold text-[11px] cursor-pointer transition"
-                    >
-                      Preencher Exemplo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowScriptPasteBox((prev) => !prev)}
-                      className="px-3 py-1.5 rounded-lg bg-[#11151C] hover:bg-black text-[#FACC15] font-extrabold text-[11px] cursor-pointer transition"
-                    >
-                      {showScriptPasteBox ? 'Fechar Caixa' : 'Colar Script'}
-                    </button>
-                  </div>
-                </div>
-
-                {showScriptPasteBox && (
-                  <div className="mt-3 space-y-2 pt-2.5 border-t border-amber-200">
-                    <textarea
-                      rows={5}
-                      value={scriptText}
-                      onChange={(e) => setScriptText(e.target.value)}
-                      placeholder="Cole aqui o script operacional (Empresa, Data Carregamento, Unidade, Comercial, Expedição, Cliente, Motorista, Emergência, Origem, Destino, Frete Empresa, Frete Motorista, PIX, Banco)..."
-                      className="w-full rounded-xl border border-gray-300 bg-white p-2.5 text-xs font-mono text-[#15191D] focus:outline-none focus:border-[#11151C]"
-                    />
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPastedScript()}
-                        className="px-4 py-1.5 rounded-xl bg-[#FACC15] hover:bg-[#FFD400] text-[#080B0D] font-black text-xs cursor-pointer"
-                      >
-                        Importar Campos do Script
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
               {/* A. Identificação, Marca & Dados Operacionais do Frete */}
               <div className="space-y-3.5">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-500">

@@ -1,4 +1,5 @@
 import { EMPTY_FREIGHT_EXTRAS, extrasFromFreight, extrasPayload, FreightExtrasSection, type FreightExtrasForm } from './comercial/FreightExtrasSection';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
 import { CustomerCheckBanner, directoryToMemory, useCustomerCheck, useCustomerDirectory } from './comercial/CustomerIdentityGuard';
 import { companyKey } from '../lib/customerIdentity';
@@ -597,6 +598,15 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
   // Send to Expedição Modal (for drafts already saved)
   const [sendModalFreight, setSendModalFreight] = useState<UnifiedFreightRecord | null>(null);
   const [selectedExpedicaoAssignee, setSelectedExpedicaoAssignee] = useState<string>('FILA_DISPONIVEL');
+  // Papel duplo: quem tem a página da Expedição liberada também aparece para receber o próprio frete
+  const selfIsExpedicao = expedicaoOperators.some((op) => op.id === currentUser.id);
+  const defaultExpedicaoAssignee = selfIsExpedicao ? currentUser.id : 'FILA_DISPONIVEL';
+  const continueInExpedicao = useCallback((freightId?: string) => {
+    if (!freightId) return;
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section: 'fretes_expedicao', recordId: freightId } }));
+    }, 900);
+  }, []);
   const [sendingToExpedicao, setSendingToExpedicao] = useState(false);
 
   // Drag & Drop State
@@ -867,7 +877,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     setFormError(null);
     setFormEditReason('');
     setShowImportedOpFields(false);
-    setFormExpedicaoAssignee('FILA_DISPONIVEL');
+    setFormExpedicaoAssignee(defaultExpedicaoAssignee);
     const saved = loadFormDefaults(currentUser.id);
     const brands: CarrierBrand[] = ['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'];
     const units: OperationalUnit[] = ['BA - Salvador', 'SP - Guarulhos'] as OperationalUnit[];
@@ -1210,8 +1220,11 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
         }
         rememberCurrentForm();
         setIsFormOpen(false);
+        const sentToSelf = confirmAndSendToExpedicao && expedicaoId === currentUser.id;
         showToast(
-          confirmAndSendToExpedicao
+          sentToSelf
+            ? `Frete ${res.freight?.protocol || ''} contratado e atribuído a você na Expedição. Abrindo a Expedição para continuar…`
+            : confirmAndSendToExpedicao
             ? `Frete ${res.freight?.protocol || ''} contratado e enviado à Expedição!`
             : `Rascunho do frete ${res.freight?.protocol || ''} salvo em "Em negociação".`,
           {
@@ -1221,6 +1234,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
         );
         await fetchFreights(true);
         notifyOtherModulesOfMutation(res.freight);
+        if (sentToSelf) continueInExpedicao(res.freight?.id);
       }
     } finally {
       setFormSubmitting(false);
@@ -1253,7 +1267,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       targetStatus === 'CONTRATADO'
     ) {
       setSendModalFreight(freight);
-      setSelectedExpedicaoAssignee(freight.expedicaoResponsavelId || 'FILA_DISPONIVEL');
+      setSelectedExpedicaoAssignee(freight.expedicaoResponsavelId || defaultExpedicaoAssignee);
       return;
     }
 
@@ -1300,13 +1314,17 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       if (!res.ok) {
         reportErrorBanner(res.error || 'Erro ao enviar frete para a Expedição.');
       } else {
+        const sentToSelf = expedicaoId === currentUser.id;
         showToast(
-          `Contratação confirmada! Frete ${sendModalFreight.protocol} enviado à Expedição (${
-            expedicaoId ? res.freight?.expedicaoResponsavelNome : 'Fila disponível do setor'
-          }).`,
+          sentToSelf
+            ? `Contratação confirmada! Frete ${sendModalFreight.protocol} atribuído a você na Expedição. Abrindo a Expedição para continuar…`
+            : `Contratação confirmada! Frete ${sendModalFreight.protocol} enviado à Expedição (${
+                expedicaoId ? res.freight?.expedicaoResponsavelNome : 'Fila disponível do setor'
+              }).`,
           { type: 'transfer', title: 'Enviado à Expedição' }
         );
         setSendModalFreight(null);
+        if (sentToSelf) continueInExpedicao(sendModalFreight.id);
         await fetchFreights(true);
         notifyOtherModulesOfMutation(res.freight);
         if (selectedFreightId === sendModalFreight.id) {
@@ -1882,7 +1900,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                           {/* Top Row: Protocol & Pickup Date */}
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-base text-slate-900 tracking-tight">
-                              {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
+                              {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" />
                             </span>
                             <span className="text-xs text-slate-400 tabular-nums">
                               {formatFullDatePtBr(f.dataColetaIso)}
@@ -2108,7 +2126,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       onClick={() => loadFreightDetails(f.id)}
                       className="hover:bg-slate-50/90 cursor-pointer transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{f.cliente}</div>
                         <div className="text-xs text-slate-500">
@@ -2611,7 +2629,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               </div>
 
               {formState.origemComercial === 'FRETEBRAS' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
                   <div>
                     <label className="block text-[11px] font-bold text-amber-900 mb-1">
                       Referência / Código Anúncio FreteBras
@@ -2623,20 +2641,6 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                         setFormState((s) => ({ ...s, fretebrasAnuncioRef: e.target.value }))
                       }
                       placeholder="Ex: FB-948201"
-                      className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-amber-900 mb-1">
-                      Link de Origem (Opcional)
-                    </label>
-                    <input
-                      type="url"
-                      value={formState.fretebrasLinkOrigem}
-                      onChange={(e) =>
-                        setFormState((s) => ({ ...s, fretebrasLinkOrigem: e.target.value }))
-                      }
-                      placeholder="https://www.fretebras.com.br/..."
                       className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
                     />
                   </div>
@@ -3059,7 +3063,12 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     <option value="FILA_DISPONIVEL">
                       Fila Disponível da Expedição (Qualquer operador autorizado)
                     </option>
-                    {expedicaoOperators.map((op) => (
+                    {selfIsExpedicao && (
+                      <option value={currentUser.id}>
+                        Eu mesmo(a) — {currentUser.name} (Comercial + Expedição)
+                      </option>
+                    )}
+                    {expedicaoOperators.filter((op) => op.id !== currentUser.id).map((op) => (
                       <option key={op.id} value={op.id}>
                         Operador: {op.name} ({op.roleTitle})
                       </option>
@@ -3349,8 +3358,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
             dataColetaLabel: `${formatFullDatePtBr(sendModalFreight.dataColetaIso)} às ${sendModalFreight.janelaColetaInicio}`,
             valorLabel: formatCentavosToBrl(sendModalFreight.valorCobradoClienteCentavos),
             camposPendentesExpedicao: sendModalFreight.camposPendentesExpedicao,
+            unidadeOperacional: sendModalFreight.unidadeOperacional,
           }}
           operators={expedicaoOperators}
+          currentUserId={currentUser.id}
           selected={selectedExpedicaoAssignee}
           onSelect={setSelectedExpedicaoAssignee}
           sending={sendingToExpedicao}
@@ -3373,6 +3384,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 <div>
                   <div className="mb-2">
                     <CarrierBrandLogo brand={detailFreight.empresaMarca || 'RODOVAR'} size="lg" />
+                    <UnitUnavailableBadge unit={detailFreight.unidadeOperacional} className="ml-2 align-middle" />
                   </div>
                   <div className="flex items-center gap-2.5">
                     <h2 className="text-xl font-bold text-slate-900">

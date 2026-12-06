@@ -3,7 +3,7 @@ import { firstInvalidDoc } from '../../lib/brDocs.ts';
 import { applyFreightExtras } from '../../lib/freightExtrasServer.ts';
 import { canonicalCustomer } from './customersRoutes.ts';
 import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
-import { isKnownUnitName } from './unitsRoutes.ts';
+import { defaultUnitName, isKnownUnitName } from './unitsRoutes.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { canAccessComercialFreights, canAccessExpedicaoFreights, canViewFreightTeam } from '../../lib/permissions.ts';
@@ -197,7 +197,7 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         : 'RODOVAR') as CarrierBrand,
       unidadeOperacional: (isKnownUnitName(body.unidadeOperacional)
         ? body.unidadeOperacional
-        : 'BA - Salvador') as OperationalUnit,
+        : defaultUnitName()) as OperationalUnit,
       origemComercial,
       modalidadeExecucao,
       fretebrasInfo,

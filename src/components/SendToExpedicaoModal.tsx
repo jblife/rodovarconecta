@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { ArrowRight, CalendarClock, Check, MapPin, Package, Send, Users, Wallet, X } from 'lucide-react';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import type { FreightOperatorOption } from '../lib/serverApi';
@@ -36,8 +37,11 @@ export interface SendToExpedicaoModalProps {
     dataColetaLabel: string;
     valorLabel: string;
     camposPendentesExpedicao?: string[];
+    unidadeOperacional?: string;
   };
   operators: FreightOperatorOption[];
+  /** Quem está enviando: se também tem a Expedição liberada (papel duplo), aparece primeiro como "Você". */
+  currentUserId?: string;
   selected: string;
   onSelect: (id: string) => void;
   sending: boolean;
@@ -46,8 +50,10 @@ export interface SendToExpedicaoModalProps {
 }
 
 /** Confirmação premium: o Comercial escolhe com um toque quem da Expedição recebe o frete. */
-export function SendToExpedicaoModal({ freight, operators, selected, onSelect, sending, onClose, onSubmit }: SendToExpedicaoModalProps) {
+export function SendToExpedicaoModal({ freight, operators, currentUserId, selected, onSelect, sending, onClose, onSubmit }: SendToExpedicaoModalProps) {
   const chosen = operators.find((o) => o.id === selected);
+  const self = currentUserId ? operators.find((o) => o.id === currentUserId) : undefined;
+  const ordered = self ? [self, ...operators.filter((o) => o.id !== self.id)] : operators;
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
       <form
@@ -72,6 +78,7 @@ export function SendToExpedicaoModal({ freight, operators, selected, onSelect, s
                 <Check size={12} /> Contratação confirmada
               </span>
               <h3 className="text-xl font-black tracking-tight leading-tight">Enviar {freight.protocol} à Expedição</h3>
+              <UnitUnavailableBadge unit={freight.unidadeOperacional} compact className="mt-1" />
               <p className="text-sm text-slate-300 truncate">{freight.cliente}</p>
             </div>
           </div>
@@ -117,8 +124,9 @@ export function SendToExpedicaoModal({ freight, operators, selected, onSelect, s
                 <span className="text-[11px] text-slate-500 leading-tight">Qualquer pessoa autorizada assume</span>
                 {selected === 'FILA_DISPONIVEL' && <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#FFD400] grid place-items-center"><Check size={12} /></span>}
               </button>
-              {operators.map((op) => {
+              {ordered.map((op) => {
                 const active = selected === op.id;
+                const isSelf = op.id === self?.id;
                 return (
                   <button
                     key={op.id}
@@ -129,7 +137,8 @@ export function SendToExpedicaoModal({ freight, operators, selected, onSelect, s
                   >
                     <OperatorAvatar op={op} />
                     <span className="text-[13px] font-extrabold text-slate-900 leading-tight line-clamp-2">{op.name}</span>
-                    <span className="text-[11px] text-slate-500 leading-tight line-clamp-1">{op.roleTitle || op.department}</span>
+                    <span className="text-[11px] text-slate-500 leading-tight line-clamp-1">{isSelf ? 'Você · Comercial + Expedição' : op.roleTitle || op.department}</span>
+                    {isSelf && <span className="absolute top-2 left-2 rounded-full bg-slate-900 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#FFD400]">Você</span>}
                     {active && <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#FFD400] grid place-items-center"><Check size={12} /></span>}
                   </button>
                 );
@@ -151,7 +160,8 @@ export function SendToExpedicaoModal({ freight, operators, selected, onSelect, s
 
         <div className="flex flex-wrap items-center gap-2.5 px-6 py-4 border-t border-slate-200 bg-slate-50">
           <p className="text-xs text-slate-600 mr-auto">
-            Vai para: <strong className="text-slate-900">{chosen ? chosen.name : 'Fila da Expedição'}</strong>
+            Vai para: <strong className="text-slate-900">{chosen ? (chosen.id === self?.id ? 'você mesmo(a)' : chosen.name) : 'Fila da Expedição'}</strong>
+            {chosen && chosen.id === self?.id && <span className="block text-[11px] text-slate-500">Depois de enviar, a Expedição abre para você continuar até o Financeiro.</span>}
           </p>
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-700">
             Cancelar

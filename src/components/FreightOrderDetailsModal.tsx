@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import {
   ArrowRight,
   Building2,
@@ -146,6 +147,7 @@ export const FreightOrderDetailsModal: React.FC<FreightOrderDetailsModalProps> =
                 <span className="bg-white/10 text-white text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-md border border-white/15">
                   {unitShortTag}
                 </span>
+                <UnitUnavailableBadge unit={order.unidadeOperacional} compact />
                 <span className="bg-[#2563EB] text-white text-[10.5px] font-bold px-2.5 py-0.5 rounded-full">
                   {order.stageOrStatus}
                 </span>
@@ -181,6 +183,7 @@ export const FreightOrderDetailsModal: React.FC<FreightOrderDetailsModalProps> =
               </div>
               <span className="text-[11px] font-bold text-gray-500">
                 Unidade: <strong className="text-[#111315]">{order.unidadeOperacional}</strong>
+                <UnitUnavailableBadge unit={order.unidadeOperacional} compact className="ml-2" />
               </span>
             </div>
 

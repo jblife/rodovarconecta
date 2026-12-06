@@ -1,5 +1,5 @@
 /* RODOVAR CONECTA — Service Worker Oficial (PWA + Web Share Target + Atualização Controlada) */
-const SW_VERSION = '2026.11.24-v5';
+const SW_VERSION = '2026.12.06-v6-offline';
 const CACHE_NAME = `rodovar-conecta-shell-${SW_VERSION}`;
 const IDB_NAME = 'rodovar_shared_receipts_idb';
 const IDB_VERSION = 1;
@@ -248,6 +248,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
+          // Servidor fora (o túnel responde 502/530): abre a cópia local do sistema em vez da página de erro
+          if (!response || response.status >= 500) throw new Error('server-down');
           if (response && response.ok && response.type === 'basic') {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {});
@@ -261,7 +263,7 @@ self.addEventListener('fetch', (event) => {
           return (
             cachedRoot ||
             new Response(
-              '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RODOVAR CONECTA</title></head><body style="background:#080B0D;color:#FFD400;font-family:sans-serif;padding:24px;text-align:center;"><h2>Você está sem conexão. Algumas funções precisam de internet.</h2></body></html>',
+              '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RODOVAR CONECTA</title></head><body style="background:#080B0D;color:#FFD400;font-family:sans-serif;padding:24px;text-align:center;"><h2>Sem conexão com o servidor.</h2><p style="color:#fff">Abra o sistema uma vez com internet para ele ficar disponível no modo offline.</p></body></html>',
               { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
             )
           );

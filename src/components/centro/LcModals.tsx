@@ -1,28 +1,53 @@
 // Centro Logístico: janelas de entrada, saída, transferência, recebimento e ficha do volume.
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Camera, CheckCircle2, Loader2, MapPin, Plus, Printer, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ArrowRightLeft, ArrowUpFromLine, Camera, CheckCircle2, Clock3, Copy, FileText, Loader2, MapPin, Package, Plus, Printer, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import { buildThermalLabelHtml } from '../../lib/thermalLabel';
 import { getAuthHeaders } from '../../lib/serverApi';
 import { LC_STATUS_LABEL, LC_UNITS, allPositions, lcUnit, otherUnit, suggestAddress, type LcUnitId } from '../../lib/logisticsCenter';
 import { RADAR_STYLE, compressPhoto, horas, kg, lcReq, type LcDashboard, type LcFreightOption, type LcTransferRow, type LcVolumeRow } from './lcApi';
 
 const input = 'w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#FFD400]';
 
-export function Modal({ title, icon, onClose, children, wide }: { title: string; icon?: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ title, subtitle, icon, onClose, children, wide, footer }: { title: string; subtitle?: React.ReactNode; icon?: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', k);
+      document.body.style.overflow = prev;
+    };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 lc-fade" onClick={onClose}>
-      <div className={`bg-white w-full ${wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl'} max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl lc-rise`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-100 px-5 py-3.5 flex items-center justify-between">
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">{icon} {title}</h2>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100" aria-label="Fechar"><X className="w-5 h-5" /></button>
-        </div>
-        <div className="p-5 space-y-4">{children}</div>
+    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 lc-fade" onClick={onClose}>
+      <div className={`bg-[#F5F7FA] w-full ${wide ? 'sm:max-w-6xl' : 'sm:max-w-3xl'} max-h-[96dvh] sm:max-h-[92dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl shadow-2xl lc-rise`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <header className="relative shrink-0 px-5 sm:px-6 py-4 flex items-center gap-3 text-white bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.18),transparent_45%),linear-gradient(120deg,#07090c,#151b24)]">
+          <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#FFD400] via-[#FFD400]/50 to-transparent" aria-hidden="true" />
+          {icon && <span className="w-11 h-11 shrink-0 rounded-2xl bg-white/10 ring-1 ring-white/15 flex items-center justify-center [&>svg]:!text-[#FFD400]">{icon}</span>}
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base sm:text-lg font-black truncate">{title}</h2>
+            {subtitle && <div className="text-xs text-slate-400 truncate">{subtitle}</div>}
+          </div>
+          <button type="button" onClick={onClose} className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10" aria-label="Fechar"><X className="w-5 h-5" /></button>
+        </header>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">{children}</div>
+        {footer && <footer className="shrink-0 bg-white border-t border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-2">{footer}</footer>}
       </div>
     </div>
+  );
+}
+
+/** Cartão branco com título pequeno — usado nas janelas do Centro Logístico. */
+function Panel({ title, icon, right, children, className = '' }: { title: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-2xl bg-white border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,.04)] p-4 ${className}`}>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h3 className="text-[11px] font-black uppercase tracking-[0.14em] text-slate-500 flex items-center gap-1.5">{icon}{title}</h3>
+        {right}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -282,20 +307,35 @@ export function EntradaModal({ unit, dash, onClose, onDone }: { unit: LcUnitId; 
 function VolumePicker({ volumes, sel, setSel, filter }: { volumes: LcVolumeRow[]; sel: string[]; setSel: (s: string[]) => void; filter?: (v: LcVolumeRow) => boolean }) {
   const [q, setQ] = useState('');
   const list = volumes.filter((v) => (!filter || filter(v)) && (!q || [v.codigo, v.cliente, v.destino, v.cte, v.protocolo, v.endereco].join(' ').toLowerCase().includes(q.toLowerCase())));
+  const allOn = list.length > 0 && list.every((v) => sel.includes(v.id));
+  const toggleAll = () => setSel(allOn ? sel.filter((id) => !list.some((v) => v.id === id)) : [...new Set([...sel, ...list.map((v) => v.id)])]);
   return (
     <div className="space-y-2">
-      <input className={input} placeholder="Filtrar por código, cliente, destino, CT-e, endereço…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
-        {list.length === 0 && <p className="text-xs text-slate-500 p-3">Nenhum volume disponível.</p>}
-        {list.map((v) => (
-          <label key={v.id} className={`flex items-center gap-2 px-3 py-2 text-xs cursor-pointer ${sel.includes(v.id) ? 'bg-[#fffbea]' : ''}`}>
-            <input type="checkbox" checked={sel.includes(v.id)} onChange={() => setSel(sel.includes(v.id) ? sel.filter((x) => x !== v.id) : [...sel, v.id])} className="accent-[#c49a00]" />
-            <b className="font-mono">{v.codigo}</b>
-            <span className="flex-1 truncate">{v.cliente} → <b>{v.destino}</b></span>
-            <span className="font-mono text-slate-500">{v.endereco || '—'}</span>
-            <span className="text-slate-500">{kg(v.pesoKg)}</span>
-          </label>
-        ))}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <input className={`${input} pl-9`} placeholder="Código, cliente, destino, CT-e, endereço…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <button type="button" onClick={toggleAll} disabled={!list.length} className="px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold whitespace-nowrap disabled:opacity-40">{allOn ? 'Limpar' : `Marcar ${q ? 'filtrados' : 'todos'}`}</button>
+      </div>
+      <div className="max-h-[340px] overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+        {list.length === 0 && <p className="text-xs text-slate-500 p-4 text-center">Nenhum volume disponível{q ? ' com esse filtro' : ''}.</p>}
+        {list.map((v) => {
+          const on = sel.includes(v.id);
+          return (
+            <label key={v.id} className={`flex items-center gap-3 px-3 py-2.5 text-xs cursor-pointer transition ${on ? 'bg-[#fffbea]' : 'hover:bg-slate-50'}`}>
+              <input type="checkbox" checked={on} onChange={() => setSel(on ? sel.filter((x) => x !== v.id) : [...sel, v.id])} className="w-4 h-4 accent-[#c49a00]" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2"><b className="font-mono text-slate-900">{v.codigo}</b>{v.radar && v.radar !== 'ok' && <span className={`px-1.5 rounded text-[10px] font-black ${RADAR_STYLE[v.radar].chip}`}>{horas(v.permanenciaHoras)}</span>}</span>
+                <span className="block truncate text-slate-600">{v.cliente} → <b className="text-slate-900">{v.destino}</b></span>
+              </span>
+              <span className="text-right shrink-0">
+                <span className="block font-mono font-black text-slate-800">{v.endereco || '—'}</span>
+                <span className="block text-slate-500">{kg(v.pesoKg)}</span>
+              </span>
+            </label>
+          );
+        })}
       </div>
       <p className="text-[11px] text-slate-600">{sel.length} volume(s) selecionado(s) · {kg(volumes.filter((v) => sel.includes(v.id)).reduce((n, v) => n + v.pesoKg, 0))}</p>
     </div>
@@ -305,20 +345,37 @@ function VolumePicker({ volumes, sel, setSel, filter }: { volumes: LcVolumeRow[]
 /** Saída: veículo carregou e saiu do galpão. */
 export function SaidaModal({ unit, dash, preselected, onClose, onDone }: { unit: LcUnitId; dash: LcDashboard; preselected: string[]; onClose: () => void; onDone: (msg: string) => void }) {
   const [sel, setSel] = useState<string[]>(preselected);
-  const [veh, setVeh] = useState<Record<string, string>>({});
+  const [veh, setVeh] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('rodovar:lc:ultimo-veiculo-saida') || '{}');
+    } catch {
+      return {};
+    }
+  });
   const [destino, setDestino] = useState('');
   const [motivo, setMotivo] = useState('ENTREGA');
   const [photos, setPhotos] = useState<string[]>([]);
   const [obs, setObs] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const chosen = dash.volumes.filter((v) => sel.includes(v.id));
+  const pesoTotal = chosen.reduce((n, v) => n + v.pesoKg, 0);
+  const volTotal = chosen.reduce((n, v) => n + (v.quantidade || 1), 0);
+  const destinos = [...new Set(chosen.map((v) => v.destino).filter(Boolean))];
+  const clientes = [...new Set(chosen.map((v) => v.cliente).filter(Boolean))];
+  const motivos: [string, string, string][] = [['ENTREGA', 'Entrega ao cliente', 'Vai direto para o destinatário'], ['REDESPACHO', 'Redespacho', 'Segue com parceiro'], ['DEVOLUCAO', 'Devolução', 'Volta ao remetente']];
+  const missing = [!sel.length && 'volumes', !veh.motorista?.trim() && 'motorista', !veh.placa?.trim() && 'placa'].filter(Boolean) as string[];
   const submit = async () => {
     setError('');
-    if (!sel.length) return setError('Selecione os volumes.');
-    if (!veh.motorista?.trim() || !veh.placa?.trim()) return setError('Informe motorista e placa.');
+    if (missing.length) return setError(`Falta informar: ${missing.join(', ')}.`);
     setBusy(true);
     try {
-      await lcReq('/api/centro-logistico/saida', { volumeIds: sel, ...veh, destino, motivo, fotos: photos, observacao: obs });
+      await lcReq('/api/centro-logistico/saida', { volumeIds: sel, ...veh, destino: destino || (destinos.length === 1 ? destinos[0] : ''), motivo, fotos: photos, observacao: obs });
+      try {
+        localStorage.setItem('rodovar:lc:ultimo-veiculo-saida', JSON.stringify({ transportadora: veh.transportadora || '', veiculo: veh.veiculo || '' }));
+      } catch {
+        /* sem armazenamento local */
+      }
       onDone(`Saída registrada: ${sel.length} volume(s) no veículo ${veh.placa}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao registrar a saída.');
@@ -327,25 +384,57 @@ export function SaidaModal({ unit, dash, preselected, onClose, onDone }: { unit:
     }
   };
   return (
-    <Modal wide title={`Registrar saída — ${lcUnit(unit).nome}`} icon={<ArrowUpFromLine className="w-5 h-5 text-sky-600" />} onClose={onClose}>
-      <VolumePicker volumes={dash.volumes} sel={sel} setSel={setSel} filter={(v) => v.status !== 'AVARIADO'} />
-      <h3 className="text-sm font-black text-slate-900">Veículo que carregou</h3>
-      <VehicleFields v={veh} set={(k, val) => setVeh((p) => ({ ...p, [k]: val }))} />
-      <div className="grid gap-2 sm:grid-cols-2">
-        <input className={input} placeholder="Destino da viagem (se vazio, usa o destino dos volumes)" value={destino} onChange={(e) => setDestino(e.target.value)} />
-        <select className={input} value={motivo} onChange={(e) => setMotivo(e.target.value)}>
-          <option value="ENTREGA">Entrega ao cliente</option>
-          <option value="REDESPACHO">Redespacho / parceiro</option>
-          <option value="DEVOLUCAO">Devolução ao remetente</option>
-        </select>
+    <Modal
+      wide
+      title={`Registrar saída — ${lcUnit(unit).nome}`}
+      subtitle="Escolha os volumes que subiram no caminhão, informe quem levou e confirme."
+      icon={<ArrowUpFromLine className="w-5 h-5" />}
+      onClose={onClose}
+      footer={
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-xs mr-auto">
+            <span className="px-2.5 py-1 rounded-full bg-slate-900 text-[#FFD400] font-black tabular-nums">{sel.length} volume(s)</span>
+            <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold tabular-nums">{volTotal} vol · {kg(pesoTotal)}</span>
+            {missing.length > 0 ? <span className="text-amber-700 font-bold">Falta: {missing.join(', ')}</span> : <span className="text-emerald-700 font-bold inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Pronto para registrar</span>}
+          </div>
+          <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold">Cancelar</button>
+          <button type="button" disabled={busy} onClick={() => void submit()} className="px-5 py-2.5 rounded-xl bg-[#FFD400] text-slate-950 text-sm font-black inline-flex items-center gap-1.5 disabled:opacity-60 hover:brightness-105">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUpFromLine className="w-4 h-4" />} Registrar saída</button>
+        </>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+        <Panel title="1 · Volumes no caminhão" icon={<Package className="w-3.5 h-3.5" />} right={<span className="text-[11px] font-bold text-slate-500">{dash.volumes.filter((v) => v.status !== 'AVARIADO').length} disponíveis</span>}>
+          <VolumePicker volumes={dash.volumes} sel={sel} setSel={setSel} filter={(v) => v.status !== 'AVARIADO'} />
+          {chosen.length > 0 && (
+            <div className="mt-3 rounded-xl bg-[#fffbea] border border-[#f5e08a] px-3 py-2 text-[11px] text-slate-700">
+              <b>Resumo:</b> {clientes.length} cliente(s) · destino{destinos.length > 1 ? 's' : ''}: <b>{destinos.join(', ') || '—'}</b>
+            </div>
+          )}
+        </Panel>
+        <div className="space-y-4">
+          <Panel title="2 · Quem levou" icon={<Truck className="w-3.5 h-3.5" />}>
+            <VehicleFields v={veh} set={(k, val) => setVeh((p) => ({ ...p, [k]: val }))} />
+          </Panel>
+          <Panel title="3 · Para onde e por quê" icon={<MapPin className="w-3.5 h-3.5" />}>
+            <div className="grid grid-cols-3 gap-2">
+              {motivos.map(([v, t, h]) => (
+                <button key={v} type="button" aria-pressed={motivo === v} onClick={() => setMotivo(v)} className={`rounded-xl border px-3 py-2 text-left transition ${motivo === v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:border-slate-400'}`}>
+                  <b className={`block text-xs ${motivo === v ? 'text-[#FFD400]' : 'text-slate-900'}`}>{t}</b>
+                  <span className={`block text-[10px] ${motivo === v ? 'text-slate-300' : 'text-slate-500'}`}>{h}</span>
+                </button>
+              ))}
+            </div>
+            <Field label="Destino da viagem" hint={destinos.length === 1 ? `Se ficar vazio, usa ${destinos[0]} (destino dos volumes).` : 'Se ficar vazio, cada volume usa o próprio destino.'}>
+              <input className={`${input} mt-2`} placeholder={destinos.length === 1 ? destinos[0] : 'Ex.: Maceió/AL'} value={destino} onChange={(e) => setDestino(e.target.value)} />
+            </Field>
+          </Panel>
+          <Panel title="4 · Fotos e observações" icon={<Camera className="w-3.5 h-3.5" />}>
+            <PhotoPicker photos={photos} setPhotos={setPhotos} label="Carga, lacre e placa (até 6)" />
+            <textarea className={`${input} mt-3`} rows={2} placeholder="Observações (lacre nº, conferente…)" value={obs} onChange={(e) => setObs(e.target.value)} />
+          </Panel>
+        </div>
       </div>
-      <PhotoPicker photos={photos} setPhotos={setPhotos} label="Fotos do carregamento (carga, lacre, placa)" />
-      <textarea className={input} rows={2} placeholder="Observações" value={obs} onChange={(e) => setObs(e.target.value)} />
-      {error && <p className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-bold">Cancelar</button>
-        <button type="button" disabled={busy} onClick={() => void submit()} className="px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-black inline-flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUpFromLine className="w-4 h-4" />} Registrar saída</button>
-      </div>
+      {error && <p role="alert" className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>}
     </Modal>
   );
 }
@@ -445,31 +534,22 @@ export function ReceberModal({ t, onClose, onDone }: { t: LcTransferRow; onClose
   );
 }
 
-/** Etiqueta RODOVAR do volume para imprimir (código grande, cliente, destino, endereço). */
-export function printLabel(v: LcVolumeRow) {
-  const w = window.open('', '_blank', 'width=480,height=640');
-  if (!w) return;
-  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(v.codigo)}</title><style>
-    body{font-family:Arial,sans-serif;margin:0;padding:18px}
-    .lbl{border:3px solid #000;border-radius:10px;padding:14px;width:360px}
-    .brand{font-weight:900;font-size:18px;letter-spacing:.06em}.brand b{background:#FFD400;padding:0 6px}
-    .code{font:900 30px/1.1 'Courier New',monospace;margin:10px 0;letter-spacing:.04em}
-    .bars{height:46px;background:repeating-linear-gradient(90deg,#000 0 2px,#fff 2px 4px,#000 4px 7px,#fff 7px 8px);margin:6px 0 10px}
-    .row{font-size:13px;margin:3px 0}.big{font-size:22px;font-weight:900}
-    .addr{display:inline-block;border:2px solid #000;border-radius:6px;padding:2px 10px;font:900 24px monospace}
-    @media print{button{display:none}}
-  </style></head><body><div class="lbl">
-    <div class="brand"><b>RODOVAR</b> CENTRO LOGÍSTICO</div>
-    <div class="code">${esc(v.codigo)}</div><div class="bars"></div>
-    <div class="row">Cliente: <b>${esc(v.cliente)}</b></div>
-    <div class="row">Destino:</div><div class="big">${esc(v.destino)}</div>
-    <div class="row">Origem: ${esc(v.origem)} · ${esc(v.quantidade)} vol · ${esc(Math.round(v.pesoKg))} kg</div>
-    ${v.cte ? `<div class="row">CT-e: <b>${esc(v.cte)}</b></div>` : ''}${v.protocolo ? `<div class="row">Frete: <b>${esc(v.protocolo)}</b></div>` : ''}
-    <div class="row" style="margin-top:8px">Endereço: <span class="addr">${esc(v.endereco || 'REC')}</span></div>
-    <div class="row" style="font-size:11px;margin-top:8px">Entrada ${esc(v.entradaEmFormatado)} · ${esc(lcUnit(v.unidade).nome)}</div>
-  </div><button onclick="print()" style="margin-top:12px;padding:8px 14px">Imprimir</button></body></html>`);
+/** Etiqueta térmica 100 × 150 mm do volume (uma ou uma por volume). */
+export function printLabel(v: LcVolumeRow, copias: 'uma' | 'todas' = 'uma') {
+  const w = window.open('', '_blank', 'width=520,height=820');
+  if (!w) return false;
+  w.document.write(buildThermalLabelHtml({ ...v, unidadeNome: lcUnit(v.unidade).nome }, { copias }));
   w.document.close();
+  return true;
+}
+
+function InfoItem({ label, value, mono }: { label: string; value: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">{label}</span>
+      <span className={`block text-sm font-bold text-slate-900 break-words ${mono ? 'font-mono' : ''}`}>{value || '—'}</span>
+    </div>
+  );
 }
 
 /** Ficha do volume: dados, histórico com fotos, mover, avaria, etiqueta. */
@@ -481,18 +561,24 @@ export function VolumeDrawer({ id, onClose, onChanged }: { id: string; onClose: 
   const [showAvaria, setShowAvaria] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ok, setOk] = useState('');
   const load = () => lcReq<any>(`/api/centro-logistico/volumes/${encodeURIComponent(id)}`).then(setData).catch((e) => setError(e.message));
   useEffect(() => {
     void load();
   }, [id]);
-  const act = async (url: string, body: unknown) => {
+  const act = async (url: string, body: unknown, msg: string) => {
     setBusy(true);
     setError('');
+    setOk('');
     try {
       await lcReq(url, body);
       await load();
       onChanged();
       setShowAvaria(false);
+      setPos('');
+      setADesc('');
+      setAPhotos([]);
+      setOk(msg);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha.');
     } finally {
@@ -500,66 +586,129 @@ export function VolumeDrawer({ id, onClose, onChanged }: { id: string; onClose: 
     }
   };
   const v = data?.row;
+  const editable = v && ['RECEBIDO', 'ARMAZENADO', 'SEPARADO', 'AVARIADO'].includes(v.status);
+  const sugestao = v ? suggestAddress(v.unidade, v.destino, {}) : '';
+  const copy = async () => {
+    if (!v) return;
+    try {
+      await navigator.clipboard.writeText(v.codigo);
+      setOk('Código copiado.');
+    } catch {
+      setError('Não foi possível copiar.');
+    }
+  };
   return (
-    <Modal title={v ? `Volume ${v.codigo}` : 'Volume'} icon={<MapPin className="w-5 h-5 text-[#c49a00]" />} onClose={onClose}>
+    <Modal
+      title={v ? `Volume ${v.codigo}` : 'Volume'}
+      subtitle={v ? `${v.cliente} · ${v.origem} → ${v.destino}` : 'Carregando…'}
+      icon={<MapPin className="w-5 h-5" />}
+      onClose={onClose}
+      footer={
+        v && (
+          <>
+            <button type="button" onClick={() => void copy()} className="mr-auto px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold inline-flex items-center gap-1.5"><Copy className="w-3.5 h-3.5" /> Copiar código</button>
+            {v.quantidade > 1 && <button type="button" onClick={() => printLabel(v, 'todas') || setError('Libere as janelas pop-up para imprimir.')} className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold inline-flex items-center gap-1.5"><Printer className="w-3.5 h-3.5" /> {v.quantidade} etiquetas (1 por volume)</button>}
+            <button type="button" onClick={() => printLabel(v, 'uma') || setError('Libere as janelas pop-up para imprimir.')} className="px-4 py-2.5 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black inline-flex items-center gap-1.5 hover:brightness-105"><Printer className="w-4 h-4" /> Etiqueta 10 × 15 cm</button>
+          </>
+        )
+      }
+    >
       {!v ? (
-        <p className="text-sm text-slate-500"><Loader2 className="inline w-4 h-4 animate-spin" /> Carregando…</p>
+        <p className="text-sm text-slate-500 p-6 text-center"><Loader2 className="inline w-4 h-4 animate-spin" /> Carregando…</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-black px-2 py-1 rounded-lg bg-slate-900 text-[#FFD400]">{LC_STATUS_LABEL[v.status]}</span>
-            {v.endereco && <span className="font-mono text-sm font-black border-2 border-slate-900 rounded-lg px-2">{v.endereco}</span>}
-            {v.radar && <span className={`text-xs font-black px-2 py-1 rounded-lg ${RADAR_STYLE[v.radar].chip}`}>No galpão há {horas(v.permanenciaHoras)}</span>}
-            <button type="button" onClick={() => printLabel(v)} className="ml-auto px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold inline-flex items-center gap-1"><Printer className="w-3.5 h-3.5" /> Etiqueta</button>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3">
-            <p><b>Cliente:</b> {v.cliente}{v.clienteDoc ? ` · ${v.clienteDoc}` : ''}</p>
-            <p><b>Mercadoria:</b> {v.descricao} · {v.quantidade} vol · {kg(v.pesoKg)}</p>
-            <p><b>Origem:</b> {v.origem}</p>
-            <p><b>Destino:</b> {v.destino}</p>
-            <p><b>CT-e:</b> {v.cte || '—'} · <b>NF-e:</b> {v.nfe || '—'}</p>
-            <p><b>Frete:</b> {v.protocolo || 'avulso'}{v.vendedor ? ` · vendedor ${v.vendedor}` : ''}</p>
-            <p><b>Unidade:</b> {lcUnit(v.unidade).nome}</p>
-            <p><b>Entrada:</b> {v.entradaEmFormatado} por {v.entradaPor}</p>
-            {data?.entrada && <p className="sm:col-span-2"><b>Veículo de entrada:</b> {data.entrada.placa} · {data.entrada.motorista}{data.entrada.transportadora ? ` · ${data.entrada.transportadora}` : ''}</p>}
-            {data?.saida && <p className="sm:col-span-2"><b>Veículo de saída:</b> {data.saida.placa} · {data.saida.motorista} · {data.saida.emFormatado}</p>}
-            {data?.transferencia && <p className="sm:col-span-2"><b>Transferência:</b> {data.transferencia.codigo} ({data.transferencia.status === 'EM_TRANSITO' ? 'em trânsito' : 'recebida'})</p>}
-            {v.avaria && <p className="sm:col-span-2 text-red-700 font-bold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> Avaria: {v.avaria}</p>}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] items-center">
+            <div className="rounded-2xl bg-slate-950 text-white px-5 py-3 text-center min-w-[150px]">
+              <span className="block text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Endereço</span>
+              <span className="block font-mono text-3xl font-black text-[#FFD400] leading-tight">{v.endereco || 'REC'}</span>
+              <span className="block text-[10px] text-slate-400">{lcUnit(v.unidade).nome}</span>
+            </div>
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-black px-2.5 py-1 rounded-full bg-slate-900 text-[#FFD400]">{LC_STATUS_LABEL[v.status]}</span>
+                {v.radar && <span className={`text-xs font-black px-2.5 py-1 rounded-full ${RADAR_STYLE[v.radar].chip}`}>No galpão há {horas(v.permanenciaHoras)}</span>}
+                {v.avaria && <span className="text-xs font-black px-2.5 py-1 rounded-full bg-red-100 text-red-800 inline-flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> Avariado</span>}
+              </div>
+              <p className="text-2xl font-black text-slate-900 leading-tight truncate">{v.destino}</p>
+              <p className="text-xs text-slate-500">{v.quantidade} vol · {kg(v.pesoKg)} · {v.descricao || 'mercadoria'}</p>
+              {editable && sugestao && sugestao !== v.endereco && <p className="text-[11px] text-slate-600 flex items-center gap-1"><Sparkles className="w-3.5 h-3.5 text-[#c49a00]" /> Posição recomendada para {v.destino}: <b className="font-mono">{sugestao}</b></p>}
+            </div>
+          </section>
+
+          {ok && <p role="status" className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> {ok}</p>}
+          {error && <p role="alert" className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error}</p>}
+
+          {editable && (
+            <Panel title="Ações" icon={<ArrowRightLeft className="w-3.5 h-3.5" />}>
+              <div className="flex flex-wrap items-center gap-2">
+                <select className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold min-w-[160px]" value={pos} onChange={(e) => setPos(e.target.value)} aria-label="Nova posição">
+                  <option value="">Mover para…</option>
+                  {sugestao && sugestao !== v.endereco && <option value={sugestao}>★ {sugestao} (recomendada)</option>}
+                  {allPositions(v.unidade).filter((p) => p !== v.endereco).map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+                <button type="button" disabled={!pos || busy} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/endereco`, { endereco: pos }, `Movido para ${pos}.`)} className="px-4 py-2.5 rounded-xl bg-slate-900 text-[#FFD400] text-xs font-black disabled:opacity-40">Mover</button>
+                <button type="button" disabled={busy || v.endereco === 'DOCA-1'} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/endereco`, { endereco: 'DOCA-1' }, 'Separado na DOCA-1 para carregar.')} className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40"><Truck className="w-3.5 h-3.5" /> Separar para carregar</button>
+                {v.status !== 'AVARIADO' && <button type="button" onClick={() => setShowAvaria((s) => !s)} className={`px-3 py-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${showAvaria ? 'border-red-600 bg-red-600 text-white' : 'border-red-200 bg-white text-red-700'}`}><AlertTriangle className="w-3.5 h-3.5" /> Registrar avaria</button>}
+              </div>
+              {showAvaria && (
+                <div className="mt-3 rounded-2xl border border-red-200 bg-red-50/60 p-3 space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Caixa amassada', 'Molhada', 'Embalagem rasgada', 'Lacre rompido', 'Falta item'].map((t) => (
+                      <button key={t} type="button" onClick={() => setADesc((d) => (d ? `${d}, ${t.toLowerCase()}` : t))} className="px-2.5 py-1 rounded-full bg-white border border-red-200 text-[11px] font-bold text-red-800 hover:bg-red-100">+ {t}</button>
+                    ))}
+                  </div>
+                  <input className={input} placeholder="O que aconteceu?" value={aDesc} onChange={(e) => setADesc(e.target.value)} />
+                  <PhotoPicker photos={aPhotos} setPhotos={setAPhotos} label="Fotos da avaria" />
+                  <button type="button" disabled={busy || aDesc.trim().length < 3} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/avaria`, { descricao: aDesc, fotos: aPhotos }, 'Avaria registrada.')} className="px-4 py-2.5 rounded-xl bg-red-600 text-white text-xs font-black disabled:opacity-50">Confirmar avaria</button>
+                </div>
+              )}
+            </Panel>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Panel title="Cliente e carga" icon={<Package className="w-3.5 h-3.5" />}>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2"><InfoItem label="Cliente" value={`${v.cliente}${v.clienteDoc ? ` · ${v.clienteDoc}` : ''}`} /></div>
+                <InfoItem label="Mercadoria" value={v.descricao} />
+                <InfoItem label="Volumes · peso" value={`${v.quantidade} vol · ${kg(v.pesoKg)}`} />
+                <InfoItem label="Origem" value={v.origem} />
+                <InfoItem label="Destino" value={v.destino} />
+              </div>
+            </Panel>
+            <Panel title="Documentos e frete" icon={<FileText className="w-3.5 h-3.5" />}>
+              <div className="grid grid-cols-2 gap-3">
+                <InfoItem label="CT-e" value={v.cte} mono />
+                <InfoItem label="NF-e" value={v.nfe} mono />
+                <InfoItem label="Frete" value={v.protocolo || 'Avulso'} mono />
+                <InfoItem label="Vendedor" value={v.vendedor} />
+                <div className="col-span-2"><InfoItem label="Entrada" value={`${v.entradaEmFormatado} por ${v.entradaPor}`} /></div>
+              </div>
+            </Panel>
           </div>
 
-          {['RECEBIDO', 'ARMAZENADO', 'SEPARADO', 'AVARIADO'].includes(v.status) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <select className="px-2 py-2 rounded-xl border border-slate-300 text-xs font-bold" value={pos} onChange={(e) => setPos(e.target.value)}>
-                <option value="">Mover para…</option>
-                {allPositions(v.unidade).map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-              <button type="button" disabled={!pos || busy} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/endereco`, { endereco: pos })} className="px-3 py-2 rounded-xl bg-slate-900 text-[#FFD400] text-xs font-black disabled:opacity-50">Mover</button>
-              <button type="button" disabled={busy} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/endereco`, { endereco: 'DOCA-1' })} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">Separar para carregar</button>
-              {v.status !== 'AVARIADO' && <button type="button" onClick={() => setShowAvaria((s) => !s)} className="px-3 py-2 rounded-xl border border-red-200 text-red-700 text-xs font-bold">Registrar avaria</button>}
-            </div>
+          {(data?.entrada || data?.saida || data?.transferencia || v.avaria) && (
+            <Panel title="Veículos e ocorrências" icon={<Truck className="w-3.5 h-3.5" />}>
+              <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                {data?.entrada && <p className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"><b className="block text-[10px] uppercase tracking-wider text-slate-400">Entrada</b>{data.entrada.placa} · {data.entrada.motorista}{data.entrada.transportadora ? ` · ${data.entrada.transportadora}` : ''}</p>}
+                {data?.saida && <p className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"><b className="block text-[10px] uppercase tracking-wider text-slate-400">Saída</b>{data.saida.placa} · {data.saida.motorista} · {data.saida.emFormatado}</p>}
+                {data?.transferencia && <p className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"><b className="block text-[10px] uppercase tracking-wider text-slate-400">Transferência</b>{data.transferencia.codigo} ({data.transferencia.status === 'EM_TRANSITO' ? 'em trânsito' : 'recebida'})</p>}
+                {v.avaria && <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-red-800 font-bold"><b className="block text-[10px] uppercase tracking-wider text-red-400">Avaria</b>{v.avaria}</p>}
+              </div>
+            </Panel>
           )}
-          {showAvaria && (
-            <div className="rounded-2xl border border-red-200 bg-red-50/50 p-3 space-y-2">
-              <input className={input} placeholder="O que aconteceu? (caixa amassada, molhada…)" value={aDesc} onChange={(e) => setADesc(e.target.value)} />
-              <PhotoPicker photos={aPhotos} setPhotos={setAPhotos} label="Fotos da avaria" />
-              <button type="button" disabled={busy} onClick={() => void act(`/api/centro-logistico/volumes/${v.id}/avaria`, { descricao: aDesc, fotos: aPhotos })} className="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-black">Confirmar avaria</button>
-            </div>
-          )}
-          {error && <p className="text-xs font-bold text-red-700">{error}</p>}
 
-          <div>
-            <h3 className="text-sm font-black text-slate-900 mb-2">Histórico completo</h3>
-            <ol className="relative border-l-2 border-slate-200 ml-2 space-y-3">
+          <Panel title="Histórico completo" icon={<Clock3 className="w-3.5 h-3.5" />} right={<span className="text-[11px] font-bold text-slate-400">{v.eventos.length} registro(s)</span>}>
+            <ol className="relative border-l-2 border-slate-200 ml-2 space-y-4">
               {[...v.eventos].reverse().map((e, i) => (
-                <li key={i} className="ml-4">
-                  <span className="absolute -left-[7px] w-3 h-3 rounded-full bg-[#FFD400] border-2 border-slate-900" />
-                  <p className="text-[11px] text-slate-500">{e.emFormatado} · {e.porNome}</p>
-                  <p className="text-xs text-slate-800">{e.texto}</p>
-                  {e.fotos?.length ? <div className="flex gap-1.5 mt-1">{e.fotos.map((f) => <LcPhoto key={f} id={f} className="w-16 h-16" />)}</div> : null}
+                <li key={i} className="ml-5 relative">
+                  <span className={`absolute -left-[27px] top-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 ${i === 0 ? 'bg-[#FFD400] ring-4 ring-[#FFD400]/30' : 'bg-white'}`} />
+                  <p className="text-[11px] text-slate-500">{e.emFormatado} · <b className="text-slate-700">{e.porNome}</b></p>
+                  <p className="text-sm text-slate-800">{e.texto}</p>
+                  {e.fotos?.length ? <div className="flex gap-1.5 mt-1.5">{e.fotos.map((f) => <LcPhoto key={f} id={f} className="w-16 h-16" />)}</div> : null}
                 </li>
               ))}
             </ol>
-          </div>
+          </Panel>
         </>
       )}
     </Modal>

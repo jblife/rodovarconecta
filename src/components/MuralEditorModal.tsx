@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { getAuthHeaders } from '../lib/serverApi';
 import { boardStatus } from '../lib/tvBoardStatus';
+import { MuralOpeningFields } from './mural/MuralOpeningFields';
+import type { MuralAbertura, MuralVideo } from '../lib/muralOpening';
 
 export interface MuralAttachment {
   id?: string;
@@ -47,6 +49,8 @@ export interface MuralFormData {
   attachments: MuralAttachment[];
   editNote: string;
   draft?: boolean;
+  abertura?: MuralAbertura;
+  video?: MuralVideo;
 }
 
 interface MuralEditorModalProps {
@@ -136,6 +140,8 @@ export const MuralEditorModal: React.FC<MuralEditorModalProps> = ({
       ? initialForm.attachments.map((a) => ({ ...a }))
       : [],
     editNote: initialForm?.editNote || '',
+    abertura: initialForm?.abertura,
+    video: initialForm?.video,
   }));
 
   const [localError, setLocalError] = useState<string>('');
@@ -553,6 +559,7 @@ export const MuralEditorModal: React.FC<MuralEditorModalProps> = ({
               <Toggle on={form.featured} onClick={() => setForm((f) => ({ ...f, featured: !f.featured }))} icon={Megaphone} title="Destacar no banner" hint="Aparece no carrossel do topo." />
               <Toggle on={form.requireReadConfirmation} onClick={() => setForm((f) => ({ ...f, requireReadConfirmation: !f.requireReadConfirmation }))} icon={CheckCircle2} title="Pedir confirmação de leitura" hint="Registra quem leu, com data e hora." />
             </div>
+            <MuralOpeningFields abertura={form.abertura} video={form.video} onAbertura={(abertura) => setForm((f) => ({ ...f, abertura }))} onVideo={(video) => setForm((f) => ({ ...f, video }))} />
           </aside>
 
           <footer className="lg:col-span-2 border-t border-gray-200 bg-white px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">

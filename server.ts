@@ -96,6 +96,8 @@ import { registerRouteWeather } from './src/server/routeWeather.ts';
 import { registerRoadDistance } from './src/server/roadDistance.ts';
 import { countPendingCollectionAuthorizations, setLogisticsHubNotifier } from './src/server/logisticsHubEngine.ts';
 import { pushPortalNotification } from './src/server/unifiedFreightEngine.ts';
+import { AuditTrail, auditMiddleware, registerAuditTrail } from './src/server/auditTrail.ts';
+import { registerStorageUsage } from './src/server/storageUsage.ts';
 import { countOpenRhRequests } from './src/server/requestQueue.ts';
 import type {
   AccountApprovalStatus,
@@ -2704,6 +2706,14 @@ export function createExpressApp(): express.Express {
   );
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
+  // Auditoria inteligente: registra toda ação (acerto ou erro) e avisa o administrador quando um erro se repete.
+  const auditTrail = new AuditTrail(!isIsolatedTestEnv(), (alert) => {
+    for (const u of (Array.isArray(dbState.users) ? dbState.users : []).filter((x: any) => x.accessLevel === 'ADMINISTRADOR' && x.active !== false)) {
+      pushPortalNotification({ recipientId: u.id, title: `Auditoria: ${alert.titulo}`, subtitle: alert.dica || alert.detalhe, targetSection: 'administracao' as any, dedupeKey: `auditoria:${alert.id}`, dotColor: 'red', type: 'alerta_sla' });
+    }
+  });
+  app.use('/api', auditMiddleware(auditTrail));
+
   // Neon Postgres background warm-up (idempotent)
   void ensureNeonBootstrapped();
   app.get('/api/health', (_req, res) => {
@@ -2790,6 +2800,8 @@ export function createExpressApp(): express.Express {
     appendAuditLog(u?.id || 'sistema', u?.name || 'Sistema', u?.accessLevel || 'ADMINISTRADOR', action, details, ip)
   );
   if (!isIsolatedTestEnv()) startAutomaticBackups();
+  registerAuditTrail(app, auditTrail, requireApprovedSession, requireAdminSession);
+  registerStorageUsage(app, requireAdminSession);
   registerExternalRh(app, requireApprovedSession);
   registerRequestQueue(app, requireApprovedSession, () => dbState.users, INITIAL_REQUESTS);
   app.locals.verifyUserPassword = async (userId: string, plainPassword: string): Promise<boolean> => {

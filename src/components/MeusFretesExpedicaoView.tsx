@@ -1,4 +1,5 @@
 import { CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { formatCPF, formatCpfOrCnpj, formatPhoneBR } from '../lib/brDocs';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
@@ -2282,7 +2283,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                                 isSelected ? 'border-[#FFD400]' : 'border-transparent'
                               }`}
                             >
-                              <p className="font-black text-[#15191D] text-xs">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /></p>
+                              <p className="font-black text-[#15191D] text-xs">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></p>
                               <p className="text-[10px] text-gray-400">
                                 Com.: {f.comercialResponsavelNome.split(' ')[0]}
                               </p>
@@ -2513,7 +2514,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           <div className="flex items-center justify-between">
                             <span className="bg-[#080B0D] text-[#FFD400] text-[11px] font-black px-2 py-0.5 rounded">
                               {f.protocol}
-                            </span><ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} />
+                            </span><ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" />
                             <span className="text-[10px] font-extrabold text-gray-600">
                               {verifCount}/5 verificações
                             </span>
@@ -2595,6 +2596,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
           badge={
             <div className="flex flex-wrap items-center gap-1.5">
               <CarrierBrandLogo brand={selectedFreight.empresaMarca || 'RODOVAR'} size="md" />
+              <UnitUnavailableBadge unit={selectedFreight.unidadeOperacional} />
               <span
                 className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${getOperationalBadgeStyle(
                   selectedFreight.situacaoOperacional

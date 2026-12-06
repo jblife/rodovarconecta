@@ -1,4 +1,5 @@
 import { MonitoraBadges } from './monitora/MonitoraBadges';
+import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { MON_STAGE_INFO } from '../lib/freightJourney';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
@@ -340,7 +341,7 @@ function FreightCard({
         </span>
       </div>
     )}
-    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></div></div>
+    <div className="fa-card-top"><div className="fa-protocol"><span className="fa-protocol-icon"><Truck size={15} /></span>{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></div></div>
     <div className="fa-stage" role="status" aria-label={`Situação: ${formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}`}><span className="fa-stage-icon"><StatusIcon size={18} /></span><div className="fa-stage-text"><small>Situação agora</small><strong>{formatSituacaoMonitoramentoLabel(f.situacaoMonitoramento)}</strong></div><span className="fa-stage-step">{stageIdx + 1}/{CARD_STAGES.length}</span><span className="fa-stage-bar" aria-hidden="true">{CARD_STAGES.map((st, i) => <i key={st} data-on={i <= stageIdx} />)}</span></div>
     <div className="flex flex-wrap items-center gap-1 px-0.5">
       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${COMMERCIAL_ORIGIN_LABELS[f.origemComercial || 'CLIENTE_DIRETO'].badgeClass}`}>
@@ -521,7 +522,7 @@ function FreightOverview({
             </span>
             <div className="min-w-0">
               <span className="block text-xs text-slate-500 font-medium">Protocolo</span>
-              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /></strong>
+              <strong className="text-sm font-bold text-[#15191D]">{f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" /></strong>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
@@ -2377,7 +2378,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       return (
                         <tr key={f.id} className={rowClass}>
                           <td className="py-2.5 px-3.5 font-mono font-black text-[#080B0D] whitespace-nowrap">
-                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} />
+                            {f.protocol}<ViagemBadge protocolo={f.viagemProtocolo} ordem={f.viagemOrdem} /><MonitoraBadges monitora={f.monitora} /><UnitUnavailableBadge unit={f.unidadeOperacional} compact className="ml-1" />
                           </td>
                           <td className="py-2.5 px-3.5 font-semibold text-slate-800 whitespace-nowrap">
                             {f.motoristaNome || 'Não informado'}
@@ -2511,6 +2512,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       <CarrierBrandLogo brand={selectedFreight.empresaMarca} size="md" />
                     </span>
                   )}
+                <UnitUnavailableBadge unit={selectedFreight.unidadeOperacional} />
                 {isOperationalProfile &&
                   selectedFreight.ordemColetaPendente &&
                   !selectedFreight.ordemCarregamentoNumero && (

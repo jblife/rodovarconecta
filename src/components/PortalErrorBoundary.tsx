@@ -1,3 +1,4 @@
+import { reportClientError } from '../lib/clientErrorReporter';
 import React from 'react';
 import { portalLoading } from '../lib/portalLoading';
 
@@ -27,6 +28,7 @@ export class PortalErrorBoundary extends React.Component<
   componentDidCatch(error: unknown): void {
     portalLoading.finishInitialization();
     console.error('RODOVAR Portal initialization error:', error);
+    reportClientError(`Tela quebrou: ${(error as any)?.message || String(error)}`);
   }
 
   private handleReload = () => {

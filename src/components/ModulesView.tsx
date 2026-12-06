@@ -8,6 +8,8 @@ import {validatePortalBackup,backupEmployees} from '../lib/adminBackup';
 import {resolveEmployeeSectorLabel} from '../lib/adminMetrics';
 import {AdministrationMaster, type AdminArea} from './AdministrationMaster';
 import {AdminBackupsPanel} from './AdminBackupsPanel';
+import {AdminStoragePanel} from './admin/AdminStoragePanel';
+import {AdminAuditPanel} from './admin/AdminAuditPanel';
 import { FreightDeletePasswordCard } from './FreightDeletePasswordCard';
 import { NewsRobotCard } from './NewsRobotCard';
 import {useNotificationRecord} from '../hooks/useNotificationRecord';
@@ -110,7 +112,7 @@ import { canPublishMural,
 } from '../lib/permissions';
 import { AccessReleaseTab } from './AccessReleaseTab';
 import { UnitSelect } from './UnitSelect';
-import { OperationalUnitsCard } from './OperationalUnitsCard';
+import { AdminBranchesPanel } from './admin/AdminBranchesPanel';
 import { SystemConfigTab } from './SystemConfigTab';
 import {
   apiFetchAdminAccessRequests,
@@ -2497,7 +2499,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
         economicMode={economicMode} />
       <CorporateModal isOpen={showDriverCenter} onClose={()=>setShowDriverCenter(false)} title="Gestão de Motoristas" maxWidth="6xl"><DriverCenter admin/></CorporateModal>
       <section id="am-workspace" className="am-workspace" aria-label="Funcionalidades da Administração">
-        <div className="am-workspace-heading"><div><h2>{({users:'Usuários & Acessos',system:'Sistema',permissions:'Permissões',reports:'Relatórios e Auditoria',backups:'Backups e Restauração'})[masterArea]}</h2><p>{masterArea==='permissions'?'Selecione uma conta e utilize a ação Alterar Permissões.':masterArea==='backups'?'Backup completo do servidor: criar, verificar, baixar, importar e restaurar.':'Recursos existentes, permissões e histórico preservados.'}</p></div></div>
+        <div className="am-workspace-heading"><div><h2>{({users:'Usuários & Acessos',system:'Sistema',filiais:'Filiais',permissions:'Permissões',reports:'Relatórios e Auditoria',backups:'Backups e Restauração',storage:'Armazenamento',audit:'Auditoria inteligente'})[masterArea]}</h2><p>{masterArea==='permissions'?'Selecione uma conta e utilize a ação Alterar Permissões.':masterArea==='backups'?'Backup completo do servidor: criar, verificar, baixar, importar e restaurar. O backup automático roda todo dia.':masterArea==='filiais'?'Adicione, edite, pause, remova ou restaure filiais sem afetar os fretes vinculados.':masterArea==='storage'?'Quanto o sistema ocupa no disco, por área, e o crescimento diário.':masterArea==='audit'?'Todas as ações do sistema com acertos, erros, alertas e como corrigir.':'Recursos existentes, permissões e histórico preservados.'}</p></div></div>
         {isStrictAdmin && (masterArea === 'users' || masterArea === 'permissions') && (
           <AccessReleaseTab
             currentUser={currentUser}
@@ -2510,7 +2512,6 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           />
         )}
 
-        {isStrictAdmin && masterArea === 'system' && <OperationalUnitsCard />}
         {isStrictAdmin && masterArea === 'system' && systemConfig && (
           <SystemConfigTab
             systemConfig={systemConfig}
@@ -2518,7 +2519,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           />
         )}
 
-{masterArea==='backups'&&<div className="space-y-5"><NewsRobotCard/><FreightDeletePasswordCard/><AdminBackupsPanel/></div>}
+{masterArea==='backups'&&<div className="space-y-5"><NewsRobotCard/><FreightDeletePasswordCard/><AdminBackupsPanel/></div>}{masterArea==='filiais'&&<AdminBranchesPanel/>}{masterArea==='storage'&&<AdminStoragePanel/>}{masterArea==='audit'&&<AdminAuditPanel/>}
 {masterArea==='reports'&&<div className="space-y-5">        {/* Real Calculated KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white p-4 rounded-xl border border-gray-200/80">

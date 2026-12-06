@@ -98,3 +98,4 @@
 .mp-banner h2{-webkit-line-clamp:2}
 @media(max-width:1000px){.mp-banner{height:330px}}
 @media(max-width:600px){.mp-banner{height:360px}.mp-banner h2{-webkit-line-clamp:3}.mp-banner>img{object-position:70% center}}
+.mp-detail-video{border-radius:16px;overflow:hidden;margin:4px 0 14px}.mp-opening-chip{display:inline-block;margin:0 0 12px;padding:6px 12px;border-radius:999px;background:#fff8d6;border:1px solid #f3e08a;color:#5c4700;font-size:12px;font-weight:700}
