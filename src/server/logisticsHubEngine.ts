@@ -41,7 +41,11 @@ import {
   canApproveAutorizacaoColeta,
   canManageFleet,
   isLogisticsManager,
+  hasPagePermission,
 } from '../lib/permissions.ts';
+
+/** Páginas cujo pessoal pode consultar o histórico operacional de motorista/placa. */
+const FREIGHT_HISTORY_PAGES = ['fretes_ativos', 'fretes_comercial', 'fretes_expedicao', 'frota_rodovar', 'autorizacoes_coleta', 'motoristas_bloqueados', 'financeiro', 'roteirizacao'] as const;
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
 import { scheduleJsonFileWrite } from './localJsonWriter.ts';
 import { persistSystemAssetToNeon, getSystemAssetFromNeon } from '../../neon.ts';
@@ -1679,7 +1683,7 @@ export function registerLogisticsHubRoutes(params: {
       return;
     }
     const verifyFn = req.app?.locals?.verifyUserPassword;
-    if (typeof verifyFn === 'function' && !(await verifyFn(user.id, confirmPassword))) {
+    if (typeof verifyFn !== 'function' || !(await verifyFn(user.id, confirmPassword))) {
       res.status(403).json({
         error: 'Senha incorreta. Exclusão do veículo não autorizada.',
         code: 'INVALID_PASSWORD',
@@ -1713,6 +1717,12 @@ export function registerLogisticsHubRoutes(params: {
   // 4. HISTÓRICO OPERACIONAL / ÚLTIMA DATA DO FRETE (POR PLACA OU MOTORISTA)
   // --------------------------------------------------------------------------
   app.get('/api/logistica/historico-operacional', requireApprovedSession, (req: any, res: Response) => {
+    // Consulta por CPF/placa de motorista: só quem trabalha com frete ou frota
+    const viewer = req.sessionUser as Employee;
+    if (!FREIGHT_HISTORY_PAGES.some((pg) => hasPagePermission(viewer, pg)) && viewer.accessLevel !== 'ADMINISTRADOR' && viewer.accessLevel !== 'DIRETORIA') {
+      res.status(403).json({ error: 'Sem permissão para consultar o histórico operacional.' });
+      return;
+    }
     const placa = String(req.query.placa || '').trim();
     const cpf = String(req.query.cpf || '').trim();
     const motorista = String(req.query.motorista || '').trim();

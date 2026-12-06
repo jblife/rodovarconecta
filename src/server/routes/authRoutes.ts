@@ -497,6 +497,11 @@ export function registerAuthRoutes(app: Express, ctx: RouteContext): void {
   });
 
   app.post('/api/auth/reset-password', async (req, res) => {
+    // Limite por IP: impede tentar códigos de recuperação em massa
+    if (!checkIpRateLimit(req.ip || 'unknown', 'pw_reset_use', 10)) {
+      res.status(429).json({ error: 'Muitas tentativas. Aguarde um minuto e tente novamente.', code: 'RATE_LIMITED' });
+      return;
+    }
     const { token, newPassword } = req.body || {};
     const rawToken = String(token || '').trim().toUpperCase();
     if (!rawToken) {

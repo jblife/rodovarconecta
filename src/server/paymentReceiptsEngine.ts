@@ -1140,7 +1140,8 @@ export function registerPaymentReceiptRoutes(
   });
 
   // Retrieve server-staged share target payload
-  app.get('/api/pagamentos/shared-staging/:shareId', (req: Request, res: Response) => {
+  // Só quem está logado lê o comprovante compartilhado (o id já é imprevisível; isto é a segunda trava)
+  app.get('/api/pagamentos/shared-staging/:shareId', requireApprovedSession, (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     const shareId = String(req.params.shareId || '');
@@ -2314,7 +2315,7 @@ export function registerPaymentReceiptRoutes(
         return;
       }
       const verifyFn = req.app?.locals?.verifyUserPassword;
-      if (typeof verifyFn === 'function' && !(await verifyFn(user.id, confirmPassword))) {
+      if (typeof verifyFn !== 'function' || !(await verifyFn(user.id, confirmPassword))) {
         res.status(403).json({
           error: 'Senha incorreta. Exclusão do pagamento não autorizada.',
           code: 'INVALID_PASSWORD',

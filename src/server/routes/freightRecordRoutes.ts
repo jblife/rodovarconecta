@@ -13,6 +13,9 @@ import type { Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 
+/** Erros de senha na exclusão de frete, por pessoa (janela de 15 min). */
+const deletePasswordFailures = new Map<string, { since: number; count: number }>();
+
 export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteContext): void {
   const {
     FREIGHTS_STORE_DIR,
@@ -1134,15 +1137,23 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
         });
         return;
       }
+      // Limite de tentativas: impede adivinhar a senha de exclusão por tentativa e erro
+      const attempts = deletePasswordFailures.get(user.id);
+      if (attempts && attempts.count >= 8 && Date.now() - attempts.since < 15 * 60_000) {
+        res.status(429).json({ error: 'Muitas tentativas de senha erradas. Aguarde 15 minutos.', code: 'TOO_MANY_ATTEMPTS' });
+        return;
+      }
       // Senha padrão da empresa (se o Administrador definiu); senão, a senha de login da pessoa
       const defaultCheck = req.app?.locals?.verifyFreightDeletePassword;
       const defaultResult = typeof defaultCheck === 'function' ? defaultCheck(confirmPassword) : null;
       const verifyFn = req.app?.locals?.verifyUserPassword;
       const authorized =
         defaultResult === null
-          ? typeof verifyFn !== 'function' || (await verifyFn(user.id, confirmPassword))
+          ? typeof verifyFn === 'function' && (await verifyFn(user.id, confirmPassword))
           : defaultResult === true;
       if (!authorized) {
+        const prev = deletePasswordFailures.get(user.id);
+        deletePasswordFailures.set(user.id, prev && Date.now() - prev.since < 15 * 60_000 ? { since: prev.since, count: prev.count + 1 } : { since: Date.now(), count: 1 });
         res.status(403).json({
           error:
             defaultResult === null

@@ -2714,7 +2714,8 @@ export function createExpressApp(): express.Express {
       environment: process.env.VERCEL || process.env.VERCEL_ENV ? 'vercel' : 'node',
       region: process.env.VERCEL_REGION || null,
       neonConfigured: isNeonConfigured,
-      usersLoaded: dbState.users.length,
+      // Em produção não informa quantas contas existem (endpoint público)
+      ...(isProductionRuntime ? {} : { usersLoaded: dbState.users.length }),
       timestamp: new Date().toISOString(),
     });
   });
@@ -2751,6 +2752,11 @@ export function createExpressApp(): express.Express {
   // REQUIREMENT 4: DISABLE GOOGLE AUTH PROVIDER ON THE BACKEND
   // --------------------------------------------------------------------------
   app.all('/api/auth/google*', (req, res) => {
+    // Rota pública: limita por IP para que robôs não encham a auditoria nem forcem gravações no disco
+    if (!checkIpRateLimit(req.ip || 'unknown', 'google_blocked', 5)) {
+      res.status(410).json({ error: 'O login com Google está desativado.', code: 'GOOGLE_AUTH_DISABLED' });
+      return;
+    }
     appendAuditLog(
       'anon',
       'Tentativa Externa',
@@ -2759,7 +2765,6 @@ export function createExpressApp(): express.Express {
       'Requisição ao provedor Google bloqueada no servidor (Somente Usuário e Senha habilitado).',
       req.ip
     );
-    saveDatabase(dbState);
     res.status(410).json({
       error:
         'O login social com Google foi desativado permanentemente. Utilize exclusivamente seu usuário corporativo e senha.',
