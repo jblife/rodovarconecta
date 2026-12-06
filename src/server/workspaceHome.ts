@@ -104,6 +104,17 @@ function isWithinPeriod(
   return resolvedDates.some((d) => d >= minIso && d <= maxIso);
 }
 
+/** Atalhos fixos do Guia rápido de cada setor (mesma ordem para todos do setor). */
+export const SECTOR_GUIDES: Record<string, string[]> = {
+  COMERCIAL: ['novo_frete', 'mural', 'ativos', 'centro', 'frota'],
+  EXPEDICAO: ['expedicao', 'mural', 'ativos', 'centro', 'frota'],
+  MONITORAMENTO: ['ativos', 'monitora', 'mural', 'centro', 'frota', 'roteirizacao'],
+  EMISSAO: ['emissao', 'ativos', 'mural', 'centro', 'solicitacoes', 'agenda'],
+  FINANCEIRO: ['financeiro', 'cte', 'ativos', 'mural', 'solicitacoes', 'agenda'],
+  RH: ['rh', 'mural', 'solicitacoes', 'agenda', 'documentos', 'diretorio'],
+  DIRETORIA: ['ativos', 'financeiro', 'autorizacoes', 'mural', 'painel', 'frota'],
+};
+
 function resolveSectorContext(user: Employee): { key: string; label: string } {
   if (user.accessLevel === 'ADMINISTRADOR') {
     return { key: 'ADMINISTRACAO', label: 'Administração Geral' };
@@ -926,6 +937,41 @@ export function buildWorkspaceHomePayload(
       iconKey: 'documents',
       targetSection: 'documentos',
     });
+  }
+
+  // Guia rápido padronizado por setor: cada setor vê sempre os mesmos atalhos, na mesma ordem
+  // (só os que a pessoa pode abrir). Setores sem lista própria seguem com os atalhos automáticos acima.
+  const guideKey = sector.key === 'OPERACIONAL' && String(user.accessProfile || '') === 'EMISSAO' ? 'EMISSAO' : sector.key;
+  const sectorGuide = SECTOR_GUIDES[guideKey];
+  if (sectorGuide) {
+    const freeFleet = fleetVehicles.filter((v) => v.statusOperacional === 'DISPONIVEL').length;
+    const catalog: Record<string, WorkspaceQuickAction & { allowed: boolean }> = {
+      novo_frete: { id: 'qg-novo-frete', label: 'Novo Frete', description: 'Cadastrar negociação comercial', iconKey: 'new_freight', targetSection: 'fretes_comercial', actionHint: 'new-freight', allowed: canComercial },
+      expedicao: { id: 'qg-expedicao', label: 'Fretes Expedição', description: 'Fechamento e liberação', iconKey: 'expedition', targetSection: 'fretes_expedicao', allowed: canExpedicao },
+      mural: { id: 'qg-mural', label: 'Mural Oficial de Comunicados', description: 'Avisos e notícias da empresa', iconKey: 'mural', targetSection: 'comunicados', allowed: canComunicados },
+      ativos: { id: 'qg-ativos', label: 'Fretes Ativos', description: 'Viagens em andamento', iconKey: 'active', targetSection: 'fretes_ativos', allowed: canMonitoramento || hasPagePermission(user, 'fretes_ativos') },
+      centro: { id: 'qg-centro', label: 'Centro Logístico', description: 'Pedidos, carregamento e pátio', iconKey: 'logistics', targetSection: 'centro_logistico', allowed: hasPagePermission(user, 'centro_logistico') },
+      frota: { id: 'qg-frota', label: 'Frota Rodovar', description: `${freeFleet} veículo(s) disponível(is)`, iconKey: 'fleet', targetSection: 'frota_rodovar', allowed: canFrota },
+      monitora: { id: 'qg-monitora', label: 'MONITORA 2XR', description: 'Fila ao vivo, chapa, munk e lembretes', iconKey: 'monitora', targetSection: 'monitora_2xr', allowed: hasPagePermission(user, 'monitora_2xr') },
+      roteirizacao: { id: 'qg-roteirizacao', label: 'Roteirização', description: 'Planejar rotas e paradas', iconKey: 'routing', targetSection: 'roteirizacao', allowed: canRoteirizacao },
+      financeiro: { id: 'qg-financeiro', label: 'Financeiro', description: 'Pagamentos, saldos e comprovantes', iconKey: 'finance', targetSection: 'financeiro', allowed: canFinanceiro },
+      cte: { id: 'qg-cte', label: 'Consultar CTe', description: `${ctePendenteCount} pendente(s) no período`, iconKey: 'cte', targetSection: canMonitoramento ? 'fretes_ativos' : 'financeiro', actionHint: 'cte', allowed: canMonitoramento || canFinanceiro },
+      emissao: { id: 'qg-emissao', label: 'Emissão de Documentos', description: 'CT-e, MDF-e, CIOT e baixas', iconKey: 'emission', targetSection: 'emissao_documentos', allowed: hasPagePermission(user, 'emissao_documentos') },
+      autorizacoes: { id: 'qg-autorizacoes', label: 'Autorizações de Coleta', description: 'Carro da Casa e liberações', iconKey: 'collection_auth', targetSection: 'autorizacoes_coleta', allowed: canAutorizacoes },
+      painel: { id: 'qg-painel', label: 'Painel TV', description: 'Quadro de fretes do galpão', iconKey: 'tv', targetSection: 'painel_tv', allowed: hasPagePermission(user, 'painel_tv') },
+      rh: { id: 'qg-rh', label: 'RH · Gestão de Pessoas', description: 'Fichas, fotos e contracheques', iconKey: 'rh', targetSection: 'rh_pessoas', allowed: hasPagePermission(user, 'rh_pessoas') },
+      solicitacoes: { id: 'qg-solicitacoes', label: 'Minhas Solicitações', description: 'Abrir ou acompanhar chamados', iconKey: 'requests', targetSection: 'solicitacoes', allowed: canSolicitacoes },
+      agenda: { id: 'qg-agenda', label: 'Agenda Corporativa', description: 'Reuniões e aniversariantes', iconKey: 'agenda', targetSection: 'agenda', allowed: canAgenda },
+      documentos: { id: 'qg-documentos', label: 'Documentos', description: 'Manuais e normas vigentes', iconKey: 'documents', targetSection: 'documentos', allowed: canDocumentos },
+      diretorio: { id: 'qg-diretorio', label: 'Diretório', description: 'Contatos da equipe', iconKey: 'directory', targetSection: 'diretorio', allowed: hasPagePermission(user, 'diretorio') },
+    };
+    quickActions.length = 0;
+    for (const k of sectorGuide) {
+      const it = catalog[k];
+      if (!it || !it.allowed) continue;
+      const { allowed: _allowed, ...qa } = it;
+      quickActions.push(qa);
+    }
   }
 
   // --------------------------------------------------------------------------

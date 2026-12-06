@@ -40,6 +40,7 @@ import {
   List,
   Lock,
   Printer,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Save,
@@ -105,6 +106,7 @@ import { CorporateModal } from './ui/CorporateModal';
 import { emitPortalToast, PortalToastType } from './ui/GlobalToastViewport';
 import { filterVisibleFreightOperators } from '../lib/serverApi';
 import { OrdemColetaModal, printCollectionOrderViaIframe } from './OrdemColetaDocument';
+import { RpaModal } from './RpaModal';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import {
   COMPANY_LEGAL_PROFILES,
@@ -478,6 +480,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
 
   // Printable Order Modal & "Ignorar por enquanto" Modal & Script Import Modal
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [rpaFreight, setRpaFreight] = useState<UnifiedFreightRecord | null>(null);
   const [showSkipOrderModal, setShowSkipOrderModal] = useState(false);
   const [skipOrderReason, setSkipOrderReason] = useState('');
   // Alerta: valor contratado com o motorista acima do valor do frete fechado com o cliente
@@ -4464,6 +4467,15 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                               : 'Gerar Ordem de Coleta'}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setRpaFreight(selectedFreight)}
+                          className="inline-flex items-center gap-1.5 bg-[#FFD400] hover:brightness-105 text-[#080B0D] font-extrabold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer"
+                          title="Recibo de Pagamento a Autônomo do motorista"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>RPA do motorista</span>
+                        </button>
 
                         {!selectedFreight.ordemCarregamentoNumero && !chkOrdemEnviada && (
                           <button
@@ -4953,6 +4965,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
       {/* =====================================================================
           MODAL: ORDEM DE COLETA OFICIAL (RODOVAR / VL TRANSPORTES — 2 VIAS A4)
       ===================================================================== */}
+      {rpaFreight && <RpaModal freight={rpaFreight} issuedBy={currentUser.name} onClose={() => setRpaFreight(null)} />}
       {showOrderModal && selectedFreight && (
         <OrdemColetaModal
           freight={selectedFreight}

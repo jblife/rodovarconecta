@@ -1,5 +1,6 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
 import { firstInvalidDoc } from '../../lib/brDocs.ts';
+import { applyFreightExtras } from '../../lib/freightExtrasServer.ts';
 import { canonicalCustomer } from './customersRoutes.ts';
 import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
 import { isKnownUnitName } from './unitsRoutes.ts';
@@ -217,6 +218,7 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
       instrucoesColetaEntrega:
         String(body.instrucoesColetaEntrega || '').trim().slice(0, 1000) || undefined,
       tipoCarga,
+      ...applyFreightExtras({}, body),
       pesoKg: Math.max(0, Number(body.pesoKg) || 0),
       volumes: Math.max(0, Math.round(Number(body.volumes) || 0)),
       veiculoNecessario: String(body.veiculoNecessario || '').trim().slice(0, 100),
@@ -483,6 +485,8 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         freight.instrucoesColetaEntrega =
           String(body.instrucoesColetaEntrega).trim().slice(0, 1000) || undefined;
       }
+      // Entregas/coletas adicionais, valores por entrega, chapas/ajudantes, descarga e modo do RPA
+      Object.assign(freight, applyFreightExtras(freight, body));
       if (body.tipoCarga !== undefined && String(body.tipoCarga).trim() !== freight.tipoCarga) {
         changedRelevantFields.push(`Carga (${freight.tipoCarga} → ${String(body.tipoCarga).trim()})`);
         freight.tipoCarga = String(body.tipoCarga).trim().slice(0, 120);

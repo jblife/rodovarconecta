@@ -1,3 +1,4 @@
+import { sanitizeEquipeApoio } from '../lib/freightExtras.ts';
 import crypto from 'crypto';
 import { isKnownUnitName } from './routes/unitsRoutes.ts';
 import fs from 'fs';
@@ -2477,6 +2478,7 @@ export function registerLogisticsHubRoutes(params: {
       validacaoRestricaoCaminhaoOk: evaluated.validacaoRestricaoCaminhaoOk,
       observacoesRota: String(body.observacoesRota || '').trim().slice(0, 600) || undefined,
       operacaoMunk: sanitizeMunkOperation(body.operacaoMunk, undefined, user.name),
+      equipeApoio: sanitizeEquipeApoio(body.equipeApoio),
       alertasConflito: evaluated.alertasConflito,
       reprogramacoes: [],
       linkNavegacaoGoogleMaps: evaluated.linkNavegacaoGoogleMaps,
@@ -2630,6 +2632,9 @@ export function registerLogisticsHubRoutes(params: {
     }
     if (body.operacaoMunk !== undefined) {
       route.operacaoMunk = sanitizeMunkOperation(body.operacaoMunk, route.operacaoMunk, user.name);
+    }
+    if (body.equipeApoio !== undefined) {
+      route.equipeApoio = sanitizeEquipeApoio(body.equipeApoio);
     }
 
     const rawStops: RouteStopItem[] = Array.isArray(body.paradas) ? body.paradas : route.paradas;

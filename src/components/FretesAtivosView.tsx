@@ -44,6 +44,7 @@ import {
   Trash2,
   MessageCircle,
   IdCard,
+  Receipt,
 } from 'lucide-react';
 import { DriverPhoto } from './drivers/DriverPhoto';
 import {
@@ -112,6 +113,7 @@ import {
   formatSituacaoMonitoramentoLabel,
 } from './MeusFretesComercialView';
 import { OrdemColetaModal } from './OrdemColetaDocument';
+import { RpaModal } from './RpaModal';
 import { ExportFreightScriptModal } from './ExportFreightScriptModal';
 import { FreightCteAndFleetPanel } from './FreightCteAndFleetPanel';
 import { CorporateModal } from './ui/CorporateModal';
@@ -702,6 +704,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [orderModalFreight, setOrderModalFreight] = useState<UnifiedFreightRecord | null>(null);
+  const [rpaFreight, setRpaFreight] = useState<UnifiedFreightRecord | null>(null);
   const [scriptExportFreight, setScriptExportFreight] = useState<UnifiedFreightRecord | null>(null);
   const [confirmDeleteFreight, setConfirmDeleteFreight] = useState<UnifiedFreightRecord | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
@@ -2542,6 +2545,17 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       <span>Ordem de Coleta (PDF)</span>
                     </button>
                   )}
+                  {canViewFinancialValuesAndStats(currentUser) && (
+                    <button
+                      type="button"
+                      onClick={() => setRpaFreight(selectedFreight)}
+                      className="inline-flex items-center gap-1.5 bg-[#FFD400] hover:brightness-105 text-[#080B0D] font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                      title="Recibo de Pagamento a Autônomo do motorista"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                      <span>RPA</span>
+                    </button>
+                  )}
                   {selectedFreight.situacaoMonitoramento !== 'FINALIZADO' &&
                     selectedFreight.situacaoMonitoramento !== 'ENTREGUE' && (
                       <button
@@ -3720,6 +3734,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           </form>
         </div>
       )}
+      {rpaFreight && <RpaModal freight={rpaFreight} issuedBy={currentUser.name} onClose={() => setRpaFreight(null)} />}
       {orderModalFreight && (
         <OrdemColetaModal
           freight={orderModalFreight}

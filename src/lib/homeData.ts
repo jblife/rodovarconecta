@@ -60,7 +60,14 @@ export interface WorkspaceQuickAction {
     | 'documents'
     | 'monitoring'
     | 'rh'
-    | 'monitora';
+    | 'monitora'
+    | 'expedition'
+    | 'mural'
+    | 'active'
+    | 'logistics'
+    | 'emission'
+    | 'tv'
+    | 'directory';
   targetSection: MenuSection;
   actionHint?: string;
 }

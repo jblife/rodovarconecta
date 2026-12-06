@@ -79,6 +79,7 @@ interface Customer {
   ultimaAtividadeIso: string;
   status: 'EM_ROTA' | 'ATIVO' | 'INATIVO';
   temCapa: boolean;
+  capaVersao?: string;
   ultimoFrete: FreightRow | null;
   ultimaEntrega: FreightRow | null;
   faturamentoCentavos: number | null;
@@ -172,7 +173,7 @@ function useAuthBlobUrl(url: string | null) {
 
 /* ------------------------------------------------------------------ peças visuais */
 function CustomerCoverArt({ customer, tall = false }: { customer: Customer; tall?: boolean }) {
-  const src = useAuthBlobUrl(customer.temCapa ? `/api/clientes/${encodeURIComponent(customer.key)}/capa` : null);
+  const src = useAuthBlobUrl(customer.temCapa ? `/api/clientes/${encodeURIComponent(customer.key)}/capa?v=${encodeURIComponent(customer.capaVersao || '1')}` : null);
   const h = hue(customer.nome);
   return (
     <div className={`cv-cover ${tall ? 'cv-cover--tall' : ''}`} style={{ ['--h' as string]: h }}>
@@ -230,9 +231,9 @@ function TrackingCard({ f }: { f: FreightRow }) {
           <ShareTrackingButton freightId={f.id} protocol={f.protocol} destino={f.destino} />
         </span>
       </div>
-      <ol className="cv-steps">
+      <ol className="cv-steps" style={{ ['--p' as any]: `${(idx / (STEPS.length - 1)) * 86}%` }} aria-label={`Etapa ${idx + 1} de ${STEPS.length}`}>
         {STEPS.map((s, i) => (
-          <li key={s.key} className={i < idx ? 'is-done' : i === idx ? 'is-now' : ''}>
+          <li key={s.key} className={i < idx || (i === idx && i === STEPS.length - 1) ? 'is-done' : i === idx ? 'is-now' : ''} aria-current={i === idx ? 'step' : undefined}>
             <span />
             <small>{s.label}</small>
           </li>

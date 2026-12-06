@@ -33,6 +33,10 @@ import {
   type LucideIcon,
   IdCard,
   Radar,
+  PackageCheck,
+  Navigation,
+  Warehouse,
+  FileCheck2,
 } from 'lucide-react';
 import type { Announcement, Employee, MenuSection, SystemConfig } from '../types';
 import {
@@ -156,6 +160,20 @@ function renderQuickActionIcon(iconKey: WorkspaceQuickAction['iconKey']) {
       return <IdCard size={22} aria-hidden="true" />;
     case 'monitora':
       return <Radar size={22} aria-hidden="true" />;
+    case 'expedition':
+      return <PackageCheck size={22} aria-hidden="true" />;
+    case 'mural':
+      return <Megaphone size={22} aria-hidden="true" />;
+    case 'active':
+      return <Navigation size={22} aria-hidden="true" />;
+    case 'logistics':
+      return <Warehouse size={22} aria-hidden="true" />;
+    case 'emission':
+      return <FileCheck2 size={22} aria-hidden="true" />;
+    case 'tv':
+      return <Tv size={22} aria-hidden="true" />;
+    case 'directory':
+      return <Contact size={22} aria-hidden="true" />;
     default:
       return <Zap size={22} aria-hidden="true" />;
   }
@@ -312,6 +330,8 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
     const items: { key: string; label: string; description: string; icon: React.ReactNode; onClick: () => void }[] = [];
     for (const qa of quickActions)
       items.push({ key: qa.id, label: qa.label, description: qa.description, icon: renderQuickActionIcon(qa.iconKey), onClick: () => dispatchNavigation({ section: qa.targetSection, actionHint: qa.actionHint }) });
+    // Setor com Guia rápido padronizado: mostra exatamente a lista do setor
+    if (quickActions.some((qa) => qa.id.startsWith('qg-'))) return items.slice(0, HOME_GUIDE_LIMIT);
     if (canEstatisticas)
       items.push({ key: 'estatisticas', label: 'Estatísticas', description: 'Indicadores e gráficos', icon: <BarChart3 size={22} />, onClick: () => dispatchNavigation({ section: 'estatisticas' }) });
     for (const { section, label, description, Icon } of extraShortcuts)

@@ -50,6 +50,9 @@ import {
 } from '../lib/serverApi';
 import { FleetVehicleThumb } from './FleetVehicleThumb';
 import { EMPTY_MUNK, RouteMunkPanel, munkFromRoute, munkToPayload, type MunkDraft } from './RouteMunkPanel';
+import { EMPTY_FREIGHT_EXTRAS, EquipeApoioEditor } from './comercial/FreightExtrasSection';
+import { brl, totalEquipeApoio } from '../lib/freightExtras';
+import type { EquipeApoio } from '../types';
 import { RouteWeatherModal } from './RouteWeatherModal';
 import {
   FLEET_STATUS_META,
@@ -253,6 +256,23 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
   const [volumeTotalM3, setVolumeTotalM3] = useState(18);
   const [observacoesRota, setObservacoesRota] = useState('');
   const [munk, setMunk] = useState<MunkDraft>({ ...EMPTY_MUNK });
+  const [equipe, setEquipe] = useState<EquipeApoio>({ ...EMPTY_FREIGHT_EXTRAS.equipe });
+  // Editor da rota em janela própria (não desce a página)
+  const [editorOpen, setEditorOpen] = useState(false);
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"][data-route-subdialog]')) setEditorOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [editorOpen]);
+  const equipePayload = () => (equipe.chapas > 0 || equipe.ajudantes > 0 ? equipe : null);
   const [linkedFreightIds, setLinkedFreightIds] = useState<string[]>([]);
   const [linkedAuthId, setLinkedAuthId] = useState<string | undefined>(undefined);
 
@@ -526,6 +546,14 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
   };
 
   const handleCalculateOrOptimize = async (otimizar: boolean) => {
+    const kmAntes = calcMetrics.distanciaTotalKm || 0;
+    const minAntes = calcMetrics.tempoEstimadoMinutos || 0;
+    if (paradas.filter((p) => String(p.cidadeUf || p.endereco || '').trim()).length < 2) {
+      setErrorMsg('Abra uma rota salva ou informe pelo menos duas paradas para otimizar.');
+      setEditorOpen(true);
+      return;
+    }
+    setEditorOpen(true);
     setIsDraftDirty(true);
     setBusy(true);
     setErrorMsg(null);
@@ -569,7 +597,11 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
     });
     setFeedbackMsg(
       otimizar
-        ? `Rota otimizada! Distância estimada: ${res.distanciaTotalKm} km (${formatDurationMinutes(res.tempoEstimadoMinutos || 0)}).`
+        ? kmAntes > 0 && (res.distanciaTotalKm || 0) < kmAntes
+          ? `Rota otimizada! ${kmAntes} km → ${res.distanciaTotalKm} km (economia de ${Math.round((kmAntes - (res.distanciaTotalKm || 0)) * 10) / 10} km e ${formatDurationMinutes(Math.max(0, minAntes - (res.tempoEstimadoMinutos || 0)))}). Salve para manter a nova ordem.`
+          : kmAntes > 0
+          ? `A ordem atual já é a melhor: ${res.distanciaTotalKm} km (${formatDurationMinutes(res.tempoEstimadoMinutos || 0)}).`
+          : `Rota otimizada! Distância estimada: ${res.distanciaTotalKm} km (${formatDurationMinutes(res.tempoEstimadoMinutos || 0)}).`
         : `Cálculo atualizado: ${res.distanciaTotalKm} km • ${formatDurationMinutes(res.tempoEstimadoMinutos || 0)}.`
     );
   };
@@ -592,6 +624,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
         pesoTotalCargaKg,
         observacoesRota,
         operacaoMunk: munkToPayload(munk),
+        equipeApoio: equipePayload(),
       });
       setBusy(false);
       if (!res.ok) {
@@ -632,6 +665,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
       volumeTotalM3,
       observacoesRota,
       operacaoMunk: munkToPayload(munk),
+      equipeApoio: equipePayload(),
     });
     setBusy(false);
     if (!res.ok) {
@@ -690,6 +724,8 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
     setLinkedFreightIds(r.fretesVinculadosIds || []);
     setObservacoesRota(r.observacoesRota || '');
     setMunk(munkFromRoute(r.operacaoMunk));
+    setEquipe(r.equipeApoio ? { ...EMPTY_FREIGHT_EXTRAS.equipe, ...r.equipeApoio } : { ...EMPTY_FREIGHT_EXTRAS.equipe });
+    setEditorOpen(true);
     setParadas(r.paradas);
     setCalcMetrics({
       distanciaTotalKm: r.distanciaTotalKm,
@@ -711,6 +747,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
     setIsDraftDirty(false);
     setTitulo('');
     setMunk({ ...EMPTY_MUNK });
+    setEquipe({ ...EMPTY_FREIGHT_EXTRAS.equipe });
     setLinkedFreightIds([]);
     setLinkedAuthId(undefined);
     setObservacoesRota('');
@@ -876,7 +913,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
           </a>
           <button
             type="button"
-            onClick={handleResetNewRoute}
+            onClick={() => { handleResetNewRoute(); setEditorOpen(true); }}
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-100 text-xs font-bold border border-zinc-700 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4 text-amber-400" />
@@ -1101,6 +1138,13 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
                     <span>Distância: <strong>{r.distanciaTotalKm} km</strong></span>
                     <span>Custo Est.: <strong>{formatBRLFromCentavos(r.custoOperacionalTotalEstimadoCentavos)}</strong></span>
                   </div>
+                  {r.equipeApoio && (r.equipeApoio.chapas > 0 || r.equipeApoio.ajudantes > 0) && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {r.equipeApoio.chapas > 0 && <span className="px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 font-bold text-zinc-800">{r.equipeApoio.chapas} chapa(s) × {brl(r.equipeApoio.valorChapaCentavos)}</span>}
+                      {r.equipeApoio.ajudantes > 0 && <span className="px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 font-bold text-zinc-800">{r.equipeApoio.ajudantes} ajudante(s) × {brl(r.equipeApoio.valorAjudanteCentavos)}</span>}
+                      <span className="font-black text-zinc-900">Equipe {brl(totalEquipeApoio(r.equipeApoio))}{r.equipeApoio.pagoPor === 'CLIENTE' ? ' (cliente paga)' : ''}</span>
+                    </div>
+                  )}
 
                   {r.fretesVinculadosProtocols.length > 0 && (
                     <div className="text-[11px] text-indigo-700 font-semibold">
@@ -1343,6 +1387,26 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
         </div>
       </div>
 
+      {/* Editor da rota: abre em janela própria por cima da página (a lista de rotas fica no lugar) */}
+      <div className={editorOpen ? 'fixed inset-0 z-50 bg-zinc-950/75 backdrop-blur-sm p-2 sm:p-4 flex' : ''}>
+        <div className={editorOpen ? 'w-full max-w-[1680px] mx-auto bg-zinc-100 rounded-2xl overflow-hidden flex flex-col shadow-2xl' : ''} role={editorOpen ? 'dialog' : undefined} aria-modal={editorOpen || undefined} aria-label={editorOpen ? 'Editor da rota' : undefined}>
+          {editorOpen && (
+            <div className="shrink-0 flex flex-wrap items-center gap-2 px-4 sm:px-5 py-3 bg-black text-white border-b border-amber-400/40">
+              <RouteIcon className="w-5 h-5 text-amber-400" />
+              <div className="min-w-0 flex-1">
+                <strong className="block text-sm sm:text-base font-extrabold truncate">{editingRouteId ? `Editando ${routes.find((x) => x.id === editingRouteId)?.protocol || 'rota'}` : 'Nova rota'}{titulo ? ` · ${titulo}` : ''}</strong>
+                <span className="block text-[11px] text-zinc-400">{calcMetrics.distanciaTotalKm ? `${calcMetrics.distanciaTotalKm} km · ${formatDurationMinutes(calcMetrics.tempoEstimadoMinutos)}` : 'Monte as paradas e calcule'}{isDraftDirty ? ' · alterações não salvas' : ''}</span>
+              </div>
+              <button type="button" disabled={busy} onClick={() => handleCalculateOrOptimize(true)} className="min-h-[38px] px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60"><Sparkles className="w-4 h-4" /> Otimizar</button>
+              <button type="button" disabled={busy} onClick={() => void handleSaveRoute('RASCUNHO')} className="min-h-[38px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-extrabold disabled:opacity-60">Salvar rascunho</button>
+              <button type="button" disabled={busy} onClick={() => void handleSaveRoute('EM_EXECUCAO')} className="min-h-[38px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60"><Play className="w-4 h-4" /> Enviar para execução</button>
+              <button type="button" onClick={() => setEditorOpen(false)} aria-label="Fechar editor" className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10"><X className="w-5 h-5" /></button>
+            </div>
+          )}
+          {editorOpen && (feedbackMsg || errorMsg) && (
+            <div className={`shrink-0 px-5 py-2 text-xs font-semibold ${errorMsg ? 'bg-rose-50 text-rose-900 border-b border-rose-200' : 'bg-emerald-50 text-emerald-900 border-b border-emerald-200'}`}>{errorMsg || feedbackMsg}</div>
+          )}
+          <div className={editorOpen ? 'flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-5' : 'space-y-6'}>
       {/* Alertas de Conflito e Restrições de Caminhão */}
       {calcMetrics.alertasConflito.length > 0 && (
         <div className="space-y-2">
@@ -1594,6 +1658,14 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
               dataOperacaoIso={dataOperacaoIso}
             />
 
+            <EquipeApoioEditor
+              value={equipe}
+              onChange={(next) => {
+                setEquipe(next);
+                setIsDraftDirty(true);
+              }}
+            />
+
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
               <div>
                 <label className="font-bold text-zinc-700 block mb-1">Placa *</label>
@@ -1749,6 +1821,10 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
                 ))}
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
           </div>
         </div>
       </div>

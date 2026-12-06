@@ -10,10 +10,8 @@ import {
   invalidateCustomerCoversCache,
 } from '../lib/freightQueryCache';
 import { processImageFileForUpload } from '../lib/imageUploadUtils';
+import { findCustomerCover } from '../lib/customerCoverMatch';
 import './CustomerCover.css';
-
-const key = (s: string) =>
-  s.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
 export function CustomerCover({
   customer,
@@ -30,12 +28,13 @@ export function CustomerCover({
   const { data } = useQuery({
     queryKey,
     queryFn: fetchCustomerCoversQuery,
-    staleTime: FREIGHT_CACHE_TIMES.STATIC_DATA_STALE_MS,
+    // Capa trocada por outra pessoa aparece em até 2 min (ou ao voltar para a aba)
+    staleTime: 2 * 60 * 1000,
     gcTime: FREIGHT_CACHE_TIMES.STATIC_DATA_STALE_MS,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 
-  const image = data?.covers?.find((c) => c.key === key(customer))?.dataUrl || '';
+  const image = findCustomerCover(data?.covers, customer)?.dataUrl || '';
   const canEdit = Boolean(data?.canEdit);
 
   async function upload(file?: File) {
@@ -67,6 +66,9 @@ export function CustomerCover({
       }>(queryKey, (prev) => {
         const currentCovers = prev?.covers ? [...prev.covers] : [];
         const idx = currentCovers.findIndex((c) => c.key === d.cover.key);
+        // o nome escrito de outro jeito também passa a mostrar a capa nova
+        const older = findCustomerCover(currentCovers, customer);
+        if (older && older.key !== d.cover.key) currentCovers.splice(currentCovers.indexOf(older), 1, { ...older, dataUrl: d.cover.dataUrl });
         if (idx >= 0) {
           currentCovers[idx] = d.cover;
         } else {

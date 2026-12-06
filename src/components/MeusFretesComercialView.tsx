@@ -1,3 +1,4 @@
+import { EMPTY_FREIGHT_EXTRAS, extrasFromFreight, extrasPayload, FreightExtrasSection, type FreightExtrasForm } from './comercial/FreightExtrasSection';
 import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
 import { CustomerCheckBanner, directoryToMemory, useCustomerCheck, useCustomerDirectory } from './comercial/CustomerIdentityGuard';
 import { companyKey } from '../lib/customerIdentity';
@@ -416,6 +417,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
   const [formError, setFormError] = useState<string | null>(null);
   const [formEditReason, setFormEditReason] = useState('');
   const [formExpedicaoAssignee, setFormExpedicaoAssignee] = useState<string>('FILA_DISPONIVEL');
+  const [extras, setExtras] = useState<FreightExtrasForm>(EMPTY_FREIGHT_EXTRAS);
   const [formState, setFormState] = useState({
     empresaMarca: 'RODOVAR' as CarrierBrand,
     unidadeOperacional: (currentUser.location || 'BA - Salvador') as OperationalUnit,
@@ -427,7 +429,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string }>,
     destinoCidadeUf: '',
     enderecoEntrega: '',
-    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string }>,
+    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
     instrucoesColetaEntrega: '',
     tipoCarga: '',
     pesoKg: '',
@@ -927,6 +929,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       fretebrasLinkOrigem: '',
       fretebrasDataContratacaoIso: new Date().toISOString().slice(0, 10),
     });
+    setExtras(EMPTY_FREIGHT_EXTRAS);
     setIsFormOpen(true);
   };
 
@@ -998,6 +1001,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
       fretebrasDataContratacaoIso:
         freight.fretebrasInfo?.dataContratacaoIso || freight.dataColetaIso || new Date().toISOString().slice(0, 10),
     });
+    setExtras(extrasFromFreight(freight));
     setIsFormOpen(true);
   };
 
@@ -1059,6 +1063,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           destinoCidadeUf: formState.destinoCidadeUf.trim(),
           enderecoEntrega: formState.enderecoEntrega.trim(),
           multiStopEntregas: formState.multiStopEntregas,
+          ...extrasPayload(extras),
           instrucoesColetaEntrega: formState.instrucoesColetaEntrega.trim(),
           tipoCarga: formState.tipoCarga.trim(),
           pesoKg: Number(formState.pesoKg) || 0,
@@ -1154,6 +1159,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           destinoCidadeUf: formState.destinoCidadeUf.trim(),
           enderecoEntrega: formState.enderecoEntrega.trim(),
           multiStopEntregas: formState.multiStopEntregas,
+          ...extrasPayload(extras),
           instrucoesColetaEntrega: formState.instrucoesColetaEntrega.trim(),
           tipoCarga: formState.tipoCarga.trim(),
           pesoKg: Number(formState.pesoKg) || 0,
@@ -2965,6 +2971,19 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 />
               </div>
             </div>
+
+            {/* Descarga, chapas/ajudantes, valores por entrega e RPA */}
+            <FreightExtrasSection
+              extras={extras}
+              setExtras={setExtras}
+              destinoCidadeUf={formState.destinoCidadeUf}
+              entregas={formState.multiStopEntregas}
+              setEntregaValor={(id, field, c) =>
+                setFormState((st) => ({ ...st, multiStopEntregas: st.multiStopEntregas.map((x) => (x.id === id ? { ...x, [field]: c } : x)) }))
+              }
+              valorCobradoCentavos={parseBrlInputToCentavos(formState.valorCobradoReais) || 0}
+              onUseSumAsTotal={(c) => setFormState((st) => ({ ...st, valorCobradoReais: (c / 100).toFixed(2).replace('.', ',') }))}
+            />
 
             {/* CARD 4: VALORES COMERCIAIS E ENCAMINHAMENTO */}
             <div className="bg-[#F8FAFC] border border-gray-200/90 rounded-2xl p-4 space-y-3.5 shadow-2xs">

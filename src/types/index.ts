@@ -1255,6 +1255,7 @@ export interface IntelligentRouteRecord {
   protocol: string; // ROTA-RDV-001
   titulo: string;
   operacaoMunk?: RouteMunkOperation;
+  equipeApoio?: EquipeApoio;
   status: RouteStatus;
   dataOperacaoIso: string;
   horarioSaidaPrevisto: string;
@@ -1322,7 +1323,27 @@ export interface FreightRouteStop {
   endereco: string;
   dataPrevistaIso?: string;
   observacao?: string;
+  /** Valor cobrado do cliente por esta entrega (quando os valores são por entrega). */
+  valorClienteCentavos?: number;
+  /** Valor pago ao motorista por esta entrega (vai para o RPA). */
+  valorMotoristaCentavos?: number;
 }
+
+/** Chapas e ajudantes da operação, com quantidade e valor de cada um. */
+export interface EquipeApoio {
+  chapas: number;
+  valorChapaCentavos: number;
+  ajudantes: number;
+  valorAjudanteCentavos: number;
+  /** Quem paga: a transportadora (entra no RPA/custo) ou o cliente (só informativo). */
+  pagoPor: 'TRANSPORTADORA' | 'CLIENTE';
+  observacao?: string;
+}
+
+/** Valores com várias entregas: um valor só para o frete ou um valor por entrega. */
+export type ValoresEntregaModo = 'UNICO' | 'POR_ENTREGA';
+/** Pagamento ao motorista: tudo junto em um RPA ou um RPA por entrega. */
+export type RpaModo = 'JUNTO' | 'SEPARADO';
 
 export interface FreightSecondaryDriver {
   id: string;
@@ -1366,6 +1387,14 @@ export interface UnifiedFreightRecord {
   destinoCidadeUf: string;
   enderecoEntrega: string;
   multiStopEntregas?: FreightRouteStop[];
+  /** Valor da entrega principal (destino) quando os valores são por entrega. */
+  valorEntregaPrincipalClienteCentavos?: number;
+  valorEntregaPrincipalMotoristaCentavos?: number;
+  valoresEntregaModo?: ValoresEntregaModo;
+  rpaModo?: RpaModo;
+  equipeApoio?: EquipeApoio;
+  /** Carga livre de descarga: o cliente descarrega (sem chapa por nossa conta). */
+  cargaLivreDescarga?: boolean;
   instrucoesColetaEntrega?: string;
   // Carga e Veículo Necessário
   tipoCarga: string;

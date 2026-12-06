@@ -3,6 +3,7 @@
 // - Ficha: dados cadastrais, histórico completo de fretes e o que o Monitoramento registrou.
 // - Canhotos: só comprovantes de entrega, servidos com a permissão da página.
 // - "Tempo real": a lista traz uma versão; o navegador pergunta a cada poucos segundos se mudou.
+import { findCustomerCover } from '../../lib/customerCoverMatch.ts';
 import type { Express } from 'express';
 import fs from 'node:fs';
 import type { RouteContext } from './routeContext.ts';
@@ -192,7 +193,7 @@ export function freightSummary(f: UnifiedFreightRecord, showValues: boolean) {
   };
 }
 
-export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], showValues: boolean, coverKeys: Set<string>) {
+export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], showValues: boolean, coverKeys: Set<string>, coverVersion?: (nome: string) => string) {
   const valid = list.filter((f) => f.situacaoOperacional !== 'CANCELADO');
   const sorted = [...valid].sort(newestFirst);
   const profile = pickProfile(list);
@@ -214,7 +215,8 @@ export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], sho
     primeiroFreteIso: sorted.length ? dayOf(sorted[sorted.length - 1]) : '',
     ultimaAtividadeIso: lastActivity,
     status: active.length > 0 ? 'EM_ROTA' : daysSince <= 90 ? 'ATIVO' : 'INATIVO',
-    temCapa: coverKeys.has(customerCoverKey(profile.nome)),
+    temCapa: coverVersion ? Boolean(coverVersion(profile.nome)) : coverKeys.has(customerCoverKey(profile.nome)),
+    capaVersao: coverVersion ? coverVersion(profile.nome) : '',
     ultimoFrete: sorted[0] ? freightSummary(sorted[0], showValues) : null,
     ultimaEntrega: delivered[0] ? freightSummary(delivered[0], showValues) : null,
     faturamentoCentavos: showValues ? valid.reduce((s, f) => s + Number(f.valorCobradoClienteCentavos || 0), 0) : null,
@@ -425,7 +427,11 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     res.json({ ok: true });
   });
 
-  const covers = (): { key: string; dataUrl: string }[] => (Array.isArray((dbState as any).customerCovers) ? (dbState as any).customerCovers : []);
+  const covers = (): { key: string; customer?: string; dataUrl: string; updatedAt?: string }[] => (Array.isArray((dbState as any).customerCovers) ? (dbState as any).customerCovers : []);
+  const coverVersion = (nome: string) => {
+    const c = findCustomerCover(covers(), nome);
+    return c ? String(c.updatedAt || 'v1') : '';
+  };
 
   app.get('/api/clientes', requireApprovedSession, (req: AuthenticatedRequest, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -442,7 +448,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     }
     const showValues = canViewFinancialValuesAndStats(user);
     const coverKeys = new Set(covers().map((c) => c.key));
-    const customers = [...groupFreightsByCustomer(freights, idStore.merges)].map(([key, list]) => buildCustomerCard(key, list, showValues, coverKeys));
+    const customers = [...groupFreightsByCustomer(freights, idStore.merges)].map(([key, list]) => buildCustomerCard(key, list, showValues, coverKeys, coverVersion));
     customers.sort((a, b) => b.ultimaAtividadeIso.localeCompare(a.ultimaAtividadeIso));
     res.json({ ok: true, version, showValues, customers, geradoEmIso: new Date().toISOString() });
   });
@@ -462,7 +468,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
       return;
     }
     const showValues = canViewFinancialValuesAndStats(user);
-    const card = buildCustomerCard(key, list, showValues, new Set(covers().map((c) => c.key)));
+    const card = buildCustomerCard(key, list, showValues, new Set(covers().map((c) => c.key)), coverVersion);
     const freights = [...list].sort(newestFirst).slice(0, 500).map((f) => freightSummary(f, showValues));
     const lastDelivered = card.ultimaEntrega;
     res.json({
@@ -652,15 +658,16 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     }
     const list = groupsNow().get(String(req.params.key || ''));
     const nome = list ? pickProfile(list).nome : '';
-    const cover = covers().find((c) => c.key === customerCoverKey(nome));
-    const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(cover?.dataUrl || ''));
+    const cover = findCustomerCover(covers(), nome);
+    const m = /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/.exec(String(cover?.dataUrl || ''));
     if (!m) {
       res.sendStatus(404);
       return;
     }
-    res.setHeader('Content-Type', m[1]);
+    res.setHeader('Content-Type', m[1] === 'image/jpg' ? 'image/jpeg' : m[1]);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=600');
+    // A URL leva a versão da capa (?v=): capa nova = URL nova; a mesma versão pode ficar em cache
+    res.setHeader('Cache-Control', req.query.v ? 'private, max-age=86400, immutable' : 'private, no-cache');
     res.send(Buffer.from(m[2], 'base64'));
   });
 }

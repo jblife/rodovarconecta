@@ -23,6 +23,7 @@ import {
   RouteConflictAlert,
   RouteStatus,
   RouteMunkOperation,
+  EquipeApoio,
   RouteStopItem,
   SystemConfig,
   UnifiedFreightAttachment,
@@ -2618,6 +2619,7 @@ export async function apiCreateIntelligentRoute(payload: {
   volumeTotalM3?: number;
   observacoesRota?: string;
   operacaoMunk?: RouteMunkOperation | null;
+  equipeApoio?: EquipeApoio | null;
   otimizar?: boolean;
 }): Promise<{
   ok: boolean;
@@ -2658,6 +2660,7 @@ export async function apiUpdateIntelligentRoute(
     pesoTotalCargaKg?: number;
     observacoesRota?: string;
     operacaoMunk?: RouteMunkOperation | null;
+    equipeApoio?: EquipeApoio | null;
     otimizar?: boolean;
   }
 ): Promise<{
