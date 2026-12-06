@@ -169,26 +169,32 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
   return (
     <div className="space-y-4">
       {/* Boas-vindas */}
-      <header className="relative overflow-hidden rounded-3xl p-6 sm:p-7 text-white bg-[radial-gradient(circle_at_85%_0%,rgba(255,212,0,.25),transparent_45%),linear-gradient(120deg,#070b14,#132036_60%,#1d2b45)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
-        <div className="absolute -right-10 -top-16 w-24 h-72 bg-[#FFD400] rotate-[24deg] opacity-90" aria-hidden="true" />
-        <div className="relative flex flex-wrap items-end justify-between gap-4 pr-10">
-          <div className="max-w-2xl">
+      <header className="relative overflow-hidden rounded-3xl text-white bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.16),transparent_40%),linear-gradient(120deg,#070b14,#111b2e_60%,#1a2740)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FFD400] via-[#FFD400]/70 to-transparent" aria-hidden="true" />
+        <div className="relative grid gap-5 p-6 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div className="min-w-0">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD400]/15 text-[#FFD400] text-[11px] font-black uppercase tracking-wider"><Building2 size={13} /> Escritório do Gerente</span>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-2">{greeting()}, {first}!</h1>
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-3">{greeting()}, {first}!</h1>
             <p className="text-sm text-slate-300 mt-1">
-              {d.gerente.cargo || 'Gerência'}{d.gerente.setor ? ` · ${d.gerente.setor}` : ''}{d.gerente.unidade ? ` · Unidade ${d.gerente.unidade}` : ''} ·{' '}
-              {now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
+              {d.gerente.cargo || 'Gerência'}{d.gerente.setor ? ` · ${d.gerente.setor}` : ''}{d.gerente.unidade ? ` · Unidade ${d.gerente.unidade}` : ''}
             </p>
-            <p className="mt-3 text-[15px] font-semibold text-white/90">
-              {k.ocorrenciasAbertas === 0
-                ? 'Nenhuma ocorrência aberta. Operação tranquila até agora. 👏'
-                : `Você tem ${k.ocorrenciasAbertas} ocorrência(s) para tratar${k.impeditivas ? `, sendo ${k.impeditivas} impeditiva(s)` : ''}.`}
-              {k.atrasados ? ` ${k.atrasados} frete(s) com entrega atrasada.` : ''}
-            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {k.ocorrenciasAbertas === 0 ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-400/15 text-emerald-300 text-[13px] font-bold"><CheckCircle2 size={15} /> Nenhuma ocorrência aberta</span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 text-red-200 text-[13px] font-bold"><AlertTriangle size={15} /> {k.ocorrenciasAbertas} ocorrência(s) para tratar{k.impeditivas ? ` · ${k.impeditivas} impeditiva(s)` : ''}</span>
+              )}
+              {!!k.atrasados && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 text-amber-200 text-[13px] font-bold"><Clock size={15} /> {k.atrasados} frete(s) com entrega atrasada</span>
+              )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.07] text-slate-200 text-[13px] font-bold"><Truck size={15} /> {k.emTransporte} em transporte</span>
+            </div>
           </div>
-          <div className="text-right">
-            <strong className="block text-5xl font-black text-[#FFD400] tabular-nums">{now.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</strong>
-            <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+          <div className="rounded-2xl bg-white/[0.06] border border-white/10 backdrop-blur px-5 py-4 min-w-[220px] lg:text-right">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Agora · Salvador</span>
+            <strong className="block text-5xl font-black text-[#FFD400] tabular-nums leading-none mt-1">{now.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}</strong>
+            <span className="block text-[13px] text-slate-300 mt-1.5 capitalize">{now.toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: '2-digit', month: 'long' })}</span>
+            <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap lg:justify-end gap-1.5">
               {(d.unidades?.length || 0) > 1 && (
                 <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 text-xs font-bold">
                   <Filter size={12} />

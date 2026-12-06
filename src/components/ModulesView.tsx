@@ -979,7 +979,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           const ackTimestamp = acknowledgedDocIds[docItem.id];
           setHashVerifyResult({
             valid: true,
-            message: `✓ AUTÊNTICO (Termo de Ciência Normativa POP ISO/SASSMAQ 2027): Documento "${docItem.title}" (${docItem.version}) validado para ${emp.name} (${emp.department})${ackTimestamp ? ` • Ciência registrada em ${ackTimestamp}` : ''}.`,
+            message: `✓ AUTÊNTICO (Termo de leitura de norma da empresa): Documento "${docItem.title}" (${docItem.version}) validado para ${emp.name} (${emp.department})${ackTimestamp ? ` • Ciência registrada em ${ackTimestamp}` : ''}.`,
           });
           return;
         }
@@ -1718,7 +1718,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
               type="button"
               onClick={() => {
                 const popIndexText = [
-                  `CATÁLOGO DE DOCUMENTOS E POPs NORMATIVOS — RODOVAR CONECTA (${filteredDocs.length} documentos)`,
+                  `CATÁLOGO DE DOCUMENTOS E NORMAS — RODOVAR CONECTA (${filteredDocs.length} documentos)`,
                   '------------------------------------------------------------',
                   ...filteredDocs.map(
                     (d) =>
@@ -1734,21 +1734,21 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 setTimeout(() => setCopiedIdentifier(null), 2500);
               }}
               className="bg-[#F3F5F7] hover:bg-[#FFD400] text-[#15191D] font-bold text-xs px-3 py-2.5 rounded-lg border border-gray-200 inline-flex items-center gap-1.5 cursor-pointer transition"
-              title="Copiar índice normativo de POPs e status de ciência para a área de transferência"
+              title="Copiar índice das normas e quem já leu para a área de transferência"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>
-                {copiedIdentifier === 'copy-pop-index' ? '✓ Índice Copiado' : 'Copiar Índice POP'}
+                {copiedIdentifier === 'copy-pop-index' ? '✓ Índice Copiado' : 'Copiar índice das normas'}
               </span>
             </button>
 
             <button
               onClick={handleExportDocumentsCatalogCsv}
               className="bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-bold text-xs px-3.5 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-              title="Exportar inventário completo de POPs, versões e auditoria de ciência (.CSV)"
+              title="Exportar todas as normas, versões e quem já leu (.CSV)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Exportar Catálogo POP (.CSV)</span>
+              <span>Exportar catálogo de normas (.CSV)</span>
             </button>
 
             <button
@@ -1762,13 +1762,13 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 setAcknowledgedDocIds(nextAck);
               }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-              title="Registrar assinatura eletrônica de ciência em todos os POPs vigentes"
+              title="Confirmar a leitura de todas as normas em vigor"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {Object.keys(acknowledgedDocIds).length >= documents.length
-                  ? '✓ 100% POPs Assinados'
-                  : 'Assinar Todos os POPs'}
+                  ? '✓ Todas as normas assinadas'
+                  : 'Assinar todas as normas'}
               </span>
             </button>
 
@@ -1851,7 +1851,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>
-                      {acknowledgedDocIds[docItem.id] ? 'Termo Assinado' : 'Acusar Ciência POP'}
+                      {acknowledgedDocIds[docItem.id] ? 'Termo Assinado' : 'Confirmar leitura'}
                     </span>
                   </button>
                   {canPublish && onUpdateDocumentVersion && (
@@ -2089,7 +2089,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                     <span>
                       {acknowledgedDocIds[previewDoc.id]
                         ? 'Abrir Documento Oficial (PDF)'
-                        : 'Assinar Ciência POP & Baixar (PDF)'}
+                        : 'Confirmar leitura e baixar (PDF)'}
                     </span>
                   </button>
                 </div>
@@ -2173,7 +2173,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
               <div className="space-y-3 mt-4">
                 <div className="bg-[#F3F5F7] p-2.5 rounded-xl border border-gray-200">
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-gray-500 mb-1.5">
-                    Templates Normativos POP Homologados (1-Clique)
+                    Modelos prontos · preenche com 1 clique
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     <button
@@ -2181,7 +2181,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       onClick={() =>
                         setNewDocForm({
                           ...newDocForm,
-                          title: 'POP-SSMA-09 — Protocolo de Amarração e Peação de Cargas Sider',
+                          title: 'Procedimento de Segurança 09 — Amarração e peação de cargas (Sider)',
                           category: 'Segurança do Trabalho',
                           version: 'v1.0',
                           fileType: 'PDF',
@@ -2192,7 +2192,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      🦺 POP Peação de Cargas
+                      🦺 Amarração de cargas
                     </button>
                     <button
                       type="button"
@@ -2210,25 +2210,25 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      💰 Manual de Diárias
+                      💰 Diárias e prestação de contas
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         setNewDocForm({
                           ...newDocForm,
-                          title: 'POP-OP-12 — Checklist de Inspeção Pré-Viagem e Tacógrafo Digital',
+                          title: 'Procedimento Operacional 12 — Checklist antes da viagem e tacógrafo digital',
                           category: 'Treinamentos',
                           version: 'v1.4',
                           fileType: 'PDF',
                           size: '1.5 MB',
                           description:
-                            'Procedimento operacional padrão para aferição de disco/fita de tacógrafo, pressão de pneus, freios e telemetria antes da liberação de manifesto.',
+                            'Passo a passo para aferição de disco/fita de tacógrafo, pressão de pneus, freios e telemetria antes da liberação de manifesto.',
                         })
                       }
                       className="text-[11px] font-bold bg-white hover:bg-[#FFD400]/20 text-[#15191D] border border-gray-200 px-2 py-1 rounded-lg cursor-pointer"
                     >
-                      🚛 POP Inspeção & Tacógrafo
+                      🚛 Inspeção do caminhão e tacógrafo
                     </button>
                   </div>
                 </div>
@@ -4267,7 +4267,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                 Meu Painel de Conformidade & Pendências RODOVAR
               </h2>
               <p className="text-xs text-gray-500">
-                Resumo individual auditado de leituras obrigatórias, treinamentos SSMA e normas POP
+                Resumo individual auditado de leituras obrigatórias, treinamentos de segurança e normas da empresa
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -4429,7 +4429,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
           <div className="space-y-2 pt-3 border-t border-gray-100">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#15191D] uppercase tracking-wider">
-                Meus Termos de Ciência de Procedimentos Operacionais (POP ISO 9001 / SASSMAQ)
+                Meus termos de leitura das normas da empresa
               </h3>
               <span className="text-[11px] font-bold text-gray-500">
                 {Object.keys(acknowledgedDocIds).length} de {documents.length} assinados
@@ -4466,7 +4466,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                             setTimeout(() => setCopiedIdentifier(null), 2500);
                           }}
                           className="bg-white hover:bg-[#FFD400]/30 text-[#15191D] border border-gray-200 font-bold px-2 py-1.5 rounded-lg text-[10px] cursor-pointer"
-                          title="Copiar Hash de Ciência Normativa POP (POP-ACK)"
+                          title="Copiar código de confirmação de leitura"
                         >
                           {copiedIdentifier === `prof-pop-hash-${docItem.id}` ? '✓ Hash' : 'Hash'}
                         </button>
@@ -4481,7 +4481,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                         }`}
                       >
                         <Download className="w-3 h-3" />
-                        <span>{signedAt ? 'Termo POP (PDF)' : 'Assinar Ciência POP'}</span>
+                        <span>{signedAt ? 'Termo de leitura (PDF)' : 'Confirmar leitura'}</span>
                       </button>
                     </div>
                   </div>

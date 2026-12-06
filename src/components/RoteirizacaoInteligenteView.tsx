@@ -866,6 +866,14 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href="#rotas-salvas"
+            onClick={(e) => { e.preventDefault(); document.getElementById('rotas-salvas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-100 text-xs font-bold border border-white/15 flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Layers className="w-4 h-4 text-amber-400" />
+            Rotas salvas ({routes.length})
+          </a>
           <button
             type="button"
             onClick={handleResetNewRoute}
@@ -918,6 +926,253 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
           </button>
         </div>
       )}
+
+      {/* Painel de Rotas Salvas — Visões Diária, Semanal e Por Veículo */}
+      <section id="rotas-salvas" className="relative overflow-hidden bg-white rounded-2xl border border-zinc-300 shadow-[0_18px_40px_-26px_rgba(0,0,0,.45)] p-5 space-y-4 scroll-mt-4">
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 via-amber-300 to-transparent" aria-hidden="true" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold text-zinc-900 flex items-center gap-2">
+              <span className="w-8 h-8 rounded-lg bg-zinc-900 text-amber-400 flex items-center justify-center"><Layers className="w-4 h-4" /></span>
+              Rotas planejadas e em execução
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-xs font-black tabular-nums">{routes.length}</span>
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Abra uma rota no mapa para editar, ou use Reprogramar para mudar a data com justificativa.
+            </p>
+          </div>
+          <div className="inline-flex rounded-xl border border-zinc-200 p-1 bg-zinc-50 text-xs font-bold">
+            {(
+              [
+                ['DIARIA', 'Visão Diária'],
+                ['SEMANAL', 'Visão Semanal'],
+                ['POR_VEICULO', 'Por Veículo'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setViewMode(k)}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  viewMode === k ? 'bg-zinc-900 text-amber-400' : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {routes.length === 0 ? (
+          <div className="text-center py-8 text-sm text-zinc-500 border border-dashed border-zinc-300 rounded-xl">
+            Nenhuma rota salva ainda. Monte as paradas no construtor abaixo e clique em "Salvar Rascunho", "Publicar Rota" ou "Enviar para Execução".
+          </div>
+        ) : viewMode === 'POR_VEICULO' ? (
+          <div className="space-y-4">
+            {groupedByVehicle.map(([vehicleLabel, vRoutes]) => (
+              <div key={vehicleLabel} className="rounded-xl border border-zinc-200 overflow-hidden">
+                <div className="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-extrabold text-zinc-900 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-amber-600" />
+                    {vehicleLabel}
+                  </span>
+                  <span className="text-zinc-500">{vRoutes.length} rota(s)</span>
+                </div>
+                <div className="divide-y divide-zinc-100">
+                  {vRoutes.map((r) => (
+                    <div
+                      key={r.id}
+                      className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-zinc-50"
+                    >
+                      <div>
+                        <span className="font-extrabold text-zinc-900">{r.protocol}</span> — {r.titulo}{' '}
+                        <span className="text-zinc-500">
+                          ({formatIsoDateBr(r.dataOperacaoIso)} • {r.distanciaTotalKm} km)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded border font-bold text-[10px] ${ROUTE_STATUS_META[r.status].badgeClass}`}>
+                          {ROUTE_STATUS_META[r.status].label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleLoadExistingRouteIntoEditor(r)}
+                          className="px-2.5 py-1 rounded-lg bg-zinc-900 text-amber-400 font-bold cursor-pointer"
+                        >
+                          Abrir no Mapa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteRoute(r)}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Excluir
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3">
+            {routes.map((r) => {
+              const st = ROUTE_STATUS_META[r.status];
+              return (
+                <div
+                  key={r.id}
+                  className={`p-4 rounded-xl border transition space-y-2.5 text-xs shadow-sm hover:shadow-md ${
+                    selectedRouteId === r.id
+                      ? 'border-amber-500 ring-2 ring-amber-300/50 bg-amber-50/40'
+                      : 'border-zinc-200 bg-white hover:border-zinc-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold px-2 py-0.5 rounded bg-zinc-900 text-amber-400">
+                          {r.protocol}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded border font-bold text-[10px] ${st.badgeClass}`}>
+                          {st.label}
+                        </span>
+                        {r.operacaoMunk?.necessaria && (
+                          <span
+                            className={`px-2 py-0.5 rounded border font-black text-[10px] ${
+                              r.operacaoMunk.pagamentoAntecipado && r.operacaoMunk.pagamentoStatus !== 'PAGO'
+                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-zinc-100 text-zinc-800 border-zinc-300'
+                            }`}
+                            title={`Munk ${formatIsoDateBr(r.operacaoMunk.dataIso)} ${r.operacaoMunk.horarioInicio || ''} • ${r.operacaoMunk.fornecedorNome || 'fornecedor a definir'} • Pagamento ${r.operacaoMunk.pagamentoStatus === 'PAGO' ? 'pago' : 'pendente'}`}
+                          >
+                            MUNK {r.operacaoMunk.horarioInicio || formatIsoDateBr(r.operacaoMunk.dataIso).slice(0, 5)}
+                            {r.operacaoMunk.pagamentoAntecipado && r.operacaoMunk.pagamentoStatus !== 'PAGO' ? ' · pagar antes' : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-extrabold text-zinc-900 text-sm mt-1">{r.titulo}</div>
+                    </div>
+                    <div className="text-right text-[11px] text-zinc-500 shrink-0 whitespace-nowrap">
+                      <div className="font-bold text-zinc-800 flex items-center gap-1 justify-end">
+                        <Calendar className="w-3 h-3" />
+                        {formatIsoDateBr(r.dataOperacaoIso)}
+                      </div>
+                      <div>Saída {r.horarioSaidaPrevisto}</div>
+                    </div>
+                  </div>
+
+                  {r.operacaoMunk?.necessaria && (
+                    <div className="rounded-xl bg-[#FFD400] text-[#080B0D] px-3 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 shadow-sm border-2 border-[#080B0D]">
+                      <span className="inline-flex items-center gap-1.5 font-black text-[12px] uppercase tracking-wide">
+                        <Construction className="w-4 h-4" /> Haverá operação Munk
+                      </span>
+                      <span className="font-bold text-[11.5px]">
+                        {r.operacaoMunk.local === 'ENTREGA' ? 'Na entrega' : r.operacaoMunk.local === 'AMBOS' ? 'Na coleta e na entrega' : 'Na coleta'}
+                        {r.operacaoMunk.dataIso ? ` · ${formatIsoDateBr(r.operacaoMunk.dataIso)}` : ''}
+                        {r.operacaoMunk.horarioInicio ? ` às ${r.operacaoMunk.horarioInicio}` : ''}
+                        {r.operacaoMunk.horarioFim ? `–${r.operacaoMunk.horarioFim}` : ''}
+                      </span>
+                      {r.operacaoMunk.fornecedorNome && (
+                        <span className="font-semibold text-[11.5px]">Fornecedor: {r.operacaoMunk.fornecedorNome}</span>
+                      )}
+                      <span
+                        className={`ml-auto px-2 py-0.5 rounded-md text-[11px] font-black ${
+                          r.operacaoMunk.pagamentoStatus === 'PAGO'
+                            ? 'bg-emerald-700 text-white'
+                            : r.operacaoMunk.pagamentoAntecipado
+                            ? 'bg-red-600 text-white'
+                            : 'bg-[#080B0D] text-[#FFD400]'
+                        }`}
+                      >
+                        {r.operacaoMunk.pagamentoStatus === 'PAGO'
+                          ? 'Munk pago'
+                          : r.operacaoMunk.pagamentoAntecipado
+                          ? 'Pagamento antecipado pendente'
+                          : 'Pagamento após a operação'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-3 text-[11px] text-zinc-700">
+                    <span>Veículo: <strong>{r.placaVeiculo}</strong></span>
+                    <span>Motorista: <strong>{r.motoristaNome}</strong></span>
+                    <span>Distância: <strong>{r.distanciaTotalKm} km</strong></span>
+                    <span>Custo Est.: <strong>{formatBRLFromCentavos(r.custoOperacionalTotalEstimadoCentavos)}</strong></span>
+                  </div>
+
+                  {r.fretesVinculadosProtocols.length > 0 && (
+                    <div className="text-[11px] text-indigo-700 font-semibold">
+                      Fretes vinculados: {r.fretesVinculadosProtocols.join(', ')}
+                    </div>
+                  )}
+
+                  {r.reprogramacoes.length > 0 && (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      Última reprogramação: {formatIsoDateBr(r.reprogramacoes[0].dataAnteriorIso)} →{' '}
+                      {formatIsoDateBr(r.reprogramacoes[0].dataNovaIso)} ({r.reprogramacoes[0].justificativa})
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={r.linkNavegacaoGoogleMaps}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-700 hover:underline font-bold flex items-center gap-1"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        Link Navegação
+                      </a>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setWeatherRouteId(r.id)}
+                        className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                        title="Previsão do tempo na saída, no caminho e na chegada"
+                      >
+                        <CloudSun className="w-3.5 h-3.5" />
+                        Clima da viagem
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRescheduleTarget(r);
+                          setRescheduleDate(r.dataOperacaoIso);
+                          setRescheduleReason('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold text-zinc-700"
+                      >
+                        Reprogramar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadExistingRouteIntoEditor(r)}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-900 text-amber-400 font-bold cursor-pointer"
+                      >
+                        Ver / Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteRoute(r)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Excluir
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {weatherRouteId && <RouteWeatherModal routeId={weatherRouteId} onClose={() => setWeatherRouteId(null)} />}
 
       {/* Período das estatísticas + Zerar + Parâmetros de custo */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-zinc-50 border border-zinc-200 px-4 py-2.5">
@@ -1407,7 +1662,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
                 {paradas.map((stop, idx) => (
                   <div
                     key={stop.id}
-                    className="p-3 rounded-xl border border-zinc-200 bg-zinc-50/70 flex flex-col md:flex-row md:flex-wrap md:items-center gap-2.5 min-w-0"
+                    className="p-3 rounded-xl border border-zinc-200 bg-zinc-50/70 flex flex-col gap-2.5 min-w-0 md:grid md:grid-cols-[auto_minmax(0,170px)_minmax(0,1fr)_minmax(0,1.3fr)_auto] md:items-center [&>*]:min-w-0"
                   >
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="w-6 h-6 rounded-full bg-zinc-900 text-amber-400 font-extrabold text-[11px] flex items-center justify-center">
@@ -1497,251 +1752,6 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
           </div>
         </div>
       </div>
-
-      {/* Painel de Rotas Salvas — Visões Diária, Semanal e Por Veículo */}
-      <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-extrabold text-zinc-900 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-amber-500" />
-              Rotas Planejadas e em Execução ({routes.length})
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Clique em uma rota para carregar no mapa ou utilize Reprogramar para alterar datas com justificativa auditada.
-            </p>
-          </div>
-          <div className="inline-flex rounded-xl border border-zinc-200 p-1 bg-zinc-50 text-xs font-bold">
-            {(
-              [
-                ['DIARIA', 'Visão Diária'],
-                ['SEMANAL', 'Visão Semanal'],
-                ['POR_VEICULO', 'Por Veículo'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setViewMode(k)}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  viewMode === k ? 'bg-zinc-900 text-amber-400' : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {routes.length === 0 ? (
-          <div className="text-center py-8 text-sm text-zinc-500 border border-dashed border-zinc-300 rounded-xl">
-            Nenhuma rota salva ainda. Configure as paradas acima e clique em "Salvar Rascunho", "Publicar Rota" ou "Enviar para Execução".
-          </div>
-        ) : viewMode === 'POR_VEICULO' ? (
-          <div className="space-y-4">
-            {groupedByVehicle.map(([vehicleLabel, vRoutes]) => (
-              <div key={vehicleLabel} className="rounded-xl border border-zinc-200 overflow-hidden">
-                <div className="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-extrabold text-zinc-900 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <Truck className="w-4 h-4 text-amber-600" />
-                    {vehicleLabel}
-                  </span>
-                  <span className="text-zinc-500">{vRoutes.length} rota(s)</span>
-                </div>
-                <div className="divide-y divide-zinc-100">
-                  {vRoutes.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-zinc-50"
-                    >
-                      <div>
-                        <span className="font-extrabold text-zinc-900">{r.protocol}</span> — {r.titulo}{' '}
-                        <span className="text-zinc-500">
-                          ({formatIsoDateBr(r.dataOperacaoIso)} • {r.distanciaTotalKm} km)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded border font-bold text-[10px] ${ROUTE_STATUS_META[r.status].badgeClass}`}>
-                          {ROUTE_STATUS_META[r.status].label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleLoadExistingRouteIntoEditor(r)}
-                          className="px-2.5 py-1 rounded-lg bg-zinc-900 text-amber-400 font-bold cursor-pointer"
-                        >
-                          Abrir no Mapa
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteRoute(r)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Excluir
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {routes.map((r) => {
-              const st = ROUTE_STATUS_META[r.status];
-              return (
-                <div
-                  key={r.id}
-                  className={`p-4 rounded-xl border transition space-y-2.5 text-xs ${
-                    selectedRouteId === r.id
-                      ? 'border-amber-500 bg-amber-50/40'
-                      : 'border-zinc-200 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold px-2 py-0.5 rounded bg-zinc-900 text-amber-400">
-                          {r.protocol}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded border font-bold text-[10px] ${st.badgeClass}`}>
-                          {st.label}
-                        </span>
-                        {r.operacaoMunk?.necessaria && (
-                          <span
-                            className={`px-2 py-0.5 rounded border font-black text-[10px] ${
-                              r.operacaoMunk.pagamentoAntecipado && r.operacaoMunk.pagamentoStatus !== 'PAGO'
-                                ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                : 'bg-zinc-100 text-zinc-800 border-zinc-300'
-                            }`}
-                            title={`Munk ${formatIsoDateBr(r.operacaoMunk.dataIso)} ${r.operacaoMunk.horarioInicio} • ${r.operacaoMunk.fornecedorNome || 'fornecedor a definir'} • Pagamento ${r.operacaoMunk.pagamentoStatus === 'PAGO' ? 'pago' : 'pendente'}`}
-                          >
-                            MUNK {r.operacaoMunk.horarioInicio || ''}
-                            {r.operacaoMunk.pagamentoAntecipado && r.operacaoMunk.pagamentoStatus !== 'PAGO' ? ' · pagar antes' : ''}
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-extrabold text-zinc-900 text-sm mt-1">{r.titulo}</div>
-                    </div>
-                    <div className="text-right text-[11px] text-zinc-500 shrink-0 whitespace-nowrap">
-                      <div className="font-bold text-zinc-800 flex items-center gap-1 justify-end">
-                        <Calendar className="w-3 h-3" />
-                        {formatIsoDateBr(r.dataOperacaoIso)}
-                      </div>
-                      <div>Saída {r.horarioSaidaPrevisto}</div>
-                    </div>
-                  </div>
-
-                  {r.operacaoMunk?.necessaria && (
-                    <div className="rounded-xl bg-[#FFD400] text-[#080B0D] px-3 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 shadow-sm border-2 border-[#080B0D]">
-                      <span className="inline-flex items-center gap-1.5 font-black text-[12px] uppercase tracking-wide">
-                        <Construction className="w-4 h-4" /> Haverá operação Munk
-                      </span>
-                      <span className="font-bold text-[11.5px]">
-                        {r.operacaoMunk.local === 'ENTREGA' ? 'Na entrega' : r.operacaoMunk.local === 'AMBOS' ? 'Na coleta e na entrega' : 'Na coleta'}
-                        {r.operacaoMunk.dataIso ? ` · ${formatIsoDateBr(r.operacaoMunk.dataIso)}` : ''}
-                        {r.operacaoMunk.horarioInicio ? ` às ${r.operacaoMunk.horarioInicio}` : ''}
-                        {r.operacaoMunk.horarioFim ? `–${r.operacaoMunk.horarioFim}` : ''}
-                      </span>
-                      {r.operacaoMunk.fornecedorNome && (
-                        <span className="font-semibold text-[11.5px]">Fornecedor: {r.operacaoMunk.fornecedorNome}</span>
-                      )}
-                      <span
-                        className={`ml-auto px-2 py-0.5 rounded-md text-[11px] font-black ${
-                          r.operacaoMunk.pagamentoStatus === 'PAGO'
-                            ? 'bg-emerald-700 text-white'
-                            : r.operacaoMunk.pagamentoAntecipado
-                            ? 'bg-red-600 text-white'
-                            : 'bg-[#080B0D] text-[#FFD400]'
-                        }`}
-                      >
-                        {r.operacaoMunk.pagamentoStatus === 'PAGO'
-                          ? 'Munk pago'
-                          : r.operacaoMunk.pagamentoAntecipado
-                          ? 'Pagamento antecipado pendente'
-                          : 'Pagamento após a operação'}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-3 text-[11px] text-zinc-700">
-                    <span>Veículo: <strong>{r.placaVeiculo}</strong></span>
-                    <span>Motorista: <strong>{r.motoristaNome}</strong></span>
-                    <span>Distância: <strong>{r.distanciaTotalKm} km</strong></span>
-                    <span>Custo Est.: <strong>{formatBRLFromCentavos(r.custoOperacionalTotalEstimadoCentavos)}</strong></span>
-                  </div>
-
-                  {r.fretesVinculadosProtocols.length > 0 && (
-                    <div className="text-[11px] text-indigo-700 font-semibold">
-                      Fretes vinculados: {r.fretesVinculadosProtocols.join(', ')}
-                    </div>
-                  )}
-
-                  {r.reprogramacoes.length > 0 && (
-                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                      Última reprogramação: {formatIsoDateBr(r.reprogramacoes[0].dataAnteriorIso)} →{' '}
-                      {formatIsoDateBr(r.reprogramacoes[0].dataNovaIso)} ({r.reprogramacoes[0].justificativa})
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={r.linkNavegacaoGoogleMaps}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sky-700 hover:underline font-bold flex items-center gap-1"
-                      >
-                        <Navigation className="w-3 h-3" />
-                        Link Navegação
-                      </a>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setWeatherRouteId(r.id)}
-                        className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                        title="Previsão do tempo na saída, no caminho e na chegada"
-                      >
-                        <CloudSun className="w-3.5 h-3.5" />
-                        Clima da viagem
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRescheduleTarget(r);
-                          setRescheduleDate(r.dataOperacaoIso);
-                          setRescheduleReason('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 font-bold text-zinc-700"
-                      >
-                        Reprogramar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleLoadExistingRouteIntoEditor(r)}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-900 text-amber-400 font-bold cursor-pointer"
-                      >
-                        Ver / Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteRoute(r)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Excluir
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {weatherRouteId && <RouteWeatherModal routeId={weatherRouteId} onClose={() => setWeatherRouteId(null)} />}
 
       {/* Modal de Reprogramação com Justificativa Obrigatória */}
       {rescheduleTarget && (

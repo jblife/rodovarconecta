@@ -226,6 +226,28 @@ export function buildCustomerCard(key: string, list: UnifiedFreightRecord[], sho
  * e fretes ativos com ocorrência aberta de quebra/manutenção.
  */
 /** Veículos na oficina (Frota quebrada/manutenção/indisponível, marcação do Painel TV ou ocorrência aberta). */
+/** Pátio do Painel TV: veículos da frota própria livres (sem frete ativo e fora da oficina). */
+export interface YardItem {
+  key: string;
+  placa: string;
+  modelo: string;
+  tipo: string;
+}
+export function buildYard(freights: UnifiedFreightRecord[], oficina: WorkshopItem[]): YardItem[] {
+  const busy = new Set(
+    freights
+      .filter((f) => f.situacaoOperacional !== 'CANCELADO' && f.situacaoOperacional !== 'CONCLUIDO')
+      .map((f) => normalizePlate(f.placaVeiculo))
+      .filter(Boolean)
+  );
+  const inShop = new Set(oficina.map((o) => o.key));
+  return getOrLoadLogisticsHubState()
+    .fleetVehicles.filter((v) => !v.exemplo && v.statusOperacional === 'DISPONIVEL')
+    .map((v) => ({ key: normalizePlate(v.placa), placa: v.placa, modelo: v.modelo || '', tipo: v.tipoVeiculo || '' }))
+    .filter((v) => v.key && !busy.has(v.key) && !inShop.has(v.key))
+    .sort((a, b) => a.key.localeCompare(b.key));
+}
+
 export function buildWorkshop(freights: UnifiedFreightRecord[]): WorkshopItem[] {
   const shop = new Map<string, WorkshopItem>();
   const active = freights.filter((f) => f.situacaoOperacional !== 'CANCELADO' && f.situacaoOperacional !== 'CONCLUIDO');
@@ -541,7 +563,8 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     }
     const freights = getUnifiedFreightsSnapshot();
     const oficina = buildWorkshop(freights);
-    const version = `${versionOf(freights)}|${oficina.map((o) => `${o.key}:${o.status}:${o.protocol}`).join(',')}`;
+    const patio = buildYard(freights, oficina);
+    const version = `${versionOf(freights)}|${oficina.map((o) => `${o.key}:${o.status}:${o.protocol}`).join(',')}|${patio.map((p) => p.key).join(',')}`;
     if (String(req.query?.versao || '') === version) {
       res.json({ ok: true, unchanged: true, version });
       return;
@@ -567,7 +590,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
           monitora: f.monitora || null,
         };
       });
-    res.json({ ok: true, version, rows, oficina, geradoEmIso: new Date().toISOString() });
+    res.json({ ok: true, version, rows, oficina, patio, geradoEmIso: new Date().toISOString() });
   });
 
   // Painel TV: marca o veículo do frete como quebrado, em manutenção, parado (vai para a oficina) ou rodando

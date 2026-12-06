@@ -44,7 +44,7 @@ export function munkToPayload(d: MunkDraft): RouteMunkOperation | null {
 export function munkWarnings(d: MunkDraft, dataOperacaoIso: string): string[] {
   if (!d.necessaria) return [];
   const w: string[] = [];
-  if (!d.dataIso || !d.horarioInicio) w.push('Defina a data e o horário do Munk.');
+  if (!d.dataIso) w.push('Defina a data do Munk.');
   if (d.dataIso && dataOperacaoIso && d.dataIso !== dataOperacaoIso)
     w.push('A data do Munk é diferente da data de operação da rota.');
   if (!d.fornecedorNome.trim()) w.push('Informe o fornecedor do Munk.');
@@ -123,7 +123,7 @@ export function RouteMunkPanel({
               />
             </div>
             <div>
-              <label className="font-bold text-zinc-700 block mb-1">Início *</label>
+              <label className="font-bold text-zinc-700 block mb-1">Início <span className="font-normal text-zinc-500">(opcional)</span></label>
               <input
                 type="time"
                 value={value.horarioInicio}
@@ -132,7 +132,7 @@ export function RouteMunkPanel({
               />
             </div>
             <div>
-              <label className="font-bold text-zinc-700 block mb-1">Término previsto</label>
+              <label className="font-bold text-zinc-700 block mb-1">Término <span className="font-normal text-zinc-500">(opcional)</span></label>
               <input
                 type="time"
                 value={value.horarioFim || ''}

@@ -8,7 +8,7 @@ import { CarrierBrandLogo } from '../lib/carrierLogos';
 import { RodovarLogo } from './RodovarLogo';
 import './TvBoardView.css';
 import { boardStatus, type Tone } from '../lib/tvBoardStatus';
-import { FLEET_PER_LANE, RoadScene, useSceneClock, type SceneFleetTruck } from './tv/RoadScene';
+import { FLEET_PER_LANE, RoadScene, useSceneClock, type SceneFleetTruck, type SceneYardVehicle } from './tv/RoadScene';
 import { skyAt } from '../lib/tvScene';
 import { normalizePlate, type WorkshopItem, type WorkshopStatus } from '../lib/tvWorkshop';
 
@@ -132,6 +132,7 @@ export function TvBoardView() {
   const sceneMinutes = useSceneClock(dayCycle);
   const [selectedId, setSelectedId] = useState('');
   const [oficina, setOficina] = useState<WorkshopItem[]>([]);
+  const [patio, setPatio] = useState<SceneYardVehicle[]>([]);
   const [vehBusy, setVehBusy] = useState(false);
   const [vehError, setVehError] = useState('');
   const closeTimer = useRef<number | null>(null);
@@ -179,6 +180,7 @@ export function TvBoardView() {
       versionRef.current = j.version;
       setRows(list);
       setOficina(Array.isArray(j.oficina) ? j.oficina : []);
+      setPatio(Array.isArray(j.patio) ? j.patio : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao atualizar.');
     }
@@ -376,6 +378,7 @@ export function TvBoardView() {
           minutes={sceneMinutes}
           weather={null}
           workshop={oficina}
+          yard={patio}
           fleet={fleet}
           highlight={
             selectedRow
@@ -389,7 +392,7 @@ export function TvBoardView() {
         </div>
         {!selectedId && <div className="tvb-scene-hint">Toque em um frete para ver a entrega e o motorista</div>}
         <div className="tvb-scene-count">
-          <TruckIcon size={13} /> {fleetAll.length} frete(s) ativo(s) na estrada{fleetHidden > 0 ? ` · +${fleetHidden} fora da tela` : ''}
+          <TruckIcon size={13} /> {fleetAll.length} na estrada · {patio.length} no pátio · {oficina.length} na oficina{fleetHidden > 0 ? ` · +${fleetHidden} fora da tela` : ''}
         </div>
       </div>
 

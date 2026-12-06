@@ -137,11 +137,42 @@ function Workshop({ vehicles, focusKey, night }: { vehicles: SceneWorkshopVehicl
   );
 }
 
+export interface SceneYardVehicle {
+  key: string;
+  placa: string;
+  modelo: string;
+  tipo: string;
+}
+
+/** Pátio RODOVAR (lado esquerdo): veículos da frota livres, estacionados com a placa. */
+function Yard({ vehicles, night }: { vehicles: SceneYardVehicle[]; night: boolean }) {
+  const shown = vehicles.slice(0, 3);
+  const extra = vehicles.length - shown.length;
+  return (
+    <div className={`rs-yard ${vehicles.length ? 'is-busy' : ''}`}>
+      <span className="rs-yard-sign">
+        <b>P</b> PÁTIO RODOVAR <em>{vehicles.length ? `${vehicles.length} livre${vehicles.length > 1 ? 's' : ''}` : 'frota em operação'}</em>
+      </span>
+      <div className="rs-yard-lot">
+        {shown.map((v, i) => (
+          <div key={v.key} className="rs-yard-slot" style={{ animationDelay: `${i * 0.5}s` }}>
+            <span className="rs-yard-tag">{v.placa}</span>
+            <RodovarTruck kind={TRUCK_KINDS[(v.key.charCodeAt(0) + i) % TRUCK_KINDS.length]} colorIndex={i} night={night} />
+          </div>
+        ))}
+        {shown.length === 0 && <span className="rs-yard-empty">Nenhum veículo parado</span>}
+        {extra > 0 && <span className="rs-yard-more">+{extra}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function RoadScene({
   minutes,
   weather,
   highlight,
   workshop = [],
+  yard,
   fleet,
 }: {
   minutes: number;
@@ -150,6 +181,8 @@ export function RoadScene({
   fleet?: SceneFleetTruck[];
   highlight?: { protocol: string; label: string; tone: string; kindIndex: number; workshopKey?: string } | null;
   workshop?: SceneWorkshopVehicle[];
+  /** Veículos livres da frota (pátio). Sem a lista o pátio não aparece. */
+  yard?: SceneYardVehicle[];
 }) {
   const sky = useMemo(() => skyAt(minutes), [minutes]);
   const trucks = useMemo(() => (fleet ? fleetFromFreights(fleet) : FLEET), [fleet]);
@@ -266,6 +299,7 @@ export function RoadScene({
           </span>
         ))}
       </div>
+      {yard && <Yard vehicles={yard} night={night} />}
       <Workshop vehicles={workshop} focusKey={highlight?.workshopKey || ''} night={night} />
 
       {/* Rodovia */}

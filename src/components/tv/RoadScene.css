@@ -292,3 +292,17 @@
 /* Etiqueta do frete em cada caminhão da estrada (um caminhão por frete real) */
 .rs-fleet-tag{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;padding:.12em .55em;border-radius:99px;background:rgba(5,7,13,.78);border:1px solid var(--tone,#FFD400);color:var(--tone,#FFD400);font:800 clamp(9px,.62vw,13px)/1.2 'JetBrains Mono',Consolas,monospace;letter-spacing:.02em}
 .rs-vehicle--far .rs-fleet-tag{font-size:clamp(8px,.55vw,12px)}
+
+/* Pátio RODOVAR: veículos livres da frota, estacionados à esquerda */
+.rs-yard{position:absolute;left:3%;bottom:39%;z-index:1;width:clamp(210px,24vw,470px);height:32%;display:flex;flex-direction:column;justify-content:flex-end;filter:brightness(calc(1 - var(--dark) * .35))}
+.rs-yard-sign{position:absolute;left:0;top:-4%;display:inline-flex;align-items:center;gap:.5em;padding:.25em .7em .25em .3em;border-radius:8px;background:#0b0f17;border:2px solid #22c55e;color:#e2e8f0;font:900 clamp(9px,.85vw,17px)/1 Inter,Arial,sans-serif;letter-spacing:.12em;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.rs-yard-sign b{display:grid;place-items:center;width:1.6em;height:1.6em;border-radius:5px;background:#2563eb;color:#fff;letter-spacing:0}
+.rs-yard-sign em{font-style:normal;color:#4ade80;letter-spacing:.04em;font-weight:800}
+.is-night .rs-yard-sign{box-shadow:0 0 14px rgba(34,197,94,.45)}
+.rs-yard-lot{position:relative;height:70%;display:flex;align-items:flex-end;justify-content:space-around;gap:4%;padding:0 4% 6px;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#6b7280,#4b5563);border-top:3px solid #22c55e;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
+.rs-yard-lot::before{content:'';position:absolute;inset:8% 2% 0;background:repeating-linear-gradient(90deg,transparent 0 calc(33.3% - 3px),rgba(255,255,255,.7) calc(33.3% - 3px) 33.3%);opacity:.55;pointer-events:none}
+.rs-yard-slot{position:relative;z-index:1;flex:0 1 30%;display:flex;flex-direction:column;align-items:center;animation:rs-shop-enter 2.4s cubic-bezier(.2,.7,.3,1) both}
+.rs-yard-slot .rt-spin{animation:none}
+.rs-yard-tag{margin-bottom:3px;padding:.15em .5em;border-radius:5px;background:#f8fafc;border:1.5px solid #0f172a;color:#0f172a;font:800 clamp(7px,.62vw,12px)/1.2 'JetBrains Mono',Consolas,monospace;letter-spacing:.06em;white-space:nowrap}
+.rs-yard-empty{position:relative;z-index:1;align-self:center;color:#94a3b8;font:800 clamp(9px,.75vw,14px)/1 Inter,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.rs-yard-more{position:absolute;right:6px;top:8px;z-index:2;padding:.2em .55em;border-radius:99px;background:#22c55e;color:#052e16;font:900 clamp(8px,.66vw,13px)/1.2 Inter,Arial,sans-serif}

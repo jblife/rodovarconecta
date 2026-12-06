@@ -86,11 +86,12 @@ function FichaBar({ p }: { p: number }) {
   );
 }
 
+/** Contracheque (também chamado de holerite): o recibo de pagamento do mês. */
 function HoleritePill({ ok }: { ok: boolean }) {
   return ok ? (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold"><CheckCircle2 className="w-3 h-3" /> Holerite enviado</span>
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold"><CheckCircle2 className="w-3 h-3" /> Contracheque enviado</span>
   ) : (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold"><Clock className="w-3 h-3" /> Holerite pendente</span>
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold"><Clock className="w-3 h-3" /> Contracheque pendente</span>
   );
 }
 
@@ -208,7 +209,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
             <Kpi label="Férias" value={k.ferias} hint="em férias agora" dot="bg-sky-400" onClick={() => toggle('FERIAS')} active={filtro === 'FERIAS'} />
             <Kpi label="Afastados" value={k.afastados} hint="licença ou atestado" dot="bg-amber-400" onClick={() => toggle('AFASTADO')} active={filtro === 'AFASTADO'} />
             <Kpi label="Aniversários" value={k.aniversariantes} hint="neste mês" dot="bg-pink-400" onClick={() => toggle('ANIVERSARIO')} active={filtro === 'ANIVERSARIO'} />
-            <Kpi label={`Holerites ${comp}`} value={`${k.contrachequesMes}/${k.total}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
+            <Kpi label={`Contracheques ${comp}`} value={`${k.contrachequesMes}/${k.total}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
             <Kpi label="Fichas incompletas" value={k.cadastrosIncompletos} hint="faltam dados ou foto" dot="bg-orange-400" onClick={() => toggle('INCOMPLETO')} active={filtro === 'INCOMPLETO'} />
           </div>
         )}
@@ -264,7 +265,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               <span><b className="text-slate-800">{lista.length}</b> de {data.funcionarios.length} colaborador(es)</span>
               {filtrosExtras && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFD400]/25 text-slate-800 font-semibold">
-                  {filtro === 'ANIVERSARIO' ? 'Aniversariantes do mês' : filtro === 'INCOMPLETO' ? 'Fichas incompletas' : `Sem holerite ${comp}`}
+                  {filtro === 'ANIVERSARIO' ? 'Aniversariantes do mês' : filtro === 'INCOMPLETO' ? 'Fichas incompletas' : `Sem contracheque ${comp}`}
                   <button onClick={() => setFiltro('TODOS')} aria-label="Remover filtro"><X className="w-3 h-3" /></button>
                 </span>
               )}
@@ -295,7 +296,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
                             <span>{f.nome}</span>
                             {niver && <Cake className="w-3.5 h-3.5 mt-0.5 text-pink-500 shrink-0" aria-label="Aniversariante do mês" />}
                           </div>
-                          <div className="text-[13px] text-slate-500 truncate">{prettyLabel(f.cargo) || 'Cargo não informado'}</div>
+                          <div className="text-[13px] text-slate-500 line-clamp-2" title={prettyLabel(f.cargo)}>{prettyLabel(f.cargo) || 'Cargo não informado'}</div>
                         </div>
                         <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold ${STATUS_INFO[f.status].cls}`}>{STATUS_INFO[f.status].label}</span>
                       </div>
@@ -326,7 +327,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
                       <th className="text-left font-semibold px-3 py-2.5">Situação</th>
                       <th className="text-left font-semibold px-3 py-2.5">Tempo de casa</th>
                       <th className="text-left font-semibold px-3 py-2.5 w-36">Ficha</th>
-                      <th className="text-left font-semibold px-4 py-2.5">Holerite {comp}</th>
+                      <th className="text-left font-semibold px-4 py-2.5">Contracheque {comp}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -364,7 +365,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               <div className="mt-3 grid gap-2">
                 <button onClick={() => toggle('SEM_CC')} className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-left">
                   <span className="w-8 h-8 rounded-lg bg-[#FFD400]/25 text-slate-800 flex items-center justify-center"><FileText className="w-4 h-4" /></span>
-                  <span className="flex-1 min-w-0"><b className="block text-sm text-slate-900">{semHolerite ? `${semHolerite} holerite(s) a enviar` : 'Holerites em dia'}</b><span className="text-xs text-slate-500">Competência {comp}</span></span>
+                  <span className="flex-1 min-w-0"><b className="block text-sm text-slate-900">{semHolerite ? `${semHolerite} contracheque(s) a enviar` : 'Contracheques em dia'}</b><span className="text-xs text-slate-500">Competência {comp}</span></span>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>
                 <button onClick={() => toggle('INCOMPLETO')} className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-left">

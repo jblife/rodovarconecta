@@ -313,6 +313,32 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
     res.json({ ok: true, contracheques: e ? store.payslips.filter((p) => p.employeeId === e.id).sort((a, b) => b.competencia.localeCompare(a.competencia)) : [] });
   });
 
+  // Aniversariantes do mês para a Agenda: qualquer pessoa logada vê só nome, setor, cargo, dia/mês e a foto da conta.
+  // O ano de nascimento (idade) e o resto da ficha continuam só com o RH.
+  app.get('/api/rh/aniversariantes', requireApprovedSession, (req: any, res: any) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
+    const mesQ = String(req.query.mes || '');
+    const mes = /^(0[1-9]|1[0-2])$/.test(mesQ) ? mesQ : hoje.slice(5, 7);
+    const users = getUsers();
+    const me = mine(req.sessionUser as Employee);
+    const lista = store.employees
+      .filter((e) => e.status !== 'DESLIGADO' && /^\d{4}-\d{2}-\d{2}$/.test(e.nascimento || '') && e.nascimento!.slice(5, 7) === mes)
+      .map((e) => ({
+        id: e.id,
+        nome: e.nome,
+        setor: e.setor || '',
+        cargo: e.cargo || '',
+        unidade: e.unidade || '',
+        dia: Number(e.nascimento!.slice(8, 10)),
+        mes: Number(mes),
+        foto: accountPhotoOf(e, users) || '',
+        voce: !!me && me.id === e.id,
+      }))
+      .sort((a, b) => a.dia - b.dia || a.nome.localeCompare(b.nome, 'pt-BR'));
+    res.json({ ok: true, mes: Number(mes), hoje, aniversariantes: lista });
+  });
+
   // Arquivos (foto e PDF): RH, ou o próprio colaborador
   app.get('/api/rh/arquivos/:fileId', requireApprovedSession, (req: any, res: any) => {
     const u = req.sessionUser as Employee;
