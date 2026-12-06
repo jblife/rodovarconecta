@@ -20,6 +20,8 @@ export interface CorporateModalProps {
   closeOnBackdrop?: boolean;
   /** 'plus': janela grande (quase tela cheia), cabeçalho escuro premium e corpo com fundo suave. */
   variant?: 'default' | 'plus';
+  /** Substitui o espaçamento/fundo do corpo (ex.: janelas que cabem sem rolar). */
+  bodyClassName?: string;
 }
 
 const MAX_WIDTH_CLASSES: Record<string, string> = {
@@ -53,6 +55,7 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
   closeOnEsc = true,
   closeOnBackdrop = true,
   variant = 'default',
+  bodyClassName,
 }) => {
   const plus = variant === 'plus';
   const [showConfirmDiscard, setShowConfirmDiscard] = useState(false);
@@ -166,7 +169,7 @@ export const CorporateModal: React.FC<CorporateModalProps> = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className={`overflow-y-auto flex-1 min-h-0 relative text-slate-800 ${plus ? 'p-4 sm:p-7 bg-[#F4F6F9] text-[15px]' : 'p-4 sm:p-6 text-sm'}`}>
+        <div className={`overflow-y-auto flex-1 min-h-0 relative text-slate-800 ${bodyClassName ?? (plus ? 'p-4 sm:p-7 bg-[#F4F6F9] text-[15px]' : 'p-4 sm:p-6 text-sm')}`}>
           {children}
         </div>
 

@@ -115,3 +115,20 @@
 .fa-surface .fa-freight-card[data-saldo-alert="PENDENTE_SALDO"]{border:2px solid #ffd400;background:linear-gradient(160deg,#fffbeb,#ffffff 55%);box-shadow:0 4px 16px rgba(234,179,8,0.16)}
 .fa-surface .fa-freight-card[data-saldo-alert="PENDENTE_SALDO"]:hover{border-color:#d97706;box-shadow:0 8px 22px rgba(234,179,8,0.24)}
 
+
+/* Situação do frete em destaque no cartão (grande, legível e leve) */
+.fa-stage{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px 12px;margin:0 14px 10px;padding:12px 14px 14px;border-radius:14px;background:linear-gradient(135deg,var(--fa-tint,#f3f4f6),#fff 85%);border:1px solid var(--fa-border,#e5e7eb);box-shadow:inset 4px 0 0 var(--fa-accent,#475569)}
+.fa-stage-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--fa-accent,#475569);color:#fff;box-shadow:0 8px 18px -10px var(--fa-accent,#475569)}
+.fa-freight-card[data-tone=yellow] .fa-stage-icon{color:#080b0d;background:#ffd400}
+.fa-stage-text{display:grid;min-width:0}
+.fa-stage-text small{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6b7280}
+.fa-stage-text strong{font-size:16px;font-weight:800;line-height:1.25;color:#0f1419;letter-spacing:-.01em}
+.fa-stage-step{align-self:start;font-size:11.5px;font-weight:800;color:var(--fa-accent,#475569);background:#fff;border:1px solid var(--fa-border,#e5e7eb);border-radius:999px;padding:3px 9px;font-variant-numeric:tabular-nums}
+.fa-stage-bar{grid-column:1/-1;display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.fa-stage-bar i{height:5px;border-radius:99px;background:#e5e7eb}
+.fa-stage-bar i[data-on=true]{background:var(--fa-accent,#475569)}
+.fa-freight-card[data-tone=yellow] .fa-stage-bar i[data-on=true]{background:#e6b800}
+@media (max-width:480px){.fa-stage{margin-inline:12px}.fa-stage-text strong{font-size:15px}}
+.fa-thin-scroll{scrollbar-width:thin;scrollbar-color:#cbd2dc transparent}
+.fa-thin-scroll::-webkit-scrollbar{width:6px;height:6px}
+.fa-thin-scroll::-webkit-scrollbar-thumb{background:#cbd2dc;border-radius:99px}

@@ -1,3 +1,4 @@
+import { publishNotification } from './realtimeBus.ts';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import type {Express} from 'express';import {resolveDataRoot} from './dataRoot.ts';
 import {persistStateSnapshotToNeon,persistAgendaEventToNeon,deleteAgendaEventFromNeon} from '../../neon.ts';
 import {hasPagePermission,shouldUserReceiveNotification} from '../lib/permissions.ts';
@@ -29,7 +30,7 @@ export function registerAgenda(app:Express,guard:any,users:()=>any[]){
  const reminderTemplates=new Map<string,{e:any;title:string;key:string}>();
  const audienceCount=new Map<string,{at:number;n:number}>();
  const countAudience=(e:any)=>{const c=audienceCount.get(e.id);if(c&&Date.now()-c.at<60000)return c.n;const n=audience(e).length;audienceCount.set(e.id,{at:Date.now(),n});return n;};
- const pushNotif=(e:any,title:string,key:string,u:any)=>{const id='agenda:'+key+':'+u.id;if(hasNotif(id))return false;notifIds.add(id);state.notifications.push({id,recipientId:u.id,targetId:e.id,type:'agenda',title,subtitle:e.title,targetSection:'agenda',read:false,createdAtIso:new Date().toISOString(),timeLabel:'Agenda'});return true;};
+ const pushNotif=(e:any,title:string,key:string,u:any)=>{const id='agenda:'+key+':'+u.id;if(hasNotif(id))return false;notifIds.add(id);publishNotification(u.id);state.notifications.push({id,recipientId:u.id,targetId:e.id,type:'agenda',title,subtitle:e.title,targetSection:'agenda',read:false,createdAtIso:new Date().toISOString(),timeLabel:'Agenda'});return true;};
  const notify=(e:any,title:string,key:string)=>{audienceCount.delete(e.id);if(countAudience(e)>LAZY_AGENDA_AUDIENCE){reminderTemplates.set(key,{e,title,key});return;}for(const u of audience(e))pushNotif(e,title,key,u);};
  const materializeAgenda=(u:any)=>{let ch=false;for(const t of reminderTemplates.values()){if(t.e.cancelled||!state.events.includes(t.e)){reminderTemplates.delete(t.key);continue;}if(u.active&&u.approvalStatus==='APROVADO'&&hasPagePermission(u,'agenda')&&invited(t.e,u)&&pushNotif(t.e,t.title,t.key,u))ch=true;}return ch;};
  let lastReminderPass=0;

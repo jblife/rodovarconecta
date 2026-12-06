@@ -1,4 +1,5 @@
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
+import { publishFlowChange, publishNotification } from './realtimeBus.ts';
 import {
   computeFreightMargin,
   formatMargemIndice,
@@ -1104,6 +1105,7 @@ function applyFinancialAlertToRecipient(
         financialDeadlineMeta: recipientMeta,
       };
       serverNotifications.unshift(newNotif);
+      publishNotification(recipientUser.id);
       notifByDedupe.set(recipientUser.id + '|' + dedupeKey, newNotif);
       void persistNotificationToNeon(newNotif).catch(() => {});
       changed = true;
@@ -1706,6 +1708,7 @@ export function persistFreightAndSubDoc(
   writeJsonAtomically(getFreightDocPath(freight.id), freight);
   writeJsonAtomically(getFreightSubDocPath(freight.id), existingSub);
   for (const listener of financeListeners) listener(freight);
+  publishFlowChange();
   if (!options?.skipNeon) {
     void persistFreightToNeon(freight);
     void persistDocumentRowToNeon('freight_sub', freight.id, existingSub);
@@ -1847,6 +1850,7 @@ export function pushFreightNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 
@@ -1884,6 +1888,7 @@ export function pushDirectMessageNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 
@@ -1919,6 +1924,7 @@ export function pushPortalNotification(params: {
   serverNotifications.unshift(notif);
   pruneServerNotifications();
   saveNotifications();
+  publishNotification(notif.recipientId);
   void persistNotificationToNeon(notif).catch(() => {});
 }
 export function markDirectMessageNotificationsRead(recipientId: string, senderId: string): number {

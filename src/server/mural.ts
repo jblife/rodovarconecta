@@ -1,3 +1,4 @@
+import { publishNotification } from './realtimeBus.ts';
 import {registerPolls} from './muralPolls.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +26,7 @@ export function registerMural(app:Express,guard:any,db:any,save:()=>void,initial
  const fail=(res:any,status:number,error:string)=>res.status(status).json({error});
  const check=(req:any,res:any,next:any)=>hasPagePermission(req.sessionUser,'comunicados')?(res.setHeader('Cache-Control','no-store'),next()):fail(res,403,'Sem acesso ao Mural.');
  const get=(id:string)=>state.announcements.find((a:any)=>a.id===id);
- const notify=(a:any)=>{if(a.draft||a.archived)return;const existingIds=new Set(state.notifications.map((n:any)=>n.id));for(const u of db.users.filter((u:Employee)=>u.active&&u.approvalStatus==='APROVADO'&&visible(a,u)&&matchesSector(a.targetAudience,u))){const id='mural:'+a.id+':'+u.id;if(!existingIds.has(id))state.notifications.push({id,recipientId:u.id,targetId:a.id,publicationId:a.id,type:'comunicado',title:'Novo comunicado publicado',subtitle:a.title,read:false,timeLabel:'Mural',targetSection:'comunicados',createdAtIso:new Date().toISOString()});}trimMural();};
+ const notify=(a:any)=>{if(a.draft||a.archived)return;const existingIds=new Set(state.notifications.map((n:any)=>n.id));for(const u of db.users.filter((u:Employee)=>u.active&&u.approvalStatus==='APROVADO'&&visible(a,u)&&matchesSector(a.targetAudience,u))){const id='mural:'+a.id+':'+u.id;if(!existingIds.has(id)){publishNotification(u.id);}if(!existingIds.has(id))state.notifications.push({id,recipientId:u.id,targetId:a.id,publicationId:a.id,type:'comunicado',title:'Novo comunicado publicado',subtitle:a.title,read:false,timeLabel:'Mural',targetSection:'comunicados',createdAtIso:new Date().toISOString()});}trimMural();};
  const publicRecord=(a:any,u:Employee)=>{const copy=structuredClone(a);if(!publisher(u)){copy.readReceipts=copy.readReceipts.filter((r:any)=>r.userId===u.id);copy.readCount=a.readReceipts.length;delete copy.editHistory;delete copy.versions;}return copy;};
  const cleanFile=(input:any)=>{
   if(!input.dataUrl)return input.url&&/^\/(assets|uploads)\/[a-zA-Z0-9_./%() -]+$/.test(input.url)&&!input.url.includes('..')?{name:String(input.name).slice(0,160),size:String(input.size||''),type:String(input.type||''),url:input.url}:null;

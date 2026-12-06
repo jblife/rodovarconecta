@@ -99,7 +99,7 @@ export function registerProfileRoutes(app: Express, ctx: RouteContext): void {
       });
       if (!assetSaved) {
         res.status(500).json({
-          error: 'Falha ao persistir a imagem de perfil no banco de dados Neon. Tente novamente.',
+          error: 'Falha ao persistir a imagem de perfil no banco de dados. Tente novamente.',
           code: 'NEON_ASSET_SAVE_FAILED',
         });
         return;

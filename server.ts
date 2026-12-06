@@ -2519,7 +2519,7 @@ export function createExpressApp(): express.Express {
             neonConnected: false,
             quotaExceeded: true,
             error:
-              'Servidor ativo, mas o banco Neon PostgreSQL atingiu o limite de cota (HTTP 402). Atualize o plano no Neon ou configure uma nova DATABASE_URL na Vercel e no .env.',
+              'Servidor ativo, mas o banco de dados atingiu o limite de uso. Fale com o suporte de TI.',
             code: 'NEON_QUOTA_EXCEEDED',
           });
           return;
@@ -2532,7 +2532,7 @@ export function createExpressApp(): express.Express {
             quotaExceeded: false,
             error:
               diag.reason ||
-              'Banco de dados indisponível no momento. Verifique DATABASE_URL e a conexão com Neon PostgreSQL.',
+              'Banco de dados indisponível no momento. Tente de novo em instantes.',
             code: diag.errorCode || 'DATABASE_UNAVAILABLE',
           });
           return;
@@ -2543,7 +2543,7 @@ export function createExpressApp(): express.Express {
           neonConnected: true,
           quotaExceeded: false,
           error:
-            'Conectado ao Neon PostgreSQL, porém nenhum usuário cadastrado foi encontrado na tabela rodovar_users.',
+            'Banco de dados conectado, mas nenhum usuário cadastrado foi encontrado.',
           code: 'DATABASE_EMPTY_NO_USERS',
         });
         return;

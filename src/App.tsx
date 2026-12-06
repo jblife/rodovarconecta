@@ -201,6 +201,7 @@ import {
   apiDeleteCorporateDocument,
 } from './lib/serverApi';
 import { WelcomeBannerCarousel } from './components/WelcomeBannerCarousel';
+import { subscribeRealtime } from './lib/realtimeEvents';
 import {
   SharedReceiptDraft,
   getSavedSessionDraft,
@@ -1065,8 +1066,19 @@ export default function App() {
     }, economicMode ? 60000 : 20000);
     const onFocus = () => void loadConfigAndNotifs();
     window.addEventListener('focus', onFocus);
+    // Tempo real: o servidor avisa na hora em que nasce um aviso para esta pessoa
+    let rtTimer: number | undefined;
+    const onRealtime = () => {
+      window.clearTimeout(rtTimer);
+      rtTimer = window.setTimeout(() => void loadConfigAndNotifs(), 250);
+    };
+    const offNotif = subscribeRealtime('notificacao', onRealtime);
+    const offReady = subscribeRealtime('pronto', onRealtime);
     return () => {
       clearInterval(interval);
+      window.clearTimeout(rtTimer);
+      offNotif();
+      offReady();
       window.removeEventListener('focus', onFocus);
     };
   }, [isAuthenticated, economicMode]);
@@ -2602,7 +2614,7 @@ export default function App() {
       emitPortalToast({
         type: 'success',
         title: 'Colaborador atualizado',
-        message: `Alterações de ${updates.name || target?.name || 'colaborador'} salvas no Neon.`,
+        message: `Alterações de ${updates.name || target?.name || 'colaborador'} salvas.`,
       });
       return { ok: true };
     } catch (err) {

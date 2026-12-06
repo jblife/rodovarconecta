@@ -86,6 +86,10 @@ function FichaBar({ p }: { p: number }) {
   );
 }
 
+/** Diretoria e Financeiro não entram na lista de contracheques enviada pelo RH. */
+export const recebeContracheque = (f: Pick<RhEmployee, 'setor' | 'cargo' | 'status'>) =>
+  f.status !== 'DESLIGADO' && !/diretor|financeir/i.test(`${f.setor || ''} ${f.cargo || ''}`.normalize('NFD').replace(/[̀-ͯ]/g, ''));
+
 /** Contracheque (também chamado de holerite): o recibo de pagamento do mês. */
 function HoleritePill({ ok }: { ok: boolean }) {
   return ok ? (
@@ -136,7 +140,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
         if (['ATIVO', 'FERIAS', 'AFASTADO', 'DESLIGADO'].includes(filtro) && f.status !== filtro) return false;
         if (filtro === 'ANIVERSARIO' && (f.nascimento || '').slice(5, 7) !== mes) return false;
         if (filtro === 'INCOMPLETO' && f.completo >= 100) return false;
-        if (filtro === 'SEM_CC' && (f.status === 'DESLIGADO' || f.contracheques.some((c) => c.competencia === data.competenciaAtual))) return false;
+        if (filtro === 'SEM_CC' && (!recebeContracheque(f) || f.contracheques.some((c) => c.competencia === data.competenciaAtual))) return false;
         if (setor && f.setor !== setor) return false;
         if (unidade && f.unidade !== unidade) return false;
         if (!t) return true;
@@ -179,7 +183,9 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   const temFiltro = !!(q || setor || unidade || filtro !== 'TODOS');
   const limpar = () => { setQ(''); setSetor(''); setUnidade(''); setFiltro('TODOS'); };
   const holeriteOk = (f: RhEmployee) => !!data && f.contracheques.some((c) => c.competencia === data.competenciaAtual);
-  const semHolerite = k ? Math.max(0, k.total - k.contrachequesMes) : 0;
+  const ccLista = (data?.funcionarios || []).filter(recebeContracheque);
+  const ccFeitos = data ? ccLista.filter((f) => f.contracheques.some((c) => c.competencia === data.competenciaAtual)).length : 0;
+  const semHolerite = Math.max(0, ccLista.length - ccFeitos);
 
   return (
     <div className="space-y-4 pb-10">
@@ -209,7 +215,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
             <Kpi label="Férias" value={k.ferias} hint="em férias agora" dot="bg-sky-400" onClick={() => toggle('FERIAS')} active={filtro === 'FERIAS'} />
             <Kpi label="Afastados" value={k.afastados} hint="licença ou atestado" dot="bg-amber-400" onClick={() => toggle('AFASTADO')} active={filtro === 'AFASTADO'} />
             <Kpi label="Aniversários" value={k.aniversariantes} hint="neste mês" dot="bg-pink-400" onClick={() => toggle('ANIVERSARIO')} active={filtro === 'ANIVERSARIO'} />
-            <Kpi label={`Contracheques ${comp}`} value={`${k.contrachequesMes}/${k.total}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
+            <Kpi label={`Contracheques ${comp}`} value={`${ccFeitos}/${ccLista.length}`} hint={semHolerite ? `${semHolerite} a enviar` : 'todos enviados'} dot="bg-[#FFD400]" onClick={() => toggle('SEM_CC')} active={filtro === 'SEM_CC'} />
             <Kpi label="Fichas incompletas" value={k.cadastrosIncompletos} hint="faltam dados ou foto" dot="bg-orange-400" onClick={() => toggle('INCOMPLETO')} active={filtro === 'INCOMPLETO'} />
           </div>
         )}
@@ -310,7 +316,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
                           <div className="text-[10.5px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Ficha</div>
                           <FichaBar p={f.completo} />
                         </div>
-                        {f.status !== 'DESLIGADO' && <HoleritePill ok={holeriteOk(f)} />}
+                        {recebeContracheque(f) && <HoleritePill ok={holeriteOk(f)} />}
                       </div>
                     </button>
                   );
@@ -347,7 +353,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
                         <td className="px-3 py-2.5"><span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_INFO[f.status].cls}`}>{STATUS_INFO[f.status].label}</span></td>
                         <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{f.admissao ? tempoDeCasa(f.admissao) : CONTRATO_LABEL[f.contrato]}</td>
                         <td className="px-3 py-2.5"><FichaBar p={f.completo} /></td>
-                        <td className="px-4 py-2.5 whitespace-nowrap">{f.status !== 'DESLIGADO' ? <HoleritePill ok={holeriteOk(f)} /> : <span className="text-xs text-slate-400">—</span>}</td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">{recebeContracheque(f) ? <HoleritePill ok={holeriteOk(f)} /> : <span className="text-xs text-slate-400">—</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -637,7 +643,7 @@ function ContrachequesTab({ employee, competenciaAtual, onChanged }: { employee:
 
 function LoteModal({ data, onClose, onChanged }: { data: RhPainel; onClose: () => void; onChanged: () => void }) {
   const [comp, setComp] = useState(data.competenciaAtual);
-  const ativos = data.funcionarios.filter((f) => f.status !== 'DESLIGADO');
+  const ativos = data.funcionarios.filter(recebeContracheque);
   const feitos = ativos.filter((f) => f.contracheques.some((c) => c.competencia === comp)).length;
   return (
     <div className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden" onClick={onClose}>
@@ -646,7 +652,7 @@ function LoteModal({ data, onClose, onChanged }: { data: RhPainel; onClose: () =
           <div className="w-10 h-10 rounded-xl bg-[#FFD400] flex items-center justify-center"><FileText className="w-5 h-5" /></div>
           <div className="flex-1">
             <div className="text-white font-black">Contracheques do mês</div>
-            <div className="text-[11px] text-white/60">{feitos} de {ativos.length} enviados</div>
+            <div className="text-[11px] text-white/60">{feitos} de {ativos.length} enviados · Diretoria e Financeiro ficam fora da lista</div>
           </div>
           <input type="month" value={comp} onChange={(e) => setComp(e.target.value)} className="px-2 py-1.5 rounded-lg text-xs font-bold" />
           <button onClick={onClose} className="p-2 rounded-xl bg-white/10 text-white"><X className="w-4 h-4" /></button>
@@ -666,7 +672,7 @@ function LoteModal({ data, onClose, onChanged }: { data: RhPainel; onClose: () =
               </div>
             );
           })}
-          {!ativos.length && <p className="text-center text-sm text-slate-400 py-6">Nenhum colaborador ativo.</p>}
+          {!ativos.length && <p className="text-center text-sm text-slate-400 py-6">Nenhum colaborador na lista.</p>}
         </div>
       </div>
     </div>
