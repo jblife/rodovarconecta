@@ -2347,6 +2347,7 @@ function installAsyncErrorForwarding(app: express.Express): void {
 // Contexto compartilhado com os módulos de rotas em src/server/routes/ (divisão do server.ts).
 export function buildRouteContext() {
   return {
+    DATA_DIR,
     DEFAULT_AVATAR_FS_PATH,
     DUMMY_HASH_HEX,
     DUMMY_SALT_HEX,

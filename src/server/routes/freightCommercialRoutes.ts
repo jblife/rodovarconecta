@@ -1,5 +1,7 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
 import { firstInvalidDoc } from '../../lib/brDocs.ts';
+import { canonicalCustomer } from './customersRoutes.ts';
+import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
 import { isKnownUnitName } from './unitsRoutes.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
@@ -53,7 +55,10 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         return;
       }
     }
-    const cliente = String(body.cliente || '').trim();
+    // Cadastro único: liga ao cliente que já existe (nome oficial e CNPJ), sem criar outro
+    const canon = canonicalCustomer(String(body.cliente || '').trim(), String(body.clienteCnpj || '').trim(), getUnifiedFreightsSnapshot());
+    body.clienteCnpj = canon.clienteCnpj;
+    const cliente = canon.cliente.trim();
     const origemCidadeUf = String(body.origemCidadeUf || '').trim();
     const destinoCidadeUf = String(body.destinoCidadeUf || '').trim();
     const confirmAndSendToExpedicao = Boolean(body.confirmAndSendToExpedicao);

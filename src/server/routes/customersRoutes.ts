@@ -23,6 +23,10 @@ import crypto from 'node:crypto';
 import { WORKSHOP_LABEL, fleetWorkshopStatus, isWorkshopStatus, normalizePlate, occurrenceWorkshopStatus, type WorkshopItem } from '../../lib/tvWorkshop.ts';
 import { getSystemAssetFromNeon } from '../../../neon.ts';
 import { deliveryDayIso } from '../../lib/deliveryDate.ts';
+import { checkCustomer, companyKey, docKey, findDuplicatePairs, nameSimilarity, pairId } from '../../lib/customerIdentity.ts';
+import { canAccessComercialFreights } from '../../lib/permissions.ts';
+import { scheduleJsonFileWrite } from '../localJsonWriter.ts';
+import path from 'node:path';
 
 export const OPERATIONAL_LABEL: Record<string, string> = {
   NAO_ENVIADO: 'Em negociação',
@@ -61,41 +65,71 @@ export function canViewCustomers(u: Employee | null | undefined): boolean {
   return hasPagePermission(u, 'clientes');
 }
 
-function normName(v?: string) {
-  return String(v || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, ' ')
-    .trim();
-}
-const digits = (v?: string) => String(v || '').replace(/\D/g, '');
-const docOf = (f: Partial<UnifiedFreightRecord>) => {
-  const d = digits(f.clienteCnpj || (f as any).remetenteCnpjCpf);
-  return d.length >= 11 ? d : '';
-};
+const docOf = (f: Partial<UnifiedFreightRecord>) => docKey(f.clienteCnpj) || docKey((f as any).remetenteCnpjCpf);
 const dayOf = (f: Partial<UnifiedFreightRecord>) =>
   String(f.entregaComprovadaEm || f.dataColetaIso || f.createdAtIso || '').slice(0, 10);
 
-/** Agrupa os fretes por cliente: mesmo CNPJ = mesmo cliente; sem CNPJ, o nome liga ao CNPJ já conhecido. */
-export function groupFreightsByCustomer(freights: UnifiedFreightRecord[]): Map<string, UnifiedFreightRecord[]> {
+/** União de cadastros feita por uma pessoa (o "de" passa a fazer parte do "para"). Pode ser desfeita. */
+export interface CustomerMerge {
+  de: string;
+  para: string;
+  por: string;
+  em: string;
+  nomeDe?: string;
+  nomePara?: string;
+}
+
+const followMerges = (key: string, merges: CustomerMerge[]) => {
+  const to = new Map(merges.map((m) => [m.de, m.para]));
+  let k = key;
+  for (let i = 0; i < 10 && to.has(k); i++) k = to.get(k)!;
+  return k;
+};
+
+/**
+ * Agrupa os fretes por cliente: CNPJ/CPF válido = mesmo cliente; sem documento, o nome "limpo"
+ * (sem acento, pontuação e LTDA/S.A./ME...) liga ao documento já conhecido; uniões manuais por cima.
+ */
+export function groupFreightsByCustomer(freights: UnifiedFreightRecord[], merges: CustomerMerge[] = []): Map<string, UnifiedFreightRecord[]> {
   const docByName = new Map<string, string>();
   for (const f of freights) {
     const d = docOf(f);
-    const n = normName(f.cliente);
+    const n = companyKey(f.cliente);
     if (d && n && !docByName.has(n)) docByName.set(n, d);
   }
   const groups = new Map<string, UnifiedFreightRecord[]>();
   for (const f of freights) {
-    const n = normName(f.cliente);
+    const n = companyKey(f.cliente);
     if (!n && !docOf(f)) continue;
     const d = docOf(f) || docByName.get(n) || '';
-    const key = d ? `doc-${d}` : `nm-${n.toLowerCase().replace(/\s+/g, '-').slice(0, 80)}`;
+    const raw = d ? `doc-${d}` : `nm-${n.toLowerCase().replace(/\s+/g, '-').slice(0, 80)}`;
+    const key = followMerges(raw, merges);
     const list = groups.get(key);
     if (list) list.push(f);
     else groups.set(key, [f]);
   }
   return groups;
+}
+
+/** Carteira resumida (chave, nome e documento) para conferir duplicidade. */
+export function customerIdentities(groups: Map<string, UnifiedFreightRecord[]>) {
+  return [...groups].map(([key, list]) => {
+    const p = pickProfile(list);
+    const valid = list.filter((f) => f.situacaoOperacional !== 'CANCELADO');
+    const last = [...valid].sort(newestFirst)[0];
+    return {
+      key,
+      nome: p.nome,
+      doc: key.startsWith('doc-') ? key.slice(4) : docKey(p.cnpj),
+      cnpj: p.cnpj,
+      contato: p.contato,
+      telefone: p.telefone,
+      email: p.email,
+      endereco: p.endereco,
+      totalFretes: valid.length,
+      ultimaRota: last ? { origem: last.origemCidadeUf || '', destino: last.destinoCidadeUf || '', tipoCarga: last.tipoCarga || '', enderecoColeta: last.enderecoColeta || '', enderecoEntrega: last.enderecoEntrega || '', veiculo: (last as any).veiculoNecessario || '' } : null,
+    };
+  });
 }
 
 const newestFirst = (a: UnifiedFreightRecord, b: UnifiedFreightRecord) =>
@@ -264,7 +298,111 @@ function canhotosOf(freightId: string) {
 }
 
 export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
-  const { dbState, requireApprovedSession } = ctx;
+  const { dbState, requireApprovedSession, appendAuditLog, DATA_DIR } = ctx;
+  // Uniões de cadastro e pares marcados como "não são o mesmo cliente" (arquivo próprio em data/)
+  const idFile = DATA_DIR ? path.join(DATA_DIR, 'customer-identity.json') : '';
+  let idStore: { merges: CustomerMerge[]; distintos: string[] } = { merges: [], distintos: [] };
+  try {
+    const raw = JSON.parse(fs.readFileSync(idFile, 'utf8'));
+    idStore = { merges: Array.isArray(raw.merges) ? raw.merges : [], distintos: Array.isArray(raw.distintos) ? raw.distintos : [] };
+  } catch {
+    /* primeiro uso */
+  }
+  const saveIds = () => {
+    if (idFile) scheduleJsonFileWrite(idFile, () => idStore);
+  };
+  const groupsNow = () => groupFreightsByCustomer(getUnifiedFreightsSnapshot(), idStore.merges);
+  const idVersion = () => `${idStore.merges.length}.${idStore.distintos.length}.${idStore.merges.map((m) => m.de).join(',').length}`;
+  const canMerge = (u: Employee) =>
+    canViewCustomers(u) && (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA' || String(u.accessProfile || '').toUpperCase() === 'COMERCIAL');
+  // Quem cadastra frete (Comercial) ou vê a carteira pode consultar o cadastro único
+  const canLookup = (u: Employee) => canViewCustomers(u) || canAccessComercialFreights(u);
+
+  // Busca na carteira inteira (de todos os vendedores) para preencher o frete com o cadastro existente
+  app.get('/api/clientes-cadastro/busca', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canLookup(user)) return void res.status(403).json({ error: 'Sem permissão.' });
+    const q = String(req.query?.q || '').trim().slice(0, 80);
+    const qDigits = q.replace(/\D/g, '');
+    const qKey = companyKey(q);
+    const ids = customerIdentities(groupsNow());
+    const scored = ids
+      .map((c) => {
+        let s = 0;
+        if (qDigits.length >= 4 && c.doc.includes(qDigits)) s = 1;
+        else if (qKey && companyKey(c.nome).includes(qKey)) s = 0.95;
+        else if (qKey) s = nameSimilarity(q, c.nome);
+        return { c, s: q ? s : 0.5 };
+      })
+      .filter((x) => x.s >= (q ? 0.6 : 0))
+      .sort((a, b) => b.s - a.s || b.c.totalFretes - a.c.totalFretes)
+      .slice(0, 8)
+      .map((x) => x.c);
+    res.json({ ok: true, clientes: scored });
+  });
+
+  // Confere o cliente digitado: já existe? é filial? parece com outro? documento inválido?
+  app.post('/api/clientes-cadastro/verificar', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canLookup(user)) return void res.status(403).json({ error: 'Sem permissão.' });
+    const nome = String(req.body?.nome || '').slice(0, 140);
+    const doc = String(req.body?.cnpj || '').slice(0, 30);
+    const ignorar = new Set((Array.isArray(req.body?.ignorar) ? req.body.ignorar : []).map(String));
+    const carteira = customerIdentities(groupsNow()).filter((c) => !ignorar.has(c.key));
+    res.json({ ok: true, ...checkCustomer({ nome, doc }, carteira) });
+  });
+
+  // Possíveis duplicados já existentes na carteira
+  app.get('/api/clientes-cadastro/duplicados', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const user = req.sessionUser as Employee;
+    if (!canViewCustomers(user)) return void res.status(403).json({ error: 'Sem permissão para a página Clientes.' });
+    const pares = findDuplicatePairs(customerIdentities(groupsNow()), new Set(idStore.distintos));
+    res.json({ ok: true, podeUnir: canMerge(user), pares, unioes: idStore.merges });
+  });
+
+  // Unir: os fretes do cadastro "de" passam a aparecer no cadastro "para". Nenhum frete é alterado.
+  app.post('/api/clientes-cadastro/unir', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canMerge(user)) return void res.status(403).json({ error: 'Só Comercial, Diretoria ou Administração podem unir cadastros.' });
+    const de = String(req.body?.de || '');
+    const para = String(req.body?.para || '');
+    const groups = groupsNow();
+    if (!groups.has(de) || !groups.has(para) || de === para) return void res.status(400).json({ error: 'Escolha dois clientes diferentes da carteira.' });
+    const nomeDe = pickProfile(groups.get(de)!).nome;
+    const nomePara = pickProfile(groups.get(para)!).nome;
+    idStore.merges = idStore.merges.filter((m) => m.de !== de).map((m) => (m.para === de ? { ...m, para, nomePara } : m));
+    idStore.merges.push({ de, para, por: user.name, em: new Date().toISOString(), nomeDe, nomePara });
+    saveIds();
+    appendAuditLog(user.id, user.name, user.accessLevel, 'CLIENTES_UNIDOS', `Cadastro "${nomeDe}" unido a "${nomePara}".`, req.ip);
+    res.json({ ok: true });
+  });
+
+  // Desfazer uma união
+  app.post('/api/clientes-cadastro/separar', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canMerge(user)) return void res.status(403).json({ error: 'Só Comercial, Diretoria ou Administração podem desfazer uniões.' });
+    const de = String(req.body?.de || '');
+    const before = idStore.merges.length;
+    idStore.merges = idStore.merges.filter((m) => m.de !== de);
+    if (idStore.merges.length === before) return void res.status(404).json({ error: 'União não encontrada.' });
+    saveIds();
+    appendAuditLog(user.id, user.name, user.accessLevel, 'CLIENTES_SEPARADOS', `União do cadastro ${de} desfeita.`, req.ip);
+    res.json({ ok: true });
+  });
+
+  // "Não são o mesmo cliente": o par some da lista de possíveis duplicados
+  app.post('/api/clientes-cadastro/distintos', requireApprovedSession, (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canMerge(user)) return void res.status(403).json({ error: 'Sem permissão.' });
+    const id = pairId(String(req.body?.a || ''), String(req.body?.b || ''));
+    if (!idStore.distintos.includes(id)) idStore.distintos.push(id);
+    saveIds();
+    res.json({ ok: true });
+  });
+
   const covers = (): { key: string; dataUrl: string }[] => (Array.isArray((dbState as any).customerCovers) ? (dbState as any).customerCovers : []);
 
   app.get('/api/clientes', requireApprovedSession, (req: AuthenticatedRequest, res) => {
@@ -275,14 +413,14 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
       return;
     }
     const freights = getUnifiedFreightsSnapshot();
-    const version = versionOf(freights);
+    const version = `${versionOf(freights)}:${idVersion()}`;
     if (String(req.query?.versao || '') === version) {
       res.json({ ok: true, unchanged: true, version });
       return;
     }
     const showValues = canViewFinancialValuesAndStats(user);
     const coverKeys = new Set(covers().map((c) => c.key));
-    const customers = [...groupFreightsByCustomer(freights)].map(([key, list]) => buildCustomerCard(key, list, showValues, coverKeys));
+    const customers = [...groupFreightsByCustomer(freights, idStore.merges)].map(([key, list]) => buildCustomerCard(key, list, showValues, coverKeys));
     customers.sort((a, b) => b.ultimaAtividadeIso.localeCompare(a.ultimaAtividadeIso));
     res.json({ ok: true, version, showValues, customers, geradoEmIso: new Date().toISOString() });
   });
@@ -296,7 +434,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
       return;
     }
     const key = String(req.params.key || '');
-    const list = groupFreightsByCustomer(getUnifiedFreightsSnapshot()).get(key);
+    const list = groupsNow().get(key);
     if (!list) {
       res.status(404).json({ error: 'Cliente não encontrado.' });
       return;
@@ -489,7 +627,7 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
       res.sendStatus(403);
       return;
     }
-    const list = groupFreightsByCustomer(getUnifiedFreightsSnapshot()).get(String(req.params.key || ''));
+    const list = groupsNow().get(String(req.params.key || ''));
     const nome = list ? pickProfile(list).nome : '';
     const cover = covers().find((c) => c.key === customerCoverKey(nome));
     const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(cover?.dataUrl || ''));
@@ -502,4 +640,24 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
     res.setHeader('Cache-Control', 'private, max-age=600');
     res.send(Buffer.from(m[2], 'base64'));
   });
+}
+
+/**
+ * Na hora de salvar um frete: liga ao cadastro que já existe.
+ * - Documento já conhecido e nome parecido → usa o nome oficial do cadastro.
+ * - Sem documento, mas o nome limpo é exatamente o de um cliente com CNPJ → completa o CNPJ.
+ */
+export function canonicalCustomer(nome: string, doc: string, freights: UnifiedFreightRecord[]): { cliente: string; clienteCnpj: string; ligado: boolean } {
+  const ids = customerIdentities(groupFreightsByCustomer(freights));
+  const d = docKey(doc);
+  if (d) {
+    const same = ids.find((c) => c.doc === d);
+    if (same && same.nome && (!nome.trim() || nameSimilarity(nome, same.nome) >= 0.6)) return { cliente: same.nome, clienteCnpj: doc, ligado: true };
+    return { cliente: nome, clienteCnpj: doc, ligado: !!same };
+  }
+  if (doc.replace(/\D/g, '')) return { cliente: nome, clienteCnpj: doc, ligado: false };
+  const k = companyKey(nome);
+  const exact = k ? ids.find((c) => c.doc && companyKey(c.nome) === k) : undefined;
+  if (exact) return { cliente: exact.nome, clienteCnpj: exact.cnpj, ligado: true };
+  return { cliente: nome, clienteCnpj: doc, ligado: false };
 }

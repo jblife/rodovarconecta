@@ -1,4 +1,6 @@
 import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { CustomerCheckBanner, directoryToMemory, useCustomerCheck, useCustomerDirectory } from './comercial/CustomerIdentityGuard';
+import { companyKey } from '../lib/customerIdentity';
 import { monStageLabel } from '../lib/freightJourney';
 import { FreightJourneyCard } from './FreightJourneyCard';
 import { ViagemBadge } from './viagens/ViagemBadge';
@@ -462,6 +464,8 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
   // Client & CNPJ Autocomplete State (Requirement 1)
   const [showClientSuggestions, setShowClientSuggestions] = useState(false);
+  // Cadastro único: carteira inteira da empresa + conferência de duplicidade enquanto digita
+  const [notSameKeys, setNotSameKeys] = useState<string[]>([]);
   const clientInputRef = useRef<HTMLInputElement | null>(null);
 
   // Memória local do cadastro (clientes já atendidos e preferências do funcionário)
@@ -494,20 +498,6 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
           veiculoNecessario: f.veiculoNecessario || '',
         });
       }
-    }
-    const defaults = [
-      { cliente: 'AMBEV S.A.', cnpj: '56.222.126/0001-92', contato: 'Central de Cargas / (11) 98765-4321' },
-      { cliente: 'NESTLÉ BRASIL LTDA', cnpj: '60.409.075/0001-52', contato: 'Coord. Logística SP' },
-      { cliente: 'BRF S.A.', cnpj: '01.838.723/0001-27', contato: 'Despacho e Frota' },
-      { cliente: 'SUZANO S.A.', cnpj: '16.404.287/0001-55', contato: 'Recepção Florestal' },
-      { cliente: 'CARGILL AGRÍCOLA S.A.', cnpj: '60.498.706/0001-57', contato: 'Mesa de Fretes' },
-      { cliente: 'MONDELEZ BRASIL LTDA', cnpj: '33.033.028/0001-84', contato: 'Torre de Controle' },
-      { cliente: 'VOTORANTIM CIMENTOS S.A.', cnpj: '01.637.895/0001-32', contato: 'Expedição Industrial' },
-      { cliente: 'KLABIN S.A.', cnpj: '89.637.490/0001-45', contato: 'Logística de Bobinas' },
-    ];
-    for (const def of defaults) {
-      const key = normalizeClientKey(def.cliente);
-      if (!map.has(key)) map.set(key, def);
     }
     return Array.from(map.values());
   }, [items, clientMemory]);
@@ -577,17 +567,30 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     setClientMemory(loadClientMemory(currentUser.id));
   };
 
+  const directory = useCustomerDirectory(formState.cliente, isFormOpen && showClientSuggestions);
+  const customerCheck = useCustomerCheck(formState.cliente, formState.clienteCnpj, notSameKeys, isFormOpen);
+  useEffect(() => {
+    if (isFormOpen) setNotSameKeys([]);
+  }, [isFormOpen]);
+
   const filteredClientSuggestions = useMemo(() => {
+    // Primeiro a carteira da empresa (todos os vendedores); depois a memória deste aparelho
     const q = formState.cliente.trim().toLowerCase();
-    if (!q) return existingClients.slice(0, 6);
-    return existingClients
-      .filter(
-        (c) =>
-          c.cliente.toLowerCase().includes(q) ||
-          c.cnpj.replace(/\D/g, '').includes(q.replace(/\D/g, ''))
-      )
-      .slice(0, 6);
-  }, [existingClients, formState.cliente]);
+    const seen = new Set<string>();
+    const out: CommercialClientMemory[] = [];
+    const push = (c: CommercialClientMemory) => {
+      const k = c.cnpj.replace(/\D/g, '') || companyKey(c.cliente);
+      if (!k || seen.has(k) || seen.has(companyKey(c.cliente))) return;
+      seen.add(k);
+      seen.add(companyKey(c.cliente));
+      out.push(c);
+    };
+    directory.forEach((c) => push(directoryToMemory(c)));
+    existingClients
+      .filter((c) => !q || c.cliente.toLowerCase().includes(q) || (q.replace(/\D/g, '') && c.cnpj.replace(/\D/g, '').includes(q.replace(/\D/g, ''))))
+      .forEach(push);
+    return out.slice(0, 8);
+  }, [directory, existingClients, formState.cliente]);
 
   // Send to Expedição Modal (for drafts already saved)
   const [sendModalFreight, setSendModalFreight] = useState<UnifiedFreightRecord | null>(null);
@@ -1004,6 +1007,15 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
     if (!formState.cliente.trim() || !formState.origemCidadeUf.trim() || !formState.destinoCidadeUf.trim()) {
       reportFormError('Preencha Cliente, Origem (Cidade/UF) e Destino (Cidade/UF).');
+      return;
+    }
+    // Cadastro único: não deixa criar cliente repetido sem a pessoa escolher
+    if (!editingFreight && customerCheck.result?.status === 'POSSIVEL_DUPLICADO') {
+      reportFormError(`Este cliente parece já existir (${customerCheck.result.candidatos.map((c) => c.nome).join(', ')}). Toque em "É este" ou em "Não, é outro cliente" antes de salvar.`);
+      return;
+    }
+    if (customerCheck.result?.status === 'DOC_INVALIDO') {
+      reportFormError('O CPF/CNPJ do cliente está inválido. Corrija ou deixe em branco.');
       return;
     }
 
@@ -2494,6 +2506,17 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
                 </div>
               </div>
+              <CustomerCheckBanner
+                loading={customerCheck.loading}
+                result={customerCheck.result}
+                currentName={formState.cliente}
+                currentCnpj={formState.clienteCnpj}
+                onUse={(c) => {
+                  applyClientMemory(directoryToMemory(c));
+                  setFormState((s) => ({ ...s, cliente: c.nome, clienteCnpj: c.cnpj || s.clienteCnpj }));
+                }}
+                onNotSame={(keys) => setNotSameKeys((k) => [...new Set([...k, ...keys])])}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>

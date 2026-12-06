@@ -31,6 +31,7 @@ import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
 import { buildLocationMapUrl } from '../lib/locationMap';
 import { CarrierBrandLogo } from '../lib/carrierLogos';
 import './ClientesView.css';
+import { CustomerDuplicatesPanel } from './clientes/CustomerDuplicatesPanel';
 
 /* ------------------------------------------------------------------ tipos */
 interface FreightRow {
@@ -666,6 +667,7 @@ export function ClientesView(_props: { currentUser: Employee }) {
         ))}
       </div>
 
+      <CustomerDuplicatesPanel version={version} onChanged={() => void load(true)} />
       {error && <div className="cv-alert"><AlertTriangle size={16} /> {error}</div>}
 
       {loading ? (
