@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, LocateFixed, Loader2, MessageCircle, RefreshCw, Unlink, X } from 'lucide-react';
 import { getAuthHeaders } from '../lib/serverApi';
+import { useShareOrigin } from '../lib/secureLink';
 import { TrackingMap, type LatLng } from './tracking/TrackingMap';
 
 interface Ping { lat: number; lng: number; em: string; ip?: string; aparelho?: string; endereco?: string; precisaoM?: number | null; velocidadeKmh?: number | null }
@@ -53,7 +54,8 @@ export function DriverGpsButton({ freightId, protocol, className, compact }: { f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, st?.path]);
 
-  const url = st?.path ? `${window.location.origin}${st.path}` : '';
+  const share = useShareOrigin();
+  const url = st?.path ? `${share.origin}${st.path}` : '';
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -93,6 +95,7 @@ export function DriverGpsButton({ freightId, protocol, className, compact }: { f
               <div>
                 <h3 className="text-sm font-extrabold text-[#15191D] flex items-center gap-1.5"><LocateFixed size={16} /> GPS do motorista · {protocol}</h3>
                 <p className="text-[11px] text-gray-500 mt-0.5">Envie o link ao motorista. Ao abrir e permitir, a posição dele aparece aqui e no rastreio do cliente. Use o link https (com cadeado).</p>
+                {!share.secure && <p className="text-[11px] font-bold text-amber-700 mt-1">Atenção: o endereço https do túnel ainda não foi detectado. Abra o portal uma vez pelo link https para o sistema aprender.</p>}
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar"><X className="w-5 h-5 text-gray-400" /></button>
             </div>

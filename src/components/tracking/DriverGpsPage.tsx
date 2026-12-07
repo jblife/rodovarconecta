@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, LocateFixed, MapPin, PauseCircle, ShieldCheck, Smartphone, TriangleAlert, Truck, Wifi } from 'lucide-react';
 import { TrackingMap, type LatLng } from './TrackingMap';
+import { fetchSecureOrigin } from '../../lib/secureLink';
 import './DriverGpsPage.css';
 
 interface Info {
@@ -37,7 +38,13 @@ export default function DriverGpsPage({ token }: { token: string }) {
     meta.name = 'robots';
     meta.content = 'noindex, nofollow';
     document.head.appendChild(meta);
-    if (!window.isSecureContext) setPhase('insecure');
+    if (!window.isSecureContext) {
+      setPhase('insecure');
+      // Aberto pelo IP da rede (http): leva para o mesmo link no endereço com cadeado
+      void fetchSecureOrigin().then((o) => {
+        if (o && o !== window.location.origin) window.location.replace(`${o}${window.location.pathname}${window.location.search}`);
+      });
+    }
     else if (!('geolocation' in navigator)) setPhase('unsupported');
     fetch(api, { cache: 'no-store' })
       .then(async (r) => {

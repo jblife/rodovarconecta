@@ -90,6 +90,7 @@ import { registerManagerOffice } from './src/server/managerOffice.ts';
 import { registerPublicTracking } from './src/server/publicTracking.ts';
 import { setRodovinhoGps } from './src/server/rodovinho.ts';
 import { registerDriverGps } from './src/server/driverGps.ts';
+import { registerPublicBaseUrl } from './src/server/publicBaseUrl.ts';
 import { registerRhPeople } from './src/server/rhPeople.ts';
 import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
@@ -2432,6 +2433,8 @@ export function createExpressApp(): express.Express {
           ? Number(trustProxyRaw)
           : trustProxyRaw;
   app.set('trust proxy', trustProxySetting);
+  // Endereço https público (túnel) para os links do motorista e do cliente
+  registerPublicBaseUrl(app);
 
   const installNeonWriteFlush = (req: Request, res: Response, next: NextFunction) => {
     if (
@@ -2569,6 +2572,7 @@ export function createExpressApp(): express.Express {
       // Fotos das notícias do Radar RODOVAR (conteúdo público de notícias, sem dado da empresa)
       (isReadOnlyMethod && /^\/noticias\/imagem\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(req.path)) ||
       // Rastreio público do frete (link enviado ao cliente; só campos seguros)
+      (isReadOnlyMethod && req.path === '/publico/endereco-seguro') ||
       (isReadOnlyMethod && /^\/publico\/rastreio\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||
       // Link do motorista: ele autoriza e envia a localização do GPS (sem login, só com o link)
       (isReadOnlyMethod && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||

@@ -485,6 +485,8 @@ export interface FreightRecord {
   pagamentoPaiId?: string;
   /** Parte do pagamento separado (ex.: 2 de 3 — Entrega adicional 1). */
   pagamentoParte?: { numero: number; total: number; label: string; cidadeUf?: string };
+  /** Pagamento de chapa, ajudante ou munk programado no MONITORA 2XR (gerado quando o frete fica Entregue). */
+  pagamentoApoio?: { tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'EQUIPE'; label: string; favorecido: string };
   /** Viagem consolidada (VG-001) da qual o frete faz parte. */
   viagemProtocolo?: string;
   /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */

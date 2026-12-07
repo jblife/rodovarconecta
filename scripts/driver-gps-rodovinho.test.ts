@@ -110,3 +110,15 @@ test('Rodovinho: bom dia do Natal parabeniza e puxa conversa marcando alguém', 
   assert.equal(m.mentionIds.length, 1);
   assert.match(m.content, /@Rodovinho/);
 });
+
+// ---------------------------------------------------------------- Endereço seguro (https)
+test('Endereço seguro: aprende o https do túnel e ignora IP da rede/localhost', async () => {
+  const { httpsOriginOf, isPrivateHost } = await import('../src/server/publicBaseUrl');
+  assert.equal(httpsOriginOf({ headers: { host: 'abc-def.trycloudflare.com', 'cf-ray': 'x' } } as any), 'https://abc-def.trycloudflare.com');
+  assert.equal(httpsOriginOf({ headers: { host: 'portal.rodovar.com.br', 'x-forwarded-proto': 'https' } } as any), 'https://portal.rodovar.com.br');
+  assert.equal(httpsOriginOf({ headers: { host: '192.168.100.62:3001' } } as any), '');
+  assert.equal(httpsOriginOf({ headers: { host: 'localhost:3001', 'x-forwarded-proto': 'https' } } as any), '');
+  assert.equal(httpsOriginOf({ headers: { host: 'portal.rodovar.com.br' } } as any), '', 'http puro não conta');
+  assert.ok(isPrivateHost('192.168.0.5:3001'));
+  assert.ok(!isPrivateHost('x.trycloudflare.com'));
+});

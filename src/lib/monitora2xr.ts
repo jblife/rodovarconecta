@@ -5,6 +5,17 @@ export type ProgTipo = 'chapa' | 'munk';
 export type ProgStatus = 'SOLICITAR' | 'AGENDADO' | 'CONFIRMADO' | 'CONCLUIDO' | 'CANCELADO';
 export type ProgLocal = 'COLETA' | 'ENTREGA';
 export type Prioridade = 'NORMAL' | 'ALTA' | 'URGENTE';
+/** Chapa + ajudantes: uma pessoa recebe por todos, ou cada um recebe o seu valor. */
+export type PagamentoModo = 'UM_RECEBE' | 'CADA_UM';
+export type FuncaoApoio = 'CHAPA' | 'AJUDANTE';
+
+export interface RecebedorApoio {
+  id: string;
+  nome: string;
+  funcao: FuncaoApoio;
+  valorCentavos: number;
+  pix?: string;
+}
 
 export interface ProgItem {
   status: ProgStatus;
@@ -16,6 +27,15 @@ export interface ProgItem {
   contato?: string;
   valorCentavos?: number;
   obs?: string;
+  /** Chapa: quantidade de ajudantes e valor de cada chapa/ajudante. */
+  ajudantes?: number;
+  valorChapaCentavos?: number;
+  valorAjudanteCentavos?: number;
+  /** Quem recebe: uma pessoa por todos (padrão) ou cada um separado. */
+  pagamentoModo?: PagamentoModo;
+  recebedorNome?: string;
+  recebedorPix?: string;
+  recebedores?: RecebedorApoio[];
   atualizadoEm: string;
   atualizadoPor: string;
 }
@@ -130,18 +150,85 @@ export function sanitizeProg(body: any, actorName: string, nowFormatted: string)
   }
   if ((status === 'AGENDADO' || status === 'CONFIRMADO') && !quandoIso) return { error: 'Informe a data e a hora combinadas.' };
   const txt = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n) || undefined;
-  const qtd = Math.round(Number(body?.quantidade) || 0);
-  const val = Math.round(Number(body?.valorCentavos) || 0);
+  const int = (v: unknown, max: number) => Math.min(Math.max(Math.round(Number(v) || 0), 0), max);
+  const money = (v: unknown) => int(v, 100_000_000);
+  const qtd = int(body?.quantidade, 99);
+  const ajudantes = int(body?.ajudantes, 99);
+  const valorChapaCentavos = money(body?.valorChapaCentavos);
+  const valorAjudanteCentavos = money(body?.valorAjudanteCentavos);
+  const pagamentoModo: PagamentoModo = body?.pagamentoModo === 'CADA_UM' ? 'CADA_UM' : 'UM_RECEBE';
+  let recebedores: RecebedorApoio[] | undefined;
+  let val = money(body?.valorCentavos);
+  if (pagamentoModo === 'CADA_UM') {
+    const list = Array.isArray(body?.recebedores) ? body.recebedores.slice(0, 30) : [];
+    recebedores = list
+      .map((r: any, i: number) => ({
+        id: String(r?.id || `r${i + 1}`).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || `r${i + 1}`,
+        nome: String(r?.nome ?? '').trim().slice(0, 80),
+        funcao: (r?.funcao === 'AJUDANTE' ? 'AJUDANTE' : 'CHAPA') as FuncaoApoio,
+        valorCentavos: money(r?.valorCentavos),
+        pix: txt(r?.pix, 120),
+      }))
+      .filter((r: RecebedorApoio) => r.nome.length >= 2 && r.valorCentavos > 0);
+    const ids = new Set<string>();
+    recebedores!.forEach((r, i) => { if (ids.has(r.id)) r.id = `${r.id}-${i + 1}`; ids.add(r.id); });
+    if (!recebedores!.length) return { error: 'Cada um recebe separado: informe o nome e o valor de cada pessoa.' };
+    val = recebedores!.reduce((a, r) => a + r.valorCentavos, 0);
+  } else if (!val) {
+    val = qtd * valorChapaCentavos + ajudantes * valorAjudanteCentavos;
+  }
   return {
     status,
     local,
     quandoIso,
-    quantidade: qtd > 0 ? Math.min(qtd, 99) : undefined,
+    quantidade: qtd > 0 ? qtd : undefined,
     fornecedor: txt(body?.fornecedor, 120),
     contato: txt(body?.contato, 60),
     valorCentavos: val > 0 ? val : undefined,
     obs: txt(body?.obs, 400),
+    ajudantes: ajudantes > 0 ? ajudantes : undefined,
+    valorChapaCentavos: valorChapaCentavos > 0 ? valorChapaCentavos : undefined,
+    valorAjudanteCentavos: valorAjudanteCentavos > 0 ? valorAjudanteCentavos : undefined,
+    pagamentoModo,
+    recebedorNome: pagamentoModo === 'UM_RECEBE' ? txt(body?.recebedorNome, 80) : undefined,
+    recebedorPix: pagamentoModo === 'UM_RECEBE' ? txt(body?.recebedorPix, 120) : undefined,
+    recebedores,
     atualizadoEm: nowFormatted,
     atualizadoPor: actorName,
   };
+}
+
+export interface ApoioPaymentLeg {
+  key: string;
+  tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'EQUIPE';
+  label: string;
+  favorecido: string;
+  pix?: string;
+  cents: number;
+}
+
+/**
+ * Pagamentos separados de chapa, ajudantes e munk programados no MONITORA 2XR.
+ * Cada um vira um pagamento no Financeiro (quem chama decide o momento: só depois de Entregue).
+ */
+export function apoioPaymentLegs(mon?: FreightMonitora): ApoioPaymentLeg[] {
+  const out: ApoioPaymentLeg[] = [];
+  const chapa = mon?.chapa;
+  if (chapa && chapa.status !== 'CANCELADO') {
+    if (chapa.pagamentoModo === 'CADA_UM' && chapa.recebedores?.length) {
+      for (const r of chapa.recebedores) {
+        if (r.valorCentavos > 0) out.push({ key: `chapa-${r.id}`, tipo: r.funcao, label: `${r.funcao === 'AJUDANTE' ? 'Ajudante' : 'Chapa'} · ${r.nome}`, favorecido: r.nome, pix: r.pix, cents: r.valorCentavos });
+      }
+    } else if (Number(chapa.valorCentavos) > 0) {
+      const partes = [chapa.quantidade ? `${chapa.quantidade} chapa(s)` : 'Chapa', chapa.ajudantes ? `${chapa.ajudantes} ajudante(s)` : ''].filter(Boolean).join(' + ');
+      const nome = chapa.recebedorNome || chapa.fornecedor || 'Chapa';
+      out.push({ key: 'chapa', tipo: chapa.ajudantes ? 'EQUIPE' : 'CHAPA', label: `${partes} · recebe ${nome}`, favorecido: nome, pix: chapa.recebedorPix, cents: Number(chapa.valorCentavos) });
+    }
+  }
+  const munk = mon?.munk;
+  if (munk && munk.status !== 'CANCELADO' && Number(munk.valorCentavos) > 0) {
+    const nome = munk.recebedorNome || munk.fornecedor || 'Munk';
+    out.push({ key: 'munk', tipo: 'MUNK', label: `Munk · ${nome}`, favorecido: nome, pix: munk.recebedorPix, cents: Number(munk.valorCentavos) });
+  }
+  return out;
 }
