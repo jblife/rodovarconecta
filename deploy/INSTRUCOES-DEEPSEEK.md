@@ -42,11 +42,11 @@ getent hosts "$DOMINIO"; curl -fsS https://api.ipify.org; echo
 ```bash
 sudo apt-get update -y && sudo apt-get install -y git
 cd ~ && rm -rf rodovar-instalacao
-git clone --depth 1 --branch visual/painel-tv-cena-premium https://github.com/jblife/rodovarconecta.git rodovar-instalacao
+git clone --depth 1 --branch main https://github.com/jblife/rodovarconecta.git rodovar-instalacao
 cd rodovar-instalacao && git log --oneline -1
 ```
 **Resultado esperado:** uma linha com o código da versão (ex.: `a1b2c3d ...`). Informe esse código no relatório final.
-> Se o dono do sistema informar outra versão (por exemplo a branch `main` ou um código de versão), use `--branch` com o nome informado.
+> Se o dono do sistema informar outra versão (outra branch ou um código de versão), use `--branch` com o nome informado.
 
 ## Passo 2 — Enviar e conferir o pacote de dados
 
