@@ -183,7 +183,7 @@ export function AdminBranchesPanel() {
 
   return (
     <div className="space-y-4">
-      <section className="relative overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.2),transparent_45%),linear-gradient(120deg,#07090c,#151b24)] p-5 text-white">
+      <section className="rv-photo-frame rv-frame-building relative overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.2),transparent_45%),linear-gradient(120deg,#07090c,#151b24)] p-5 text-white">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="w-12 h-12 rounded-2xl bg-[#FFD400] text-slate-950 grid place-items-center"><Building2 className="w-6 h-6" /></span>

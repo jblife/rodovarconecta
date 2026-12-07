@@ -1,4 +1,5 @@
 import { findUnit } from './operationalUnits';
+import { findCarrierGroup } from './carrierGroups';
 import { ActiveCarrierBrand, CarrierBrand, OperationalUnit, UnifiedFreightRecord } from '../types';
 import { getCarrierLogoPngDataUrl } from './carrierLogos';
 import { formatCurrencyBRL } from './freightDatabase';
@@ -116,6 +117,18 @@ export function getCompanyBrandInfo(
       unitLabel,
       primaryColor: [30, 41, 59],
       accentColor: [148, 163, 184],
+    };
+  }
+
+  // Grupos cadastrados na Administração usam os próprios dados
+  const custom = brand && brand !== 'RODOVAR' ? findCarrierGroup(brand) : undefined;
+  if (custom) {
+    return {
+      legalName: custom.razaoSocial || custom.rotulo || custom.nome,
+      cnpj: custom.cnpj ? `CNPJ ${custom.cnpj}` : '',
+      unitLabel,
+      primaryColor: [17, 24, 39],
+      accentColor: [250, 204, 21],
     };
   }
 

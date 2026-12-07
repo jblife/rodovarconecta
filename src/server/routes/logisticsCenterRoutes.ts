@@ -515,7 +515,8 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     }
     const occ = occupancy(v.unidade);
     const avr = lcLayout(v.unidade).find((z) => z.tipo === 'AVARIAS')!.posicoes;
-    v.endereco = avr.find((p) => (occ[p] || 0) < 4) || avr[0];
+    // Cada avaria ganha o seu quadrado (o mapa cresce sozinho quando passam de 4).
+    v.endereco = avr.find((p) => !occ[p]) || avr.find((p) => (occ[p] || 0) < 4) || avr[0];
     v.status = 'AVARIADO';
     v.avaria = desc;
     v.eventos.push(ev(u, 'AVARIA', `Avaria registrada: ${desc}. Movido para ${v.endereco}.`, photos.ids));

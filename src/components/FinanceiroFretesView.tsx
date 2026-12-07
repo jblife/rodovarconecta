@@ -34,6 +34,8 @@ import {
   UserCheck,
   WifiOff,
   X,
+  CalendarDays,
+  Building2,
 } from 'lucide-react';
 import {
   CarrierBrand,
@@ -68,6 +70,7 @@ import {
   apiDeletePaymentFreight,
   apiFetchFreightsList,
   apiUploadFreightAttachment,
+  apiDeleteFreightAttachment,
   getAuthHeaders,
 } from '../lib/serverApi';
 import { FREIGHTS_UPDATED_EVENT, invalidateFreightQueriesAfterMutation } from '../lib/freightQueryCache';
@@ -84,6 +87,9 @@ import { ReceberComprovanteModal } from './ReceberComprovanteModal';
 import { BankCombobox } from './BankCombobox';
 import { emitPortalToast, inferToastTypeFromMessage } from './ui/GlobalToastViewport';
 import { isValidBank } from '../data/brazilianBanks';
+import { useCarrierGroups } from '../lib/carrierGroups';
+import { MonthlyPaymentRecords } from './financeiro/MonthlyPaymentRecords';
+import { UnitExpensesPanel } from './financeiro/UnitExpensesPanel';
 import {
   CARRIER_BRANDS,
   CarrierBrandLogo,
@@ -549,6 +555,9 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   };
   // Operational Loading Sheet fields
   const [empresaMarca, setEmpresaMarca] = useState<CarrierBrand>('RODOVAR');
+  const { groups: financeCarrierGroups } = useCarrierGroups();
+  const [showMonthlyRecords, setShowMonthlyRecords] = useState(false);
+  const [showUnitExpenses, setShowUnitExpenses] = useState(false);
   const [unidadeOperacional, setUnidadeOperacional] = useState<OperationalUnit>('BA - Salvador');
   const [dataCarregamento, setDataCarregamento] = useState('27/10/2026');
   const [comercialResponsavel, setComercialResponsavel] = useState('Jeise / César');
@@ -1506,6 +1515,30 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     }
   };
 
+  const [removingCanhotoId, setRemovingCanhotoId] = useState<string | null>(null);
+  const handleRemoveCanhoto = async (freight: FreightRecord) => {
+    const doc = freight.docs.comprovanteEntrega;
+    if (!doc || removingCanhotoId) return;
+    if (!window.confirm(`Remover o canhoto "${doc.fileName}" do frete ${freight.code}? Use quando o arquivo enviado estiver errado.`)) return;
+    setRemovingCanhotoId(freight.id);
+    try {
+      const res = await fetch(`/api/pagamentos/fretes/${encodeURIComponent(freight.id)}/canhoto`, { method: 'DELETE', credentials: 'include', headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Não foi possível remover o canhoto.');
+      if (doc.id && !doc.id.startsWith('canhoto-')) void apiDeleteFreightAttachment(freight.id, doc.id).catch(() => null);
+      const updated: FreightRecord = data.freight || { ...freight, docs: { ...freight.docs, comprovanteEntrega: undefined } };
+      onUpdateFreight(updated, `Canhoto (${doc.fileName}) removido do frete ${freight.code}.`);
+      setSelectedOrderDetails((prev) => (prev && prev.id === updated.id ? updated : prev));
+      triggerToast(`Canhoto removido (${freight.code})`, 'Anexe o arquivo correto quando quiser.');
+      await fetchServerPaymentData();
+      void invalidateFreightQueriesAfterMutation(currentUser.id);
+    } catch (err) {
+      triggerToast('Canhoto', (err as Error).message);
+    } finally {
+      setRemovingCanhotoId(null);
+    }
+  };
+
   const openDeleteModal = (frete: FreightRecord) => {
     setDeletePassword('');
     setDeleteError(null);
@@ -2248,7 +2281,24 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
           })}
         </div>
 
-        {/* Botão Amarelo à Direita */}
+        {/* Botões à direita */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setShowMonthlyRecords(true)}
+          className="bg-white hover:bg-slate-50 text-[#11151C] border border-slate-300 font-extrabold text-xs md:text-[13px] px-4 py-2.5 rounded-xl shadow-sm inline-flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
+        >
+          <CalendarDays className="w-4 h-4" />
+          <span>Registros mensais</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowUnitExpenses(true)}
+          className="bg-white hover:bg-slate-50 text-[#11151C] border border-slate-300 font-extrabold text-xs md:text-[13px] px-4 py-2.5 rounded-xl shadow-sm inline-flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Contas da unidade</span>
+        </button>
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
@@ -2257,7 +2307,10 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
           <Plus className="w-4 h-4 stroke-[2.8]" />
           <span>Solicitar Pagamento de Frete</span>
         </button>
+        </div>
       </div>
+      {showMonthlyRecords && <MonthlyPaymentRecords freights={freights} currentUserName={currentUser.name} onClose={() => setShowMonthlyRecords(false)} />}
+      {showUnitExpenses && <UnitExpensesPanel currentUser={currentUser} onClose={() => setShowUnitExpenses(false)} />}
 
 <div className="rv-finance-toolbar"><input aria-label="Pesquisar pagamentos" placeholder="Buscar protocolo, cliente, rota ou motorista..." value={financialSearch} onChange={e=>setFinancialSearch(e.target.value)} /><select aria-label="Filtrar regra de pagamento" value={financialRule} onChange={e=>setFinancialRule(e.target.value)}><option value="all">Todas as regras</option><option value="70">70% / 30%</option><option value="80">80% / 20%</option><option value="100">Integral (100%)</option><option value="custom">Personalizada (Livre)</option></select><div className="rv-layout-toggle"><button type="button" aria-pressed={financialLayout==='cards'} onClick={()=>setFinancialLayout('cards')}>▦ Cards</button><button type="button" aria-pressed={financialLayout==='table'} onClick={()=>setFinancialLayout('table')}>☷ Tabela</button></div></div>
       {/* =====================================================================
@@ -2323,7 +2376,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                         </div>
                         <UnitUnavailableBadge unit={frete.unidadeOperacional} compact className="mb-1" />
                         <p className="font-extrabold text-[#15191D]">
-                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> •{' '}
+                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>} •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
                             {formatIsoDateBr(frete.dataCarregamento || frete.createdAtDate)}
                           </span>
@@ -2689,14 +2742,14 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               <div key={frete.id} className={`p-3.5 space-y-2.5 ${mobileCardTone}`}>
                 <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-100">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 min-w-[112px]" />
+                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 max-w-full" />
                     <span className="px-2 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[10px] whitespace-nowrap shrink-0">
                       {getUnitShortTag(frete.unidadeOperacional)}
                     </span>
                     <UnitUnavailableBadge unit={frete.unidadeOperacional} compact />
                   </div>
                   <span className="text-[11px] font-black text-gray-500 tabular-nums">
-                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} /> • {frete.dataCarregamento || frete.createdAtDate}
+                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>} • {frete.dataCarregamento || frete.createdAtDate}
                   </span>
                 </div>
 
@@ -3040,7 +3093,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     Empresa / Marca da Operação *
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {CARRIER_BRANDS.map((brandId) => {
+                    {financeCarrierGroups.map((g) => g.nome as CarrierBrand).map((brandId) => {
                       const active = empresaMarca === brandId;
                       return (
                         <button
@@ -4592,7 +4645,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
         <FinancePanelHeader order={selectedOrderDetails} />
         <div className="rv-layout-toggle">{['Resumo','Documentos','Histórico','Observações'].map(tab=><button key={tab} aria-pressed={detailTab===tab} onClick={()=>setDetailTab(tab)}>{tab}</button>)}</div>
         {detailTab==='Resumo' && <><div className="rv-detail-amount"><span>Valor do frete</span><strong>{formatProtectedCurrency(selectedOrderDetails.valorTotal)}</strong><span>Regra: {selectedOrderDetails.regraLabel}</span></div><div className="rv-detail-split"><div>Adiantamento<strong>{formatProtectedCurrency(selectedOrderDetails.valorAdiantamento)}</strong><small>{selectedOrderDetails.adiantamentoPago ? 'Confirmado' : 'Pendente'}</small></div><div>Saldo<strong>{formatProtectedCurrency(selectedOrderDetails.valorSaldo)}</strong><small>{selectedOrderDetails.saldoPago ? 'Confirmado' : 'Pendente'}</small></div></div><FinancePaymentInsights order={selectedOrderDetails} /><p>Motorista: {selectedOrderDetails.motoristaNome || selectedOrderDetails.favorecido}</p><p>Status: {selectedOrderDetails.status}</p></>}
-        {detailTab==='Documentos' && <div className="rv-detail-docs"><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="!bg-emerald-50 !border-emerald-300 !text-emerald-950 font-bold justify-center min-h-[44px] cursor-pointer"><Upload size={18}/>{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega (Foto / PDF)')}</button>{Object.values(selectedOrderDetails.docs).filter(Boolean).map(doc=><button key={doc!.id} onClick={()=>handleOpenDocPreview(selectedOrderDetails,doc!)}><FileText size={18}/>{doc!.label} · {doc!.fileName}<Download size={16}/></button>)}{selectedOrderDetails.comprovantesList?.map(receipt=><button key={receipt.id} onClick={()=>void handleOpenHistoricalReceipt(selectedOrderDetails,receipt)}><FileText size={18}/><span>{receipt.title} · {receipt.originalFileName}<small className="block">{receipt.serverCreatedAtFormatted} · {receipt.verificationStatus}</small></span><Download size={16}/></button>)}{!Object.values(selectedOrderDetails.docs).some(Boolean) && !selectedOrderDetails.comprovantesList?.length && <p>Nenhum documento vinculado.</p>}</div>}
+        {detailTab==='Documentos' && <div className="rv-detail-docs"><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="!bg-emerald-50 !border-emerald-300 !text-emerald-950 font-bold justify-center min-h-[44px] cursor-pointer"><Upload size={18}/>{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega (Foto / PDF)')}</button>{Object.values(selectedOrderDetails.docs).filter(Boolean).map(doc=><div key={doc!.id} className="flex items-stretch gap-1.5"><button className="flex-1 min-w-0" onClick={()=>handleOpenDocPreview(selectedOrderDetails,doc!)}><FileText size={18}/><span className="truncate">{doc!.label} · {doc!.fileName}</span><Download size={16}/></button>{doc!.type==='COMPROVANTE_ENTREGA' && !selectedOrderDetails.saldoPago && <button type="button" title="Remover canhoto (arquivo errado)" aria-label={`Remover canhoto ${doc!.fileName}`} disabled={removingCanhotoId===selectedOrderDetails.id} onClick={()=>void handleRemoveCanhoto(selectedOrderDetails)} className="!w-12 !min-w-12 !px-0 justify-center !border-red-200 !bg-red-50 !text-red-600 hover:!bg-red-100 disabled:opacity-50"><X size={18}/></button>}</div>)}{selectedOrderDetails.comprovantesList?.map(receipt=><button key={receipt.id} onClick={()=>void handleOpenHistoricalReceipt(selectedOrderDetails,receipt)}><FileText size={18}/><span>{receipt.title} · {receipt.originalFileName}<small className="block">{receipt.serverCreatedAtFormatted} · {receipt.verificationStatus}</small></span><Download size={16}/></button>)}{!Object.values(selectedOrderDetails.docs).some(Boolean) && !selectedOrderDetails.comprovantesList?.length && <p>Nenhum documento vinculado.</p>}</div>}
         {detailTab==='Histórico' && <div>{selectedOrderDetails.historicoPagamentos?.length ? selectedOrderDetails.historicoPagamentos.map((entry,index)=><article className="rv-history-entry" key={entry.id || index}><strong>{entry.summary}</strong><p>{entry.timestampFormatted} · {entry.actorName}</p><p>{entry.installmentType === 'ADIANTAMENTO' ? 'Adiantamento' : 'Saldo'}{entry.amountBRL !== undefined ? ' · ' + formatProtectedCurrency(entry.amountBRL) : ''}</p></article>) : <p>Nenhum evento de pagamento registrado.</p>}</div>}
         {detailTab==='Observações' && <p className="whitespace-pre-wrap">{selectedOrderDetails.observacoes || 'Sem observações registradas.'}</p>}
         <div className="rv-detail-actions"><button type="button" className="rv-button-dark" onClick={()=>setShowFullOrder(true)}>Ordem completa e impressão</button><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[12px] font-extrabold cursor-pointer disabled:opacity-60">{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega')}</button>{canExecutePayment && !selectedOrderDetails.adiantamentoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'ADIANTAMENTO')}>Abrir pagamento do adiantamento</button>}{canExecutePayment && selectedOrderDetails.adiantamentoPago && !selectedOrderDetails.saldoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'SALDO')}>Abrir pagamento do saldo</button>}<button type="button" onClick={()=>openDeleteModal(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[12px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"><Trash2 size={14}/>Excluir frete</button></div>

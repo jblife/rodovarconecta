@@ -392,6 +392,20 @@ export function canPublishMural(u?: Employee | null): boolean {
   return prof === 'DIRETORIA' || prof === 'FINANCEIRO' || prof === 'MONITORAMENTO';
 }
 
+/**
+ * Central de Documentos: publicar, atualizar e remover documentos da empresa.
+ * Administrador, Diretoria, Gerência oficial, RH, Financeiro e Monitoramento.
+ */
+export function canPublishCorporateDocuments(u?: Partial<Employee> | null): boolean {
+  if (!u) return false;
+  if (u.active === false) return false;
+  if (u.approvalStatus && u.approvalStatus !== 'APROVADO') return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA') return true;
+  const prof = u.accessProfile || resolveAccessProfileFromSector(u.department, u.accessLevel as any, u.accessProfile, u.roleTitle);
+  if (prof === 'DIRETORIA' || prof === 'RH' || prof === 'FINANCEIRO' || prof === 'MONITORAMENTO') return true;
+  return isOfficialManager({ active: true, approvalStatus: 'APROVADO', ...u } as Employee);
+}
+
 /** Gerência oficial (Luciano e Genivaldo). */
 export function isManagerRole(u?: Employee | null): boolean {
   return isOfficialManager(u);

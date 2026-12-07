@@ -1,5 +1,6 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
 import { firstInvalidDoc } from '../../lib/brDocs.ts';
+import { carrierGroupCanonical } from './carrierGroupsRoutes.ts';
 import { applyFreightExtras } from '../../lib/freightExtrasServer.ts';
 import { canonicalCustomer } from './customersRoutes.ts';
 import { getUnifiedFreightsSnapshot } from '../unifiedFreightEngine.ts';
@@ -192,9 +193,7 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
     const newFreight: UnifiedFreightRecord = {
       id,
       protocol,
-      empresaMarca: (['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'].includes(rawBrand)
-        ? rawBrand
-        : 'RODOVAR') as CarrierBrand,
+      empresaMarca: (carrierGroupCanonical(rawBrand) || 'RODOVAR') as CarrierBrand,
       unidadeOperacional: (isKnownUnitName(body.unidadeOperacional)
         ? body.unidadeOperacional
         : defaultUnitName()) as OperationalUnit,
@@ -567,8 +566,9 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
           });
           return;
         }
-        if (['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'].includes(String(body.empresaMarca).trim())) {
-          freight.empresaMarca = String(body.empresaMarca).trim() as CarrierBrand;
+        const canonicalBrand = carrierGroupCanonical(body.empresaMarca);
+        if (canonicalBrand) {
+          freight.empresaMarca = canonicalBrand as CarrierBrand;
         }
       }
       if (

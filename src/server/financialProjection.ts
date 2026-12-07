@@ -270,3 +270,118 @@ export function financialProjection(
   };
 }
 
+
+// ============================================================================
+// Pagamento separado por parada (coletas/entregas adicionais com valor próprio)
+// ============================================================================
+export const PAYMENT_PART_SEPARATOR = '::';
+
+export interface PaymentLeg {
+  key: string;
+  label: string;
+  cidadeUf: string;
+  cents: number;
+}
+
+/**
+ * Quando o Comercial escolhe "pagar separado" e as paradas adicionais têm valor do motorista,
+ * o Financeiro recebe um pagamento para cada parada (mesmo motorista). Sem isso, devolve null (tudo junto).
+ */
+export function paymentLegsFor(f: UnifiedFreightRecord): PaymentLeg[] | null {
+  if (f.rpaModo !== 'SEPARADO') return null;
+  const extras: PaymentLeg[] = [
+    ...(f.multiStopColetas || []).map((s, i) => ({ key: s.id, label: `Coleta adicional ${i + 1}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
+    ...(f.multiStopEntregas || []).map((s, i) => ({ key: s.id, label: `Entrega adicional ${i + 1}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
+  ].filter((l) => l.cents > 0 && l.key);
+  if (!extras.length) return null;
+  const total = Math.round(Number(f.valorContratadoCentavos) || 0);
+  const extrasSum = extras.reduce((a, l) => a + l.cents, 0);
+  const principal = Math.round(Number(f.valorEntregaPrincipalMotoristaCentavos) || 0) || total - extrasSum;
+  if (!(principal > 0)) return null;
+  return [{ key: 'principal', label: 'Rota principal', cidadeUf: f.destinoCidadeUf, cents: principal }, ...extras];
+}
+
+const PAYMENT_STATE_KEYS = [
+  'status', 'adiantamentoPago', 'adiantamentoPagoEm', 'codigoTransacaoAdiantamento', 'entregaConfirmada', 'entregaConfirmadaEm',
+  'saldoPago', 'saldoPagoEm', 'codigoTransacaoSaldo', 'docs', 'adiantamentoVerificacaoStatus', 'adiantamentoComprovanteId',
+  'adiantamentoConfirmadoPorId', 'adiantamentoConfirmadoPorNome', 'adiantamentoConfirmadoEm', 'saldoVerificacaoStatus',
+  'saldoComprovanteId', 'saldoConfirmadoPorId', 'saldoConfirmadoPorNome', 'saldoConfirmadoEm', 'comprovantesList',
+  'historicoPagamentos', 'canhotoWhatsappEm', 'canhotoWhatsappPor', 'canhotoWhatsappObs', 'observacoes', 'saldoBloqueio',
+] as const;
+
+function withShare(rec: FreightRecord, cents: number, existing?: FreightRecord): FreightRecord {
+  const advPct = Number(rec.percentualAdiantamento) || 0;
+  const adv = Math.round((cents * advPct) / 100);
+  const sal = cents - adv;
+  const cfg = rec.configuracaoPagamento;
+  let parcelas = cfg?.parcelas || [];
+  if (cfg && cfg.valorTotalCentavos > 0 && parcelas.length) {
+    const ratio = cents / cfg.valorTotalCentavos;
+    let used = 0;
+    parcelas = parcelas.map((p, i) => {
+      const v = i === parcelas.length - 1 ? cents - used : Math.round(p.valorCentavos * ratio);
+      used += v;
+      return { ...p, valorCentavos: v };
+    });
+  }
+  return {
+    ...rec,
+    valorTotal: cents / 100,
+    valorFreteMotorista: cents / 100,
+    valorAdiantamento: rec.adiantamentoPago && existing ? existing.valorAdiantamento : adv / 100,
+    valorSaldo: rec.saldoPago && existing ? existing.valorSaldo : sal / 100,
+    configuracaoPagamento: cfg ? { ...cfg, valorTotalCentavos: cents, adiantamentoCentavos: adv, saldoCentavos: sal, parcelas } : cfg,
+  };
+}
+
+/** Todos os registros do Financeiro de um frete: o principal e, se pago separado, um por parada adicional. */
+export function projectFinancialRecords(
+  f: UnifiedFreightRecord,
+  getExisting: (id: string) => FreightRecord | undefined
+): FreightRecord[] {
+  const main = financialProjection(f, getExisting(f.id));
+  if (!main) return [];
+  const legs = paymentLegsFor(f);
+  if (!legs) {
+    const { pagamentoParte, ...rest } = main;
+    void pagamentoParte;
+    return [rest];
+  }
+  const n = legs.length;
+  const out: FreightRecord[] = [
+    { ...withShare(main, legs[0].cents, getExisting(f.id)), pagamentoParte: { numero: 1, total: n, label: legs[0].label, cidadeUf: legs[0].cidadeUf } },
+  ];
+  legs.slice(1).forEach((leg, i) => {
+    const id = `${f.id}${PAYMENT_PART_SEPARATOR}${leg.key}`;
+    const ex = getExisting(id);
+    const base: any = { ...main };
+    for (const k of PAYMENT_STATE_KEYS) delete base[k];
+    const state: any = {};
+    if (ex) for (const k of PAYMENT_STATE_KEYS) if ((ex as any)[k] !== undefined) state[k] = (ex as any)[k];
+    const advPct = Number(main.percentualAdiantamento) || 0;
+    const advCents = Math.round((leg.cents * advPct) / 100);
+    const salCents = leg.cents - advCents;
+    const adiantamentoPago = Boolean(state.adiantamentoPago || state.adiantamentoVerificacaoStatus === 'PAGAMENTO_CONFIRMADO' || advCents === 0);
+    const saldoPago = Boolean(state.saldoPago || state.saldoVerificacaoStatus === 'PAGAMENTO_CONFIRMADO' || (salCents === 0 && adiantamentoPago));
+    const entregaConfirmada = Boolean(main.entregaConfirmada || state.entregaConfirmada);
+    const status: FreightRecord['status'] = saldoPago && adiantamentoPago ? 'Pago' : adiantamentoPago ? (entregaConfirmada ? 'Pendente Saldo' : 'Adiantamento Pago') : 'Pendente Adiantamento';
+    const rec: FreightRecord = {
+      ...base,
+      ...state,
+      id,
+      code: `${main.code}-P${i + 2}`,
+      destino: leg.cidadeUf || main.destino,
+      pagamentoPaiId: f.id,
+      pagamentoParte: { numero: i + 2, total: n, label: leg.label, cidadeUf: leg.cidadeUf },
+      adiantamentoPago,
+      saldoPago,
+      entregaConfirmada,
+      entregaConfirmadaEm: state.entregaConfirmadaEm || main.entregaConfirmadaEm,
+      status,
+      docs: state.docs || {},
+      observacoes: state.observacoes ?? `Pagamento separado — ${leg.label}${leg.cidadeUf ? ` (${leg.cidadeUf})` : ''} do frete ${main.code}. Mesmo motorista.`,
+    };
+    out.push(withShare(rec, leg.cents, ex));
+  });
+  return out;
+}

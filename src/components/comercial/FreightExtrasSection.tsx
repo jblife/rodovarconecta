@@ -127,6 +127,8 @@ export function FreightExtrasSection({
   destinoCidadeUf,
   entregas,
   setEntregaValor,
+  coletas = [],
+  setColetaValor,
   valorCobradoCentavos,
   onUseSumAsTotal,
 }: {
@@ -135,16 +137,20 @@ export function FreightExtrasSection({
   destinoCidadeUf: string;
   entregas: ExtraStop[];
   setEntregaValor: (id: string, field: 'valorClienteCentavos' | 'valorMotoristaCentavos', c: number) => void;
+  /** Coletas adicionais (também podem ter valor próprio e pagamento separado). */
+  coletas?: ExtraStop[];
+  setColetaValor?: (id: string, field: 'valorClienteCentavos' | 'valorMotoristaCentavos', c: number) => void;
   valorCobradoCentavos: number;
   onUseSumAsTotal: (centavos: number) => void;
 }) {
   const eq = extras.equipe;
   const setEq = (patch: Partial<EquipeApoio>) => setExtras((x) => ({ ...x, equipe: { ...x.equipe, ...patch } }));
   const totalEq = totalChapas(eq) + totalAjudantes(eq);
-  const multi = entregas.length > 0;
+  const multi = entregas.length > 0 || coletas.length > 0;
+  const paradas = entregas.length + coletas.length + 1;
   const porEntrega = multi && extras.valoresEntregaModo === 'POR_ENTREGA';
-  const somaCliente = extras.principalClienteCentavos + entregas.reduce((a, e) => a + (e.valorClienteCentavos || 0), 0);
-  const somaMotorista = extras.principalMotoristaCentavos + entregas.reduce((a, e) => a + (e.valorMotoristaCentavos || 0), 0);
+  const somaCliente = extras.principalClienteCentavos + [...entregas, ...coletas].reduce((a, e) => a + (e.valorClienteCentavos || 0), 0);
+  const somaMotorista = extras.principalMotoristaCentavos + [...entregas, ...coletas].reduce((a, e) => a + (e.valorMotoristaCentavos || 0), 0);
 
   return (
     <div className="bg-[#F8FAFC] border border-gray-200/90 rounded-2xl p-4 space-y-4 shadow-2xs">
@@ -215,7 +221,7 @@ export function FreightExtrasSection({
         <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-3">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-sky-700" />
-            <b className="text-xs text-[#080B0D]">Valores com {entregas.length + 1} entregas</b>
+            <b className="text-xs text-[#080B0D]">Valores com {paradas} paradas ({coletas.length ? `${coletas.length + 1} coletas` : '1 coleta'}, {entregas.length + 1} entregas)</b>
           </div>
           <Seg
             label="Modelo de valores"
@@ -223,7 +229,7 @@ export function FreightExtrasSection({
             onChange={(v) => setExtras((x) => ({ ...x, valoresEntregaModo: v }))}
             options={[
               { v: 'UNICO', t: 'Um valor para o frete todo', d: 'O valor fechado vale para todas as entregas.' },
-              { v: 'POR_ENTREGA', t: 'Valor diferente por entrega', d: 'Cada entrega tem seu valor (cliente e motorista).' },
+              { v: 'POR_ENTREGA', t: 'Valor separado por parada', d: 'Cada coleta e entrega tem seu valor (cliente e motorista).' },
             ]}
           />
           {porEntrega && (
@@ -231,14 +237,14 @@ export function FreightExtrasSection({
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left text-[10.5px] uppercase tracking-wider text-gray-500">
-                    <th className="py-1 pr-2">Entrega</th>
+                    <th className="py-1 pr-2">Parada</th>
                     <th className="py-1 pr-2 w-36">Valor do cliente</th>
                     <th className="py-1 w-36">Valor do motorista</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t border-sky-100">
-                    <td className="py-1.5 pr-2 font-bold text-[#080B0D]">1. {destinoCidadeUf || 'Destino principal'}</td>
+                    <td className="py-1.5 pr-2 font-bold text-[#080B0D]">1. Rota principal · {destinoCidadeUf || 'destino'}</td>
                     <td className="py-1.5 pr-2"><MoneyInput ariaLabel="Valor do cliente na entrega 1" value={extras.principalClienteCentavos} onChange={(c) => setExtras((x) => ({ ...x, principalClienteCentavos: c }))} /></td>
                     <td className="py-1.5"><MoneyInput ariaLabel="Valor do motorista na entrega 1" value={extras.principalMotoristaCentavos} onChange={(c) => setExtras((x) => ({ ...x, principalMotoristaCentavos: c }))} /></td>
                   </tr>
@@ -247,6 +253,13 @@ export function FreightExtrasSection({
                       <td className="py-1.5 pr-2 font-bold text-[#080B0D]">{i + 2}. {e.cidadeUf || `Entrega adicional #${i + 1}`}</td>
                       <td className="py-1.5 pr-2"><MoneyInput ariaLabel={`Valor do cliente na entrega ${i + 2}`} value={e.valorClienteCentavos || 0} onChange={(c) => setEntregaValor(e.id, 'valorClienteCentavos', c)} /></td>
                       <td className="py-1.5"><MoneyInput ariaLabel={`Valor do motorista na entrega ${i + 2}`} value={e.valorMotoristaCentavos || 0} onChange={(c) => setEntregaValor(e.id, 'valorMotoristaCentavos', c)} /></td>
+                    </tr>
+                  ))}
+                  {coletas.map((e, i) => (
+                    <tr key={e.id} className="border-t border-sky-100">
+                      <td className="py-1.5 pr-2 font-bold text-[#080B0D]">{entregas.length + i + 2}. Coleta · {e.cidadeUf || `Coleta adicional #${i + 1}`}</td>
+                      <td className="py-1.5 pr-2"><MoneyInput ariaLabel={`Valor do cliente na coleta adicional ${i + 1}`} value={e.valorClienteCentavos || 0} onChange={(c) => setColetaValor?.(e.id, 'valorClienteCentavos', c)} /></td>
+                      <td className="py-1.5"><MoneyInput ariaLabel={`Valor do motorista na coleta adicional ${i + 1}`} value={e.valorMotoristaCentavos || 0} onChange={(c) => setColetaValor?.(e.id, 'valorMotoristaCentavos', c)} /></td>
                     </tr>
                   ))}
                   <tr className="border-t-2 border-sky-200 font-black">
@@ -265,16 +278,23 @@ export function FreightExtrasSection({
           )}
 
           <div>
-            <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-700 mb-1.5"><Receipt className="w-3.5 h-3.5" /> Pagamento do motorista (RPA)</span>
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-700 mb-1.5"><Receipt className="w-3.5 h-3.5" /> Pagamento do motorista</span>
             <Seg
-              label="Modo do RPA"
+              label="Como pagar o motorista"
               value={extras.rpaModo}
-              onChange={(v) => setExtras((x) => ({ ...x, rpaModo: v }))}
+              onChange={(v) => setExtras((x) => ({ ...x, rpaModo: v, valoresEntregaModo: v === 'SEPARADO' ? 'POR_ENTREGA' : x.valoresEntregaModo }))}
               options={[
-                { v: 'JUNTO', t: 'Tudo junto em um RPA', d: 'Um recibo com todas as entregas.' },
-                { v: 'SEPARADO', t: 'Um RPA por entrega', d: 'Cada entrega paga em recibo próprio.' },
+                { v: 'JUNTO', t: 'Pagar tudo junto', d: 'Um pagamento no Financeiro e um RPA com todas as paradas.' },
+                { v: 'SEPARADO', t: 'Pagar separado', d: 'O Financeiro recebe +1 pagamento por parada com valor (mesmo motorista).' },
               ]}
             />
+            {extras.rpaModo === 'SEPARADO' && (
+              <p className="mt-2 rounded-lg bg-white border border-sky-200 px-3 py-2 text-[11px] font-semibold text-sky-900">
+                {somaMotorista > 0
+                  ? `Serão ${1 + [...entregas, ...coletas].filter((e) => (e.valorMotoristaCentavos || 0) > 0).length} pagamento(s) para o mesmo motorista. Paradas sem valor do motorista entram no pagamento da rota principal.`
+                  : 'Preencha o valor do motorista em cada parada para o Financeiro gerar os pagamentos separados.'}
+              </p>
+            )}
           </div>
         </div>
       )}

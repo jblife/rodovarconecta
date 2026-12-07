@@ -99,3 +99,24 @@
   .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Molduras escuras com foto de fundo coerente com a página (texto continua legível pela camada escura). */
+.rv-photo-frame {
+  background:
+    radial-gradient(circle at 100% 0%, var(--frame-glow, rgba(255, 212, 0, 0.2)), transparent 45%),
+    linear-gradient(100deg, rgba(7, 9, 12, 0.96) 0%, rgba(7, 9, 12, 0.86) 42%, rgba(7, 9, 12, 0.55) 100%),
+    var(--frame-img) var(--frame-pos, center) / cover no-repeat,
+    #080b0d !important;
+}
+@media (max-width: 640px) {
+  .rv-photo-frame {
+    background:
+      linear-gradient(180deg, rgba(7, 9, 12, 0.9) 0%, rgba(7, 9, 12, 0.82) 100%),
+      var(--frame-img) var(--frame-pos, center) / cover no-repeat,
+      #080b0d !important;
+  }
+}
+.rv-frame-yard { --frame-img: url('/assets/_opt/aistudio/DSC00515_18c5e319-1600.webp'); }
+.rv-frame-building { --frame-img: url('/assets/_opt/aistudio/DSC00410_9423424f-1600.webp'); }
+.rv-frame-truck { --frame-img: url('/assets/_opt/login-rodovar-sunset-v2-1600.webp'); --frame-pos: center 62%; }
+.rv-frame-highway { --frame-img: url('/assets/_opt/banner-rodovar-conecta-highway-1600.webp'); --frame-pos: right center; }
+.rv-frame-sunset { --frame-img: url('/assets/_opt/header-sunset-1600.webp'); }

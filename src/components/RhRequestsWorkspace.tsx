@@ -97,7 +97,7 @@ export function RhRequestsWorkspace(props: {
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.18),transparent_42%),linear-gradient(120deg,#07090c,#141a23)] p-5 text-white shadow-lg sm:p-6">
+      <section className="rv-photo-frame rv-frame-building relative overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.18),transparent_42%),linear-gradient(120deg,#07090c,#141a23)] p-5 text-white shadow-lg sm:p-6">
         <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#FFD400] via-[#FFD400]/50 to-transparent" aria-hidden="true" />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

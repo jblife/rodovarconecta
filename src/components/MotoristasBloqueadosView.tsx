@@ -190,7 +190,7 @@ export function MotoristasBloqueadosView(_props: { currentUser: Employee }) {
 
   return (
     <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-3xl p-6 text-white bg-[radial-gradient(circle_at_90%_10%,rgba(239,68,68,.35),transparent_45%),linear-gradient(120deg,#0b0f17,#1c0f14)]">
+      <header style={{ ['--frame-glow' as string]: 'rgba(239,68,68,.35)' }} className="rv-photo-frame rv-frame-truck relative overflow-hidden rounded-3xl p-6 text-white bg-[radial-gradient(circle_at_90%_10%,rgba(239,68,68,.35),transparent_45%),linear-gradient(120deg,#0b0f17,#1c0f14)]">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/30 text-red-200 text-[11px] font-black uppercase tracking-wider"><ShieldAlert size={13} /> Segurança da operação</span>

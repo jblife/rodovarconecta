@@ -259,7 +259,7 @@ export function DriverCenter({admin=false}:{admin?:boolean}){
   );
 }
 
-export function DriverLookupButton(){
+export function DriverLookupButton({onOpen}:{onOpen?:()=>void}={}){
   const [open,setOpen]=useState(false);
   const [blocked,setBlocked]=useState<any>(null);
   useEffect(()=>{
@@ -269,7 +269,7 @@ export function DriverLookupButton(){
   },[]);
   return (
     <>
-      <button type="button" className="dc-open" onClick={()=>setOpen(true)}><Truck size={17}/>Consultar Motorista</button>
+      <button type="button" className="dc-open" onClick={()=>onOpen?onOpen():setOpen(true)}><Truck size={17}/>Consultar Motorista</button>
       <CorporateModal isOpen={open} onClose={()=>setOpen(false)} title="Consultar Motorista" maxWidth="4xl"><DriverCenter/></CorporateModal>
       <CorporateModal isOpen={!!blocked} onClose={()=>setBlocked(null)} title="Motorista bloqueado" maxWidth="lg">
         <div className="dc-error">

@@ -257,7 +257,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#080B0D] rounded-2xl p-4 sm:p-5 text-white">
+      <div className="rv-photo-frame rv-frame-yard bg-[#080B0D] rounded-2xl p-4 sm:p-5 text-white">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-black flex items-center gap-2"><FileCheck2 className="w-6 h-6 text-[#FFD400]" /> Emissão de Documentos</h1>

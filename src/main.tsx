@@ -6,6 +6,8 @@ import { PortalErrorBoundary } from './components/PortalErrorBoundary';
 import { createRoot } from 'react-dom/client';
 import { lazy, Suspense } from 'react';
 import App from './App.tsx';
+import { installGlobalEscapeClose } from './lib/globalEscape';
+installGlobalEscapeClose();
 import './index.css';
 import { installOfflineMode } from './lib/offlineSync';
 import { installClientErrorReporter } from './lib/clientErrorReporter';

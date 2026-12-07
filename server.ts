@@ -91,6 +91,8 @@ import { registerPublicTracking } from './src/server/publicTracking.ts';
 import { registerRhPeople } from './src/server/rhPeople.ts';
 import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
+import { registerUnitExpensesRoutes } from './src/server/routes/unitExpensesRoutes.ts';
+import { registerCarrierGroupsRoutes } from './src/server/routes/carrierGroupsRoutes.ts';
 import { registerNewsRobot } from './src/server/newsRobot.ts';
 import { registerRouteWeather } from './src/server/routeWeather.ts';
 import { registerRoadDistance } from './src/server/roadDistance.ts';
@@ -2845,6 +2847,8 @@ export function createExpressApp(): express.Express {
   registerSectorFlowRoutes(app, routeCtx, { countPendingAuthorizations: countPendingCollectionAuthorizations, countOpenRhRequests });
   registerCustomersRoutes(app, routeCtx);
   registerUnitsRoutes(app, routeCtx);
+  registerUnitExpensesRoutes(app, routeCtx);
+  registerCarrierGroupsRoutes(app, routeCtx);
   registerManagerOffice(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession, countPendingAuthorizations: countPendingCollectionAuthorizations });
   registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
   registerRhPeople(app, { requireApprovedSession, dataDir: DATA_DIR, getUsers: () => dbState.users });

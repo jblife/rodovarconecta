@@ -81,3 +81,46 @@ export function loadFormDefaults(userId: string): CommercialFormDefaults {
 export function rememberFormDefaults(userId: string, defaults: CommercialFormDefaults) {
   writeJson(defaultsKey(userId), defaults);
 }
+
+/** Motoristas já usados pelo Comercial: escolher um preenche os dados do motorista no novo frete. */
+export type CommercialDriverMemory = {
+  nome: string;
+  telefone?: string;
+  emergenciaNome?: string;
+  emergenciaTelefone?: string;
+  favorecidoPagamento?: string;
+  tipoChavePix?: string;
+  chavePix?: string;
+  bancoPagamento?: string;
+  placa?: string;
+  ultimaRota?: string;
+  usos?: number;
+  updatedAtIso?: string;
+};
+
+const MAX_DRIVERS = 120;
+const driversKey = (userId: string) => `rodovar_comercial_motoristas_v1:${userId}`;
+
+export function loadDriverMemory(userId: string): CommercialDriverMemory[] {
+  const list = readJson<CommercialDriverMemory[]>(driversKey(userId), []);
+  return Array.isArray(list) ? list.filter((d) => d && typeof d.nome === 'string' && d.nome.trim()) : [];
+}
+
+export function rememberDriver(userId: string, entry: CommercialDriverMemory) {
+  const nome = entry.nome.trim();
+  if (!nome) return;
+  const key = normalizeClientKey(nome);
+  const all = loadDriverMemory(userId);
+  const prev = all.find((d) => normalizeClientKey(d.nome) === key);
+  const rest = all.filter((d) => normalizeClientKey(d.nome) !== key);
+  const clean = Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== '' && v !== undefined));
+  writeJson(
+    driversKey(userId),
+    [{ ...prev, ...clean, nome, usos: (prev?.usos || 0) + 1, updatedAtIso: new Date().toISOString() }, ...rest].slice(0, MAX_DRIVERS)
+  );
+}
+
+export function forgetDriver(userId: string, nome: string) {
+  const key = normalizeClientKey(nome);
+  writeJson(driversKey(userId), loadDriverMemory(userId).filter((d) => normalizeClientKey(d.nome) !== key));
+}

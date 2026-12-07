@@ -5,7 +5,7 @@ import {
   AlarmClock, AlertTriangle, Bell, CalendarClock, Check, ChevronRight, Construction, ExternalLink, FileWarning, Flame, HardHat, Loader2, MapPin, MessageCircle, Package, Phone, Radar, Search, Trash2, Truck, User, X,
 } from 'lucide-react';
 import type { Employee, MenuSection } from '../../types';
-import { getAuthHeaders } from '../../lib/serverApi';
+import { apiMonitoramentoAction, getAuthHeaders } from '../../lib/serverApi';
 import { monStageLabel, monStageShort } from '../../lib/freightJourney';
 import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
 import { MonitoraBadges } from './MonitoraBadges';
@@ -16,6 +16,7 @@ interface Row {
   situacaoMonitoramento: string;
   cliente: string;
   clienteContato: string;
+  clienteTelefone?: string;
   origem: string;
   destino: string;
   enderecoColeta: string;
@@ -48,6 +49,7 @@ interface Row {
   alertas: MonitoraAlert[];
   historico: { em: string; por: string; texto: string }[];
   atualizadoEm: string;
+  revision?: number;
 }
 
 async function req<T = any>(url: string, body?: unknown): Promise<T> {
@@ -162,7 +164,7 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
   return (
     <div className="-m-2 sm:m-0 rounded-none sm:rounded-3xl bg-[#070B10] text-slate-100 min-h-[calc(100dvh-120px)] overflow-hidden shadow-2xl">
       {/* Cabeçalho */}
-      <div className="relative px-4 sm:px-6 pt-5 pb-4 pr-16 sm:pr-40 xl:pr-52 bg-[radial-gradient(circle_at_12%_0%,rgba(255,212,0,0.16),transparent_40%),radial-gradient(circle_at_90%_120%,rgba(56,189,248,0.12),transparent_45%)] border-b border-white/10">
+      <div style={{ ["--frame-glow" as string]: "rgba(56,189,248,.18)" }} className="rv-photo-frame rv-frame-truck relative px-4 sm:px-6 pt-5 pb-4 pr-16 sm:pr-40 xl:pr-52 bg-[radial-gradient(circle_at_12%_0%,rgba(255,212,0,0.16),transparent_40%),radial-gradient(circle_at_90%_120%,rgba(56,189,248,0.12),transparent_45%)] border-b border-white/10">
         <div className="flex flex-wrap items-center gap-4">
           <div className="relative w-12 h-12 rounded-2xl bg-[#FFD400] text-[#070B10] flex items-center justify-center shadow-[0_0_30px_rgba(255,212,0,0.35)]">
             <Radar className="w-7 h-7" />
@@ -345,6 +347,28 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
           </div>
         )}
 
+        {(() => {
+          const tel = r.clienteTelefone || '';
+          const aguardando = r.situacaoMonitoramento === 'NOVO_PARA_CARREGAR';
+          const ok = !!(r.clienteContato || tel);
+          return (
+            <div className={`rounded-2xl border p-3 ${ok ? (aguardando ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-white/10 bg-white/[0.03]') : 'border-amber-400/40 bg-amber-500/10'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">Contato do cliente</div>
+                {aguardando && <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${ok ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950'}`}>{ok ? 'Contato OK para a coleta' : 'Falta o contato do cliente'}</span>}
+              </div>
+              <div className="mt-1 text-sm font-bold text-white truncate">{r.clienteContato || (ok ? r.cliente : 'Não informado no frete')}</div>
+              {tel && <div className="text-xs text-slate-400">{tel}</div>}
+              {tel && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <a href={`tel:${digits(tel)}`} className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-3.5 h-3.5" /> Ligar cliente</a>
+                  <a href={wa(tel)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp</a>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         <div className="grid grid-cols-2 gap-2">
           {r.motoristaTelefone && <a href={`tel:${digits(r.motoristaTelefone)}`} className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-4 h-4" /> Ligar</a>}
           {r.motoristaTelefone && <a href={wa(r.motoristaTelefone)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-4 h-4" /> WhatsApp</a>}
@@ -360,6 +384,8 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
         </div>
         {!!r.documentosPendentes.length && <div className="flex items-center gap-2 text-xs font-bold rounded-xl px-3 py-2 bg-violet-500/15 text-violet-300"><FileWarning className="w-4 h-4" /> Aguardando: {r.documentosPendentes.join(', ')}</div>}
         {r.orientacoes && <div className="text-xs text-slate-400 bg-white/[0.03] rounded-xl p-3 border border-white/5"><b className="text-slate-300">Orientações:</b> {r.orientacoes}</div>}
+
+        <StageChanger key={`s-${r.id}-${r.situacaoMonitoramento}`} r={r} onChanged={onChanged} />
 
         <ProgCard key={`c-${r.id}`} freightId={r.id} tipo="chapa" item={r.monitora.chapa} onChanged={onChanged} />
         <ProgCard key={`m-${r.id}`} freightId={r.id} tipo="munk" item={r.monitora.munk} onChanged={onChanged} />
@@ -380,6 +406,74 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Mudar a etapa do frete direto daqui (mesma regra do Fretes Ativos, com registro no histórico). */
+function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
+  const idx = FILA_ETAPAS.indexOf(r.situacaoMonitoramento as any);
+  const next = idx >= 0 && idx < FILA_ETAPAS.length - 1 ? FILA_ETAPAS[idx + 1] : '';
+  const [target, setTarget] = useState<string>(next || r.situacaoMonitoramento);
+  const [local, setLocal] = useState('');
+  const [obs, setObs] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const submit = async () => {
+    if (!target || target === r.situacaoMonitoramento) return setMsg({ ok: false, text: 'Escolha uma etapa diferente da atual.' });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await apiMonitoramentoAction(r.id, {
+        action: 'AVANCAR_ETAPA',
+        targetStage: target as any,
+        ultimaLocalizacaoInformada: local.trim() || undefined,
+        observacoes: obs.trim() || undefined,
+        baseRevision: Number(r.revision) || 0,
+        idempotencyKey: `m2xr-${r.id}-${target}-${Date.now()}`,
+      });
+      if (!res.ok) throw new Error(res.error || 'Não foi possível mudar a etapa.');
+      setMsg({ ok: true, text: `Etapa alterada para "${monStageLabel(target)}".` });
+      setLocal('');
+      setObs('');
+      onChanged();
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rounded-2xl border border-[#FFD400]/30 bg-[#FFD400]/[0.06] p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-black uppercase tracking-wider text-[#FFD400]">Mudar etapa do frete</div>
+        <span className="text-[10px] text-slate-400">Atual: {monStageShort(r.situacaoMonitoramento)}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {FILA_ETAPAS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setTarget(s)}
+            disabled={s === r.situacaoMonitoramento}
+            className={`px-2 py-1 rounded-lg text-[10px] font-black border transition ${
+              s === r.situacaoMonitoramento
+                ? 'border-white/10 text-slate-500 cursor-default'
+                : target === s
+                ? 'bg-[#FFD400] text-slate-950 border-[#FFD400]'
+                : 'border-white/15 text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            {monStageShort(s)}
+          </button>
+        ))}
+      </div>
+      <input value={local} onChange={(e) => setLocal(e.target.value)} maxLength={200} placeholder="Localização informada (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      <input value={obs} onChange={(e) => setObs(e.target.value)} maxLength={400} placeholder="Observação (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      <button type="button" disabled={busy || target === r.situacaoMonitoramento} onClick={() => void submit()} className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black hover:brightness-95 disabled:opacity-50">
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Aplicar: {monStageLabel(target)}
+      </button>
+      {msg && <div className={`text-xs font-bold ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`}>{msg.text}</div>}
     </div>
   );
 }
