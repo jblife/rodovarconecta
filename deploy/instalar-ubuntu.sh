@@ -52,10 +52,13 @@ echo "Node $(node -v) · npm $(npm -v) · $(psql --version)"
 say "2/7 Criando usuário e copiando o portal para $APP_DIR"
 id rodovar >/dev/null 2>&1 || useradd -r -m -d "$BASE_DIR" -s /usr/sbin/nologin rodovar
 mkdir -p "$APP_DIR"
+# Nunca apagar no servidor: dados, backups, arquivos enviados pelos usuários (public/uploads) e o .env
 rsync -a --delete \
-  --exclude node_modules --exclude .git --exclude data --exclude backups \
-  --exclude '_backup*' --exclude '_dados_sensiveis*' --exclude .env \
+  --exclude node_modules --exclude .git --exclude /data --exclude '/data-*' --exclude /backups \
+  --exclude /public/uploads --exclude '_backup*' --exclude '_dados_sensiveis*' --exclude .env \
+  --exclude /data-demo --exclude /demonstracao --exclude /.claude --exclude /graphify-out --exclude /dist \
   "$SRC_DIR"/ "$APP_DIR"/
+mkdir -p "$APP_DIR/public/uploads"
 
 say "3/7 Restaurando dados do sistema atual (se informado)"
 RH_KEY_HEX=""
@@ -63,6 +66,8 @@ if [[ -n "$DATA_ARCHIVE" ]]; then
   if [[ -d "$APP_DIR/data" ]]; then mv "$APP_DIR/data" "$APP_DIR/data-anterior-$(date +%Y%m%d-%H%M%S)"; fi
   tar -xzf "$DATA_ARCHIVE" -C "$APP_DIR"
   [[ -d "$APP_DIR/data" ]] || { echo "O arquivo não contém a pasta data/." >&2; exit 1; }
+  # Fotos e arquivos enviados pelos usuários vêm junto no pacote (public/uploads)
+  if [[ -d "$APP_DIR/public/uploads" ]]; then echo "Arquivos enviados (public/uploads) restaurados."; fi
   # Mantém a mesma chave do RH do sistema atual (sem ela os dados de RH não abrem)
   if [[ -f "$APP_DIR/data/rh-external/encryption.key" ]]; then
     RH_KEY_HEX="$(od -An -tx1 -v "$APP_DIR/data/rh-external/encryption.key" | tr -d ' \n')"
@@ -108,6 +113,7 @@ NODE_ENV=production
 PORT=3000
 HOST=127.0.0.1
 TRUST_PROXY="loopback"
+${DOMINIO:+RODOVAR_PUBLIC_URL="https://$DOMINIO"}
 RODOVAR_BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PASS"
 FREIGHT_DB_DRIVER="json-sharded"
 FREIGHT_DB_SHARD_BUCKETS="256"
@@ -126,20 +132,25 @@ Admin inicial:      administrador@rodovar.com.br / $ADMIN_PASS
 CRED
   chmod 600 "$CRED_FILE"
 fi
+# Domínio informado numa atualização: grava o endereço https usado nos links do GPS do motorista
+if [[ -n "$DOMINIO" ]] && ! grep -q '^RODOVAR_PUBLIC_URL=' "$APP_DIR/.env"; then
+  echo "RODOVAR_PUBLIC_URL=\"https://$DOMINIO\"" >> "$APP_DIR/.env"
+fi
 chmod 600 "$APP_DIR/.env"
 chown -R rodovar:rodovar "$BASE_DIR"
 
 say "6/7 Instalando dependências e gerando o build (pode levar alguns minutos)"
 cd "$APP_DIR"
 sudo -u rodovar npm ci --no-audit --no-fund
-if [[ ! -f "$APP_DIR/dist/index.html" ]]; then
-  sudo -u rodovar npm run build
-fi
+# Sempre gera o build da versão copiada (evita telas antigas depois de atualizar)
+sudo -u rodovar npm run build
+[[ -f "$APP_DIR/dist/index.html" ]] || { echo "O build não gerou dist/index.html. Veja as mensagens acima." >&2; exit 1; }
 
 say "7/7 Serviço do sistema e nginx"
 install -m 644 "$APP_DIR/deploy/rodovar.service" /etc/systemd/system/rodovar.service
 systemctl daemon-reload
-systemctl enable --now rodovar
+systemctl enable rodovar
+systemctl restart rodovar
 
 sed "s/__DOMINIO__/${DOMINIO:-_}/" "$APP_DIR/deploy/nginx-rodovar.conf" > /etc/nginx/sites-available/rodovar
 ln -sf /etc/nginx/sites-available/rodovar /etc/nginx/sites-enabled/rodovar

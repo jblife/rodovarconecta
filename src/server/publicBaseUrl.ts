@@ -8,7 +8,7 @@ import { resolveDataRoot } from './dataRoot.ts';
 
 let learned = '';
 let loaded = false;
-const file = () => path.join(resolveDataRoot(), 'public-base-url.json');
+const file = () => path.join(resolveDataRoot(), 'data', 'public-base-url.json');
 
 const clean = (v: string) => {
   try {

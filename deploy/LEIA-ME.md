@@ -1,5 +1,8 @@
 # Instalar o RODOVAR CONECTA em um servidor (PostgreSQL próprio)
 
+> **Instalação feita por um agente (DeepSeek ou outro):** siga `deploy/INSTRUCOES-DEEPSEEK.md` (passo a passo com conferências, sem alterar código).
+> **Pacote de dados:** nesta máquina, rode `powershell -ExecutionPolicy Bypass -File deploy\windows\empacotar-dados.ps1` (gera o `.tar.gz` com `data/` e as fotos enviadas, sem listas de senhas).
+
 Este pacote traz o portal completo, já com o build pronto, e um instalador automático
 para servidor Linux com banco **PostgreSQL** (não depende do Neon).
 
