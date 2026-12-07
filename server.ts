@@ -2707,6 +2707,8 @@ export function createExpressApp(): express.Express {
     next();
   });
 
+  // Rotas públicas do GPS (sem login): só pontos pequenos (64 KB). O corpo já lido aqui não é lido de novo abaixo.
+  app.use('/api/publico', express.json({ limit: '64kb' }), express.urlencoded({ extended: false, limit: '64kb' }));
   app.use(
     express.json({
       limit: '25mb',
