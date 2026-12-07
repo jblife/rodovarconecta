@@ -68,6 +68,8 @@ import { ProfileSecurity } from './ProfileSecurity';
 import { CorporateModal } from './ui/CorporateModal';
 import { ConfettiRainOverlay } from './ui/ConfettiRainOverlay';
 import { resolveAccessProfileLabel } from './UserProfileMenu';
+import { FreightCard, FreightPickerButton, LinkPreview, MentionField, RODOVINHO_ID, RodovinhoBadge, RodovinhoTip, highlightMentions, useMentionOptions } from './timeline/TimelineExtras';
+import type { SocialFreightRef } from '../types';
 
 interface SocialProfileViewProps {
   currentUser: Employee;
@@ -234,6 +236,10 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
   const [newPostText, setNewPostText] = useState<string>('');
   const [newPostImages, setNewPostImages] = useState<string[]>([]);
   const [newPostAudience, setNewPostAudience] = useState<string>('Público');
+  const [newPostMentions, setNewPostMentions] = useState<string[]>([]);
+  const [newPostFreight, setNewPostFreight] = useState<SocialFreightRef | null>(null);
+  const [commentMentions, setCommentMentions] = useState<Record<string, string[]>>({});
+  const mentionPeople = useMentionOptions();
   const [isPosting, setIsPosting] = useState<boolean>(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState<boolean>(false);
@@ -489,6 +495,8 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
         content: newPostText,
         images: newPostImages,
         audience: newPostAudience || 'Público',
+        mentionIds: newPostMentions,
+        freightId: newPostFreight?.id,
       });
 
       if (res.ok && res.post) {
@@ -496,6 +504,8 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
         setNewPostText('');
         setNewPostImages([]);
         setNewPostAudience('Público');
+        setNewPostMentions([]);
+        setNewPostFreight(null);
         showToast('Publicação enviada para a timeline universal!');
       } else {
         setErrorMessage(res.error || 'Não foi possível publicar.');
@@ -614,7 +624,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
 
     setIsSubmittingComment(true);
     try {
-      const res = await apiAddPostComment(postId, text);
+      const res = await apiAddPostComment(postId, text, commentMentions[postId] || []);
       if (res.ok && res.comment) {
         setPosts((prev) =>
           prev.map((p) =>
@@ -628,6 +638,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
           )
         );
         setCommentInputText((prev) => ({ ...prev, [postId]: '' }));
+        setCommentMentions((prev) => ({ ...prev, [postId]: [] }));
       }
     } catch {
       // silent
@@ -814,7 +825,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
       <div className="space-y-3">
         <p className="text-xs sm:text-sm text-gray-800 leading-relaxed whitespace-pre-line font-normal">
           {content.split(urlRegex).map((part, idx) => {
-            if (urlRegex.test(part)) {
+            if (/^https?:\/\//.test(part)) {
               return (
                 <a
                   key={idx}
@@ -827,58 +838,11 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                 </a>
               );
             }
-            return part;
+            return <React.Fragment key={idx}>{highlightMentions(part)}</React.Fragment>;
           })}
         </p>
 
-        {urls.map((url, uidx) => {
-          const isYouTube = url.includes('youtube.com') || url.includes('youtu.be');
-          const isInstagram = url.includes('instagram.com');
-          const isTikTok = url.includes('tiktok.com');
-          const isKwai = url.includes('kwai.com');
-
-          let ytEmbedUrl = '';
-          if (isYouTube) {
-            const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
-            if (match && match[1]) {
-              ytEmbedUrl = `https://www.youtube.com/embed/${match[1]}`;
-            }
-          }
-
-          if (isYouTube && ytEmbedUrl) {
-            return (
-              <div key={uidx} className="rounded-xl overflow-hidden border border-gray-200 bg-black aspect-video max-h-80 shadow-sm">
-                <iframe
-                  src={ytEmbedUrl}
-                  title="YouTube video player"
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            );
-          }
-
-          return (
-            <a
-              key={uidx}
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 p-3 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200/80 transition group"
-            >
-              <div className="w-10 h-10 rounded-lg bg-[#15191D] text-[#FFD400] flex items-center justify-center shrink-0 font-bold text-sm shadow-xs">
-                {isInstagram ? '📷' : isTikTok ? '🎵' : isKwai ? '⚡' : isYouTube ? '▶️' : '🔗'}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-gray-900 truncate group-hover:text-blue-600">
-                  {isYouTube ? 'Vídeo do YouTube — Assistir na íntegra' : isInstagram ? 'Publicação oficial do Instagram' : isTikTok ? 'Vídeo compartilhado do TikTok' : isKwai ? 'Conteúdo em vídeo do Kwai' : 'Link externo verificado'}
-                </p>
-                <p className="text-[11px] text-gray-500 truncate mt-0.5">{url}</p>
-              </div>
-            </a>
-          );
-        })}
+        {[...new Set(urls)].slice(0, 3).map((url) => <LinkPreview key={url} url={url} />)}
       </div>
     );
   };
@@ -1317,6 +1281,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                   </button>
                 </div>
 
+                {photos.length === 0 && <p className="text-xs text-gray-400">As fotos que você publicar no timeline aparecem aqui.</p>}
                 <div className="grid grid-cols-3 gap-2">
                   {photos.slice(0, 6).map((img, idx) => {
                     const isLastWithMore = idx === 5 && photos.length > 6;
@@ -1365,6 +1330,14 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
               </span>
             </div>
 
+            <RodovinhoTip
+              onAsk={(text) => {
+                setNewPostText(text);
+                setNewPostMentions((prev) => (prev.includes(RODOVINHO_ID) ? prev : [...prev, RODOVINHO_ID]));
+                postTextareaRef.current?.focus();
+              }}
+            />
+
             {/* Post Creator Box */}
             <div className="bg-white rounded-2xl p-5 border border-gray-200/90 shadow-2xs space-y-3">
               <div className="flex items-start gap-3">
@@ -1374,15 +1347,22 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                   referrerPolicy="no-referrer"
                   className="w-10 h-10 rounded-full object-cover border border-[#FFD400] shrink-0 aspect-square"
                 />
-                <textarea
-                  ref={postTextareaRef}
+                <MentionField
+                  inputRef={postTextareaRef}
                   value={newPostText}
-                  onChange={(e) => setNewPostText(e.target.value)}
-                  placeholder="Compartilhe novidades, avisos ou conquistas com toda a equipe RODOVAR..."
+                  onChange={setNewPostText}
+                  onMention={(id) => setNewPostMentions((prev) => (prev.includes(id) ? prev : [...prev, id]))}
+                  people={mentionPeople}
+                  placeholder="Compartilhe novidades... Use @ para marcar pessoas ou @Rodovinho para perguntar sobre um frete"
                   rows={3}
                   className="w-full px-3.5 py-2.5 bg-[#F3F5F7] hover:bg-gray-100 focus:bg-white rounded-xl border border-gray-200 text-xs font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FFD400] transition resize-none"
                 />
               </div>
+
+              {newPostFreight && <FreightCard f={newPostFreight} onRemove={() => setNewPostFreight(null)} />}
+              {(newPostText.match(/https?:\/\/[^\s]+/g) || []).slice(0, 1).map((u) => (
+                <div key={u} className="sm:pl-[52px]"><LinkPreview url={u} /></div>
+              ))}
 
               {/* Preview of images to be posted */}
               {newPostImages.length > 0 && (
@@ -1422,6 +1402,20 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                     className="hidden"
                   />
 
+                  <FreightPickerButton onPick={setNewPostFreight} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPostText((t) => (/@rodovinho/i.test(t) ? t : `@Rodovinho ${t}`));
+                      setNewPostMentions((prev) => (prev.includes(RODOVINHO_ID) ? prev : [...prev, RODOVINHO_ID]));
+                      postTextareaRef.current?.focus();
+                    }}
+                    className="px-3 py-1.5 rounded-lg hover:bg-amber-50 text-xs font-bold text-gray-600 flex items-center gap-1.5 transition cursor-pointer"
+                    title="Perguntar ao Rodovinho"
+                  >
+                    <img src="/assets/rodovinho/rodovinho-avatar.webp" alt="" className="w-4 h-4 rounded-full" />
+                    <span>Rodovinho</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setIsEmojiPickerOpen((prev) => !prev)}
@@ -1496,8 +1490,8 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
             <div className="space-y-4">
               {displayedPosts.length === 0 ? (
                 <div className="bg-white rounded-2xl p-8 text-center border border-gray-200/80 shadow-2xs">
-                  <FileText className="w-10 h-10 text-gray-300 mx-auto mb-2" />
-                  <h4 className="text-sm font-bold text-gray-700">Nenhuma publicação encontrada</h4>
+                  <img src="/assets/rodovinho/rodovinho.webp" alt="Rodovinho" className="w-24 mx-auto mb-2 rodovinho-bob" />
+                  <h4 className="text-sm font-bold text-gray-700">Nenhuma publicação por aqui ainda</h4>
                   <p className="text-xs text-gray-400 mt-1">
                     Compartilhe novidades, conquistas ou fotos da rotina com a equipe RODOVAR!
                   </p>
@@ -1513,7 +1507,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                   return (
                     <article
                       key={post.id}
-                      className="bg-white rounded-2xl border border-gray-200/90 shadow-2xs overflow-hidden transition hover:border-gray-300"
+                      className={`bg-white rounded-2xl border shadow-2xs overflow-hidden transition hover:border-gray-300 ${post.isBot ? 'border-amber-300 ring-1 ring-amber-100' : 'border-gray-200/90'}`}
                     >
                       {/* Post Header */}
                       <div className="p-4 sm:p-5 pb-3 flex items-start justify-between gap-3">
@@ -1530,6 +1524,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                                 {post.authorName}
                               </h4>
                               <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 fill-blue-500/10" />
+                              {post.isBot && <RodovinhoBadge />}
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-gray-400 font-medium">
                               <span>
@@ -1577,6 +1572,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                       {/* Post Body Content */}
                       <div className="px-4 sm:px-5 pb-3">
                         {renderPostContentWithLinkPreviews(post.content)}
+                        {post.freightRef && <div className="mt-3"><FreightCard f={post.freightRef} /></div>}
                       </div>
 
                       {/* Post Attached Images Layout (1, 2, 3 or more photos) */}
@@ -1756,7 +1752,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                               </p>
                             ) : (
                               post.comments.map((comment) => (
-                                <div key={comment.id} className="flex items-start gap-2.5 group">
+                                <div key={comment.id} className={`flex items-start gap-2.5 group ${comment.isBot ? 'rodovinho-pop' : ''}`}>
                                   <img
                                     src={resolvePostAuthorAvatar(comment.authorId, comment.authorAvatar)}
                                     alt={comment.authorName}
@@ -1765,8 +1761,9 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                                   />
                                   <div className="flex-1 bg-white p-2.5 rounded-xl border border-gray-200/70 text-xs shadow-2xs">
                                     <div className="flex items-center justify-between gap-2 mb-1">
-                                      <span className="font-extrabold text-[#080B0D]">
+                                      <span className="font-extrabold text-[#080B0D] inline-flex items-center gap-1.5">
                                         {comment.authorName}
+                                        {comment.isBot && <RodovinhoBadge />}
                                       </span>
                                       <div className="flex items-center gap-2 text-[10px] text-gray-400">
                                         <span>
@@ -1789,7 +1786,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                                         )}
                                       </div>
                                     </div>
-                                    <p className="text-gray-700 leading-normal">{comment.content}</p>
+                                    <p className="text-gray-700 leading-normal whitespace-pre-line">{highlightMentions(comment.content)}</p>
                                   </div>
                                 </div>
                               ))
@@ -1805,22 +1802,24 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                               className="w-8 h-8 rounded-full object-cover shrink-0 aspect-square"
                             />
                             <div className="flex-1 flex items-center gap-1.5 bg-white rounded-xl border border-gray-200 px-3 py-1.5 focus-within:ring-2 focus-within:ring-[#FFD400]">
-                              <input
-                                type="text"
+                              <MentionField
+                                as="input"
+                                people={mentionPeople}
                                 value={commentInputText[post.id] || ''}
-                                onChange={(e) =>
+                                onChange={(v) =>
                                   setCommentInputText((prev) => ({
                                     ...prev,
-                                    [post.id]: e.target.value,
+                                    [post.id]: v,
                                   }))
                                 }
+                                onMention={(id) => setCommentMentions((prev) => ({ ...prev, [post.id]: [...new Set([...(prev[post.id] || []), id])] }))}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' && !e.shiftKey) {
                                     e.preventDefault();
                                     handleAddComment(post.id);
                                   }
                                 }}
-                                placeholder="Escreva um comentário..."
+                                placeholder="Escreva um comentário... (@ para marcar)"
                                 className="w-full text-xs font-medium focus:outline-none"
                               />
                               <button

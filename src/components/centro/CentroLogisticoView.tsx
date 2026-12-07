@@ -135,6 +135,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                 <button key={x.id} type="button" onClick={() => setUnit(x.id)} className={`rounded-2xl px-4 py-2.5 text-left border transition ${x.id === unit ? 'bg-[#FFD400] text-slate-950 border-[#FFD400] shadow-lg' : 'bg-white/5 border-white/15 hover:bg-white/10'}`}>
                   <span className="block text-[11px] font-black uppercase tracking-wide opacity-80">{x.id}</span>
                   <span className="block text-sm font-black">{x.volumes} vol · {x.ocupacao}%</span>
+                  {!!x.chegando && <span className="block text-[10px] font-black text-violet-700 bg-violet-100 rounded-full px-1.5 mt-0.5">{x.chegando} chegando</span>}
                 </button>
               ))}
             </div>
@@ -202,6 +203,32 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
           <button key={id} type="button" onClick={() => setTab(id)} className={`px-4 py-2 rounded-xl text-xs font-black border transition ${tab === id ? 'bg-slate-900 text-[#FFD400] border-slate-900' : id === 'alertas' && dash.alertas.length ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}`}>{label}</button>
         ))}
       </nav>
+
+      {/* Transferências em trânsito: chegando nesta unidade e saindo dela */}
+      {(tab === 'mapa' || tab === 'estoque') && dash.transferencias.some((t) => t.status === 'EM_TRANSITO') && (
+        <section className="grid gap-3 md:grid-cols-2 lc-rise" aria-label="Transferências em trânsito">
+          {dash.transferencias.filter((t) => t.status === 'EM_TRANSITO').map((t) => {
+            const inbound = t.destino === unit;
+            const late = Date.parse(t.previsaoChegadaIso) < Date.now();
+            return (
+              <article key={t.id} className={`rounded-3xl border p-4 ${inbound ? 'bg-gradient-to-br from-violet-600 to-violet-800 text-white border-violet-700 shadow-[0_18px_40px_-22px_rgba(91,33,182,.9)]' : 'bg-white border-violet-200'}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Truck className={`w-5 h-5 ${inbound ? 'text-[#FFD400]' : 'text-violet-600'}`} />
+                  <b className="text-sm font-black">{inbound ? `Chegando de ${lcUnit(t.origem).cidadeUf}` : `A caminho de ${lcUnit(t.destino).cidadeUf}`} · {t.codigo}</b>
+                  {late && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700">Atrasada</span>}
+                  {inbound && <button type="button" onClick={() => setReceber(t)} className="ml-auto px-3 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Conferir chegada e guardar</button>}
+                </div>
+                <p className={`text-xs mt-1 ${inbound ? 'text-violet-100' : 'text-slate-600'}`}>{t.volumes.length} volume(s) · {kg(t.volumes.reduce((n, v) => n + v.pesoKg, 0))} · {t.placa} · {t.motorista} · previsão {new Date(t.previsaoChegadaIso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {t.volumes.slice(0, 12).map((v) => <span key={v.id} className={`text-[10px] font-bold rounded-lg px-2 py-1 ${inbound ? 'bg-white/15' : 'bg-violet-50 text-violet-900'}`}><b className="font-mono">{v.codigo}</b> · {v.cliente} → {v.destino}</span>)}
+                  {t.volumes.length > 12 && <span className="text-[10px] font-bold opacity-80">+{t.volumes.length - 12}</span>}
+                </div>
+                {inbound && <p className="text-[11px] text-violet-100 mt-2">Ao conferir, cada volume entra no Mapa Vivo de {u.cidadeUf} na rua da rota do destino.</p>}
+              </article>
+            );
+          })}
+        </section>
+      )}
 
       {/* MAPA VIVO */}
       {tab === 'mapa' && (

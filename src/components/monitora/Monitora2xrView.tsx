@@ -478,12 +478,38 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
   );
 }
 
+const toBRL = (c?: number) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
+const toCents = (v: string) => (v ? Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100) || 0 : 0);
+const brlFmt = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+type RecRow = { id: string; nome: string; funcao: 'CHAPA' | 'AJUDANTE'; valor: string; pix: string };
+let recSeq = 0;
+const newRec = (funcao: 'CHAPA' | 'AJUDANTE', valor = ''): RecRow => ({ id: `r${Date.now().toString(36)}${++recSeq}`, nome: '', funcao, valor, pix: '' });
+
 function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tipo: ProgTipo; item?: ProgItem; onChanged: () => void }) {
   const [edit, setEdit] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState(() => ({ status: item?.status || 'AGENDADO', local: item?.local || 'ENTREGA', quando: toLocalInput(item?.quandoIso), quantidade: String(item?.quantidade || ''), fornecedor: item?.fornecedor || '', contato: item?.contato || '', valor: item?.valorCentavos ? (item.valorCentavos / 100).toFixed(2).replace('.', ',') : '', obs: item?.obs || '' }));
+  const [f, setF] = useState(() => ({
+    status: item?.status || 'AGENDADO',
+    local: item?.local || 'ENTREGA',
+    quando: toLocalInput(item?.quandoIso),
+    quantidade: String(item?.quantidade || ''),
+    fornecedor: item?.fornecedor || '',
+    contato: item?.contato || '',
+    valor: toBRL(item?.valorCentavos),
+    obs: item?.obs || '',
+    ajudantes: String(item?.ajudantes || ''),
+    valorChapa: toBRL(item?.valorChapaCentavos),
+    valorAjudante: toBRL(item?.valorAjudanteCentavos),
+    modo: (item?.pagamentoModo || 'UM_RECEBE') as 'UM_RECEBE' | 'CADA_UM',
+    recebedorNome: item?.recebedorNome || '',
+    recebedorPix: item?.recebedorPix || '',
+  }));
+  const [recs, setRecs] = useState<RecRow[]>(() => (item?.recebedores || []).map((r) => ({ id: r.id, nome: r.nome, funcao: r.funcao, valor: toBRL(r.valorCentavos), pix: r.pix || '' })));
   const Icon = tipo === 'chapa' ? HardHat : Construction;
   const badge = progBadge(tipo, item);
+  const isChapa = tipo === 'chapa';
+  const calcTotal = (Number(f.quantidade) || 0) * toCents(f.valorChapa) + (Number(f.ajudantes) || 0) * toCents(f.valorAjudante);
+  const recsTotal = recs.reduce((a, r) => a + toCents(r.valor), 0);
   const send = async (body: any) => {
     setBusy(true);
     try {
@@ -496,15 +522,43 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
       setBusy(false);
     }
   };
-  const salvar = () =>
-    void send({ status: f.status, local: f.local, quandoIso: f.quando ? new Date(f.quando).toISOString() : '', quantidade: f.quantidade, fornecedor: f.fornecedor, contato: f.contato, valorCentavos: f.valor ? Math.round(Number(f.valor.replace(/\./g, '').replace(',', '.')) * 100) : 0, obs: f.obs });
+  const gerarLista = () => {
+    const nc = Number(f.quantidade) || 0;
+    const na = Number(f.ajudantes) || 0;
+    if (!nc && !na) return;
+    setRecs([...Array.from({ length: nc }, () => newRec('CHAPA', f.valorChapa)), ...Array.from({ length: na }, () => newRec('AJUDANTE', f.valorAjudante))]);
+  };
+  const salvar = () => {
+    const modo = isChapa ? f.modo : 'UM_RECEBE';
+    void send({
+      status: f.status,
+      local: f.local,
+      quandoIso: f.quando ? new Date(f.quando).toISOString() : '',
+      quantidade: f.quantidade,
+      fornecedor: f.fornecedor,
+      contato: f.contato,
+      valorCentavos: toCents(f.valor),
+      obs: f.obs,
+      ajudantes: isChapa ? f.ajudantes : 0,
+      valorChapaCentavos: isChapa ? toCents(f.valorChapa) : 0,
+      valorAjudanteCentavos: isChapa ? toCents(f.valorAjudante) : 0,
+      pagamentoModo: modo,
+      recebedorNome: f.recebedorNome,
+      recebedorPix: f.recebedorPix,
+      recebedores: modo === 'CADA_UM' ? recs.map((r) => ({ id: r.id, nome: r.nome, funcao: r.funcao, valorCentavos: toCents(r.valor), pix: r.pix })) : undefined,
+    });
+  };
   const inp = 'w-full px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/10 text-xs text-white outline-none focus:border-[#FFD400]';
+  const lbl = 'text-[10px] font-black uppercase tracking-wide text-slate-500';
+  const money = (v: string) => v.replace(/[^\d.,]/g, '');
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 2);
+  const pagoPor = item ? (item.pagamentoModo === 'CADA_UM' && item.recebedores?.length ? `${item.recebedores.length} pagamento(s) separado(s)` : item.recebedorNome || item.fornecedor || '') : '';
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       <div className="flex items-center gap-2">
-        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${tipo === 'chapa' ? 'bg-[#FFD400]/15 text-[#FFD400]' : 'bg-sky-500/15 text-sky-300'}`}><Icon className="w-4 h-4" /></div>
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isChapa ? 'bg-[#FFD400]/15 text-[#FFD400]' : 'bg-sky-500/15 text-sky-300'}`}><Icon className="w-4 h-4" /></div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-black">{PROG_TIPO_LABEL[tipo]}</div>
+          <div className="text-sm font-black">{isChapa ? 'Chapa e ajudantes' : PROG_TIPO_LABEL[tipo]}</div>
           <div className="text-[11px] text-slate-400 truncate">
             {item ? `${PROG_STATUS_LABEL[item.status]} · ${item.local === 'COLETA' ? 'coleta' : 'entrega'}${item.quandoIso ? ` · ${when(item.quandoIso)}` : ''}` : 'Não precisa (ou ainda não programado)'}
           </div>
@@ -512,11 +566,26 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
         {badge && <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-white/10">{badge.label}</span>}
         <button onClick={() => setEdit((x) => !x)} className="px-2.5 py-1.5 rounded-lg bg-white/10 text-[11px] font-black hover:bg-white/15">{item ? 'Editar' : 'Programar'}</button>
       </div>
-      {item && !edit && (item.fornecedor || item.contato || item.quantidade || item.obs) && (
+      {item && !edit && (item.fornecedor || item.contato || item.quantidade || item.ajudantes || item.obs || item.valorCentavos) && (
         <div className="mt-2 text-[11px] text-slate-400 space-y-0.5">
-          {(item.quantidade || item.fornecedor) && <div>{item.quantidade ? `${item.quantidade}x · ` : ''}{item.fornecedor}</div>}
+          {(item.quantidade || item.ajudantes || item.fornecedor) && (
+            <div>
+              {item.quantidade ? `${item.quantidade} ${isChapa ? 'chapa(s)' : 'munk(s)'}` : ''}
+              {item.ajudantes ? ` + ${item.ajudantes} ajudante(s)` : ''}
+              {item.fornecedor ? `${item.quantidade || item.ajudantes ? ' · ' : ''}${item.fornecedor}` : ''}
+            </div>
+          )}
+          {!!item.valorCentavos && (
+            <div className="text-slate-300 font-bold">
+              {brlFmt(item.valorCentavos)}{pagoPor ? ` · ${item.pagamentoModo === 'CADA_UM' ? pagoPor : `recebe: ${pagoPor}`}` : ''}
+            </div>
+          )}
+          {item.pagamentoModo === 'CADA_UM' && item.recebedores?.map((r) => (
+            <div key={r.id} className="pl-2">• {r.funcao === 'AJUDANTE' ? 'Ajudante' : 'Chapa'} {r.nome}: {brlFmt(r.valorCentavos)}</div>
+          ))}
           {item.contato && <div>Contato: <a className="text-emerald-300 font-bold" href={wa(item.contato)} target="_blank" rel="noreferrer">{item.contato}</a></div>}
           {item.obs && <div>{item.obs}</div>}
+          {!!item.valorCentavos && item.status !== 'CANCELADO' && <div className="text-amber-300/90">O pagamento vai para o Financeiro quando o frete ficar Entregue.</div>}
           <div className="text-slate-600">{item.atualizadoEm} · {item.atualizadoPor}</div>
         </div>
       )}
@@ -531,11 +600,58 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
           <select className={inp} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as any })}>{PROG_STATUS.map((s) => <option key={s} value={s}>{PROG_STATUS_LABEL[s]}</option>)}</select>
           <select className={inp} value={f.local} onChange={(e) => setF({ ...f, local: e.target.value as any })}><option value="COLETA">Na coleta</option><option value="ENTREGA">Na entrega</option></select>
           <input type="datetime-local" className={`${inp} col-span-2`} value={f.quando} onChange={(e) => setF({ ...f, quando: e.target.value })} />
-          <input className={inp} placeholder={tipo === 'chapa' ? 'Qtd. de chapas' : 'Qtd. de munks'} inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: e.target.value.replace(/\D/g, '') })} />
-          <input className={inp} placeholder="Valor combinado (R$)" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value.replace(/[^\d.,]/g, '') })} />
-          <input className={inp} placeholder={tipo === 'chapa' ? 'Quem fornece (equipe/empresa)' : 'Empresa do munk'} value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
+          {isChapa ? (
+            <>
+              <input className={inp} aria-label="Quantidade de chapas" placeholder="Qtd. de chapas" inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: digits(e.target.value) })} />
+              <input className={inp} aria-label="Valor por chapa" placeholder="Valor por chapa (R$)" inputMode="decimal" value={f.valorChapa} onChange={(e) => setF({ ...f, valorChapa: money(e.target.value) })} />
+              <input className={inp} aria-label="Quantidade de ajudantes" placeholder="Qtd. de ajudantes" inputMode="numeric" value={f.ajudantes} onChange={(e) => setF({ ...f, ajudantes: digits(e.target.value) })} />
+              <input className={inp} aria-label="Valor por ajudante" placeholder="Valor por ajudante (R$)" inputMode="decimal" value={f.valorAjudante} onChange={(e) => setF({ ...f, valorAjudante: money(e.target.value) })} />
+              <div className="col-span-2 mt-1">
+                <div className={lbl}>Quem recebe o pagamento</div>
+                <div className="mt-1 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Quem recebe o pagamento">
+                  {([['UM_RECEBE', 'Uma pessoa recebe por todos'], ['CADA_UM', 'Cada um recebe o seu']] as const).map(([v, t]) => (
+                    <button key={v} type="button" role="radio" aria-checked={f.modo === v} onClick={() => { setF({ ...f, modo: v }); if (v === 'CADA_UM' && !recs.length) gerarLista(); }} className={`px-2 py-1.5 rounded-lg text-[11px] font-black border ${f.modo === v ? 'bg-[#FFD400] text-[#070B10] border-[#FFD400]' : 'bg-black/20 text-slate-300 border-white/10'}`}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              {f.modo === 'UM_RECEBE' ? (
+                <>
+                  <input className={inp} placeholder="Nome de quem recebe" value={f.recebedorNome} onChange={(e) => setF({ ...f, recebedorNome: e.target.value })} />
+                  <input className={inp} placeholder="Chave PIX (opcional)" value={f.recebedorPix} onChange={(e) => setF({ ...f, recebedorPix: e.target.value })} />
+                  <input className={`${inp} col-span-2`} aria-label="Valor total" placeholder={calcTotal ? `Total: ${brlFmt(calcTotal)} (ou digite outro valor)` : 'Valor total combinado (R$)'} inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: money(e.target.value) })} />
+                </>
+              ) : (
+                <div className="col-span-2 space-y-1.5">
+                  {recs.map((r, i) => (
+                    <div key={r.id} className="grid grid-cols-[96px_1fr_84px_24px] gap-1.5 items-center">
+                      <select className={inp} aria-label={`Função da pessoa ${i + 1}`} value={r.funcao} onChange={(e) => setRecs(recs.map((x) => (x.id === r.id ? { ...x, funcao: e.target.value as any } : x)))}><option value="CHAPA">Chapa</option><option value="AJUDANTE">Ajudante</option></select>
+                      <input className={inp} aria-label={`Nome da pessoa ${i + 1}`} placeholder="Nome" value={r.nome} onChange={(e) => setRecs(recs.map((x) => (x.id === r.id ? { ...x, nome: e.target.value } : x)))} />
+                      <input className={inp} aria-label={`Valor da pessoa ${i + 1}`} placeholder="R$" inputMode="decimal" value={r.valor} onChange={(e) => setRecs(recs.map((x) => (x.id === r.id ? { ...x, valor: money(e.target.value) } : x)))} />
+                      <button type="button" aria-label={`Remover pessoa ${i + 1}`} onClick={() => setRecs(recs.filter((x) => x.id !== r.id))} className="text-red-300 hover:text-red-200"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <input className={`${inp} col-span-3 col-start-2`} aria-label={`PIX da pessoa ${i + 1}`} placeholder="Chave PIX (opcional)" value={r.pix} onChange={(e) => setRecs(recs.map((x) => (x.id === r.id ? { ...x, pix: e.target.value } : x)))} />
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap gap-1.5 items-center">
+                    <button type="button" onClick={() => setRecs([...recs, newRec('CHAPA', f.valorChapa)])} className="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-black">+ Chapa</button>
+                    <button type="button" onClick={() => setRecs([...recs, newRec('AJUDANTE', f.valorAjudante)])} className="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-black">+ Ajudante</button>
+                    {(Number(f.quantidade) > 0 || Number(f.ajudantes) > 0) && <button type="button" onClick={gerarLista} className="px-2 py-1 rounded-lg text-[11px] font-black text-[#FFD400]">Montar pelas quantidades</button>}
+                    <span className="ml-auto text-[11px] font-black text-slate-300">Total {brlFmt(recsTotal)}</span>
+                  </div>
+                </div>
+              )}
+              <input className={inp} placeholder="Quem fornece (equipe/empresa)" value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
+            </>
+          ) : (
+            <>
+              <input className={inp} placeholder="Qtd. de munks" inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: digits(e.target.value) })} />
+              <input className={inp} placeholder="Valor do munk (R$)" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: money(e.target.value) })} />
+              <input className={inp} placeholder="Empresa do munk" value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
+              <input className={inp} placeholder="Chave PIX (opcional)" value={f.recebedorPix} onChange={(e) => setF({ ...f, recebedorPix: e.target.value })} />
+            </>
+          )}
           <input className={inp} placeholder="Telefone de contato" value={f.contato} onChange={(e) => setF({ ...f, contato: e.target.value })} />
           <input className={`${inp} col-span-2`} placeholder="Observação" value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} />
+          <div className="col-span-2 text-[10.5px] text-amber-300/90">Cada pagamento vai separado para o Financeiro quando o frete ficar Entregue.</div>
           <div className="col-span-2 flex gap-2">
             {item && <button disabled={busy} onClick={() => confirm(`Remover ${PROG_TIPO_LABEL[tipo]} da programação?`) && void send({ remover: true })} className="px-3 py-1.5 rounded-lg text-[11px] font-black text-red-300 hover:bg-red-500/10"><Trash2 className="w-3.5 h-3.5" /></button>}
             <button onClick={() => setEdit(false)} className="ml-auto px-3 py-1.5 rounded-lg text-[11px] font-black text-slate-400">Cancelar</button>

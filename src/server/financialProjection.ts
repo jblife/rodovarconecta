@@ -4,6 +4,7 @@ import {
   expeditionPaymentMode,
 } from '../lib/expeditionValidation.ts';
 import { formatIsoDateBr } from '../lib/freightClassificationLabels.ts';
+import { apoioPaymentLegs, type ApoioPaymentLeg } from '../lib/monitora2xr.ts';
 
 export function financialProjection(
   f: UnifiedFreightRecord,
@@ -341,6 +342,88 @@ export function projectFinancialRecords(
 ): FreightRecord[] {
   const main = financialProjection(f, getExisting(f.id));
   if (!main) return [];
+  return [...projectStopRecords(f, main, getExisting), ...apoioRecords(f, main, getExisting)];
+}
+
+/** Frete descarregado: Entregue (ou depois). Só então chapa, ajudantes e munk vão para o Financeiro. */
+export const freightDelivered = (f: UnifiedFreightRecord) =>
+  f.situacaoMonitoramento === 'ENTREGUE' || f.situacaoMonitoramento === 'FINALIZADO' || Boolean(f.entregaComprovadaEm);
+
+/** Um pagamento por chapa/ajudante/munk (100% de uma vez, sem saldo e sem canhoto). */
+export function apoioRecords(
+  f: UnifiedFreightRecord,
+  main: FreightRecord,
+  getExisting: (id: string) => FreightRecord | undefined
+): FreightRecord[] {
+  if (!freightDelivered(f) || f.situacaoOperacional === 'CANCELADO') return [];
+  return apoioPaymentLegs(f.monitora as any).map((leg: ApoioPaymentLeg) => {
+    const id = `${f.id}${PAYMENT_PART_SEPARATOR}${leg.key}`;
+    const ex = getExisting(id);
+    const base: any = { ...main };
+    for (const k of PAYMENT_STATE_KEYS) delete base[k];
+    delete base.pagamentoParte;
+    const state: any = {};
+    if (ex) for (const k of PAYMENT_STATE_KEYS) if ((ex as any)[k] !== undefined) state[k] = (ex as any)[k];
+    const pago = Boolean(state.adiantamentoPago || state.adiantamentoVerificacaoStatus === 'PAGAMENTO_CONFIRMADO');
+    const venc = (f.entregaComprovadaEm || f.updatedAtIso || f.createdAtIso || '').slice(0, 10);
+    const cfg = main.configuracaoPagamento;
+    const resumo = `${leg.label} — pagamento único`;
+    const rec: FreightRecord = {
+      ...base,
+      ...state,
+      id,
+      code: `${main.code}-${leg.tipo === 'MUNK' ? 'MK' : 'CH'}`,
+      pagamentoPaiId: f.id,
+      pagamentoApoio: { tipo: leg.tipo, label: leg.label, favorecido: leg.favorecido },
+      motoristaNome: leg.favorecido,
+      motoristaTelefone: '',
+      favorecido: leg.favorecido,
+      banco: '',
+      tipoChavePix: 'CPF/CNPJ',
+      chavePix: leg.pix || '',
+      regraTipo: 'INTEGRAL_100',
+      regraLabel: resumo,
+      condicaoPagamentoTexto: resumo,
+      percentualAdiantamento: 100,
+      percentualSaldo: 0,
+      valorTotal: leg.cents / 100,
+      valorFreteMotorista: leg.cents / 100,
+      valorFreteEmpresa: 0,
+      valorAdiantamento: pago && ex ? ex.valorAdiantamento : leg.cents / 100,
+      valorSaldo: 0,
+      adiantamentoPago: pago,
+      saldoPago: pago,
+      entregaConfirmada: true,
+      entregaConfirmadaEm: state.entregaConfirmadaEm || main.entregaConfirmadaEm || f.entregaComprovadaEm,
+      status: pago ? 'Pago' : 'Pendente Adiantamento',
+      docs: state.docs || {},
+      vencimentoAdiantamentoIso: venc,
+      vencimentoSaldoIso: venc,
+      configuracaoPagamento: cfg
+        ? {
+            ...cfg,
+            preset: '100_0',
+            resumoTexto: resumo,
+            valorTotalCentavos: leg.cents,
+            adiantamentoPercentual: 100,
+            adiantamentoCentavos: leg.cents,
+            vencimentoAdiantamentoIso: venc,
+            saldoPercentual: 0,
+            saldoCentavos: 0,
+            parcelas: [{ id: `${id}-pg`, numero: 1, tipo: 'ADIANTAMENTO', descricao: leg.label, percentual: 100, valorCentavos: leg.cents, vencimentoIso: venc, pago }],
+          }
+        : cfg,
+      observacoes: state.observacoes ?? `${leg.label} do frete ${main.code} (${main.origem} → ${main.destino}). Pagamento separado gerado quando o frete foi entregue.`,
+    };
+    return rec;
+  });
+}
+
+function projectStopRecords(
+  f: UnifiedFreightRecord,
+  main: FreightRecord,
+  getExisting: (id: string) => FreightRecord | undefined
+): FreightRecord[] {
   const legs = paymentLegsFor(f);
   if (!legs) {
     const { pagamentoParte, ...rest } = main;

@@ -259,7 +259,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
       unidade: lcUnit(unit),
       unidades: LC_UNITS.map((u) => {
         const n = S.volumes.filter((v) => v.unidade === u.id && isInWarehouse(v.status)).length;
-        return { ...u, volumes: n, ocupacao: Math.round((n / (allPositions(u.id).length * 4)) * 100) };
+        return { ...u, volumes: n, ocupacao: Math.round((n / (allPositions(u.id).length * 4)) * 100), chegando: S.transferencias.filter((t) => t.destino === u.id && t.status === 'EM_TRANSITO').length };
       }),
       layout: lcLayout(unit).map((z) => ({ ...z, posicoes: z.posicoes.map((p) => ({ id: p, volumes: posInfo[p]?.volumes || 0, radar: posInfo[p] ? dwellTone(posInfo[p].maxHoras) : null, destinos: posInfo[p]?.destinos || [] })) })),
       kpis: {

@@ -1,0 +1,25 @@
+.tkm{position:relative;overflow:hidden;background:#e8ecf1;touch-action:none;user-select:none;cursor:grab;border-radius:inherit;min-height:260px}
+.tkm:active{cursor:grabbing}
+.tkm-tiles,.tkm-tiles img,.tkm-svg{position:absolute;left:0;top:0}
+.tkm-tiles img{width:256px;height:256px;max-width:none;pointer-events:none;filter:saturate(.92)}
+.tkm-svg{pointer-events:none;overflow:visible}
+.tkm-road-casing{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:.95}
+.tkm-road{fill:none;stroke:#0f172a;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.tkm-road--straight{stroke-dasharray:2 10;stroke:#334155}
+.tkm-trail{fill:none;stroke:#f59e0b;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.tkm-accuracy{fill:rgba(250,204,21,.16);stroke:rgba(202,138,4,.45);stroke-width:1.5}
+.tkm-pin,.tkm-truck{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+.tkm-pin i{position:absolute;left:-15px;top:-38px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;font-style:normal;font:900 12px/1 Inter,system-ui,sans-serif;color:#fff;box-shadow:0 6px 14px -4px rgba(15,23,42,.55);border:2.5px solid #fff}
+.tkm-pin i::after{content:'';position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border:6px solid transparent;border-top:7px solid #fff}
+.tkm-pin--origin i{background:#0f172a}
+.tkm-pin--dest i{background:#16a34a}
+.tkm-pin b,.tkm-truck b{position:absolute;left:50%;top:6px;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,.88);color:#fff;font:800 11px/1 Inter,system-ui,sans-serif;padding:5px 8px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.5)}
+.tkm-truck b{top:24px;background:#facc15;color:#111827}
+.tkm-truck-dot{position:absolute;left:-19px;top:-19px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#111827;color:#facc15;border:3px solid #facc15;box-shadow:0 8px 20px -6px rgba(0,0,0,.6);z-index:2}
+.tkm-truck-pulse{position:absolute;left:-30px;top:-30px;width:60px;height:60px;border-radius:50%;background:rgba(250,204,21,.35);animation:tkm-pulse 1.8s ease-out infinite}
+@keyframes tkm-pulse{0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+@media (prefers-reduced-motion:reduce){.tkm-truck-pulse{animation:none}}
+.tkm-controls{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.tkm-controls button{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;border:1px solid rgba(15,23,42,.08);background:rgba(255,255,255,.95);color:#0f172a;box-shadow:0 6px 16px -8px rgba(15,23,42,.5);cursor:pointer}
+.tkm-controls button:hover{background:#fff}
+.tkm-attr{position:absolute;right:6px;bottom:4px;z-index:5;font:600 10px/1.4 Inter,system-ui,sans-serif;color:#475569;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:6px;text-decoration:none}

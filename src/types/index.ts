@@ -485,6 +485,8 @@ export interface FreightRecord {
   pagamentoPaiId?: string;
   /** Parte do pagamento separado (ex.: 2 de 3 — Entrega adicional 1). */
   pagamentoParte?: { numero: number; total: number; label: string; cidadeUf?: string };
+  /** Pagamento de chapa, ajudante ou munk programado no MONITORA 2XR (gerado quando o frete fica Entregue). */
+  pagamentoApoio?: { tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'EQUIPE'; label: string; favorecido: string };
   /** Viagem consolidada (VG-001) da qual o frete faz parte. */
   viagemProtocolo?: string;
   /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */
@@ -1589,6 +1591,8 @@ export interface SocialComment {
   authorRole?: string;
   content: string;
   createdAt: string;
+  mentions?: string[];
+  isBot?: boolean;
 }
 
 export interface SocialPost {
@@ -1609,6 +1613,25 @@ export interface SocialPost {
   audience?: string; // 'Público' | 'Comercial' | etc.
   createdAt: string;
   updatedAt?: string;
+  /** Pessoas marcadas com @ (ids). */
+  mentions?: string[];
+  /** Frete marcado na publicação (resumo; o status é atualizado ao listar). */
+  freightRef?: SocialFreightRef;
+  /** Publicação do Rodovinho (mascote). */
+  isBot?: boolean;
+}
+
+export interface SocialFreightRef {
+  id: string;
+  protocol: string;
+  cliente: string;
+  origem: string;
+  destino: string;
+  status: string;
+  estado: 'ATIVO' | 'PARADO' | 'ENCERRADO';
+  motorista?: string;
+  placa?: string;
+  previsao?: string;
 }
 
 

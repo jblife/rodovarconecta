@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, ExternalLink, Link2, Loader2, MessageCircle, Share2, Unlink, X } from 'lucide-react';
+import { fetchSecureOrigin } from '../lib/secureLink';
 import { getAuthHeaders } from '../lib/serverApi';
 
 interface Props {
@@ -29,7 +30,7 @@ export function ShareTrackingButton({ freightId, protocol, cliente, destino, cla
       const res = await fetch(`/api/rastreio-publico/${encodeURIComponent(freightId)}`, { method: 'POST', credentials: 'include', headers: getAuthHeaders(true) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.path) throw new Error(json?.error || 'Não foi possível gerar o link.');
-      setUrl(`${window.location.origin}${json.path}`);
+      setUrl(`${await fetchSecureOrigin() || window.location.origin}${json.path}`);
       setInfo({ criadoPor: json.criadoPor, visualizacoes: json.visualizacoes });
     } catch (e) {
       setError((e as Error).message);

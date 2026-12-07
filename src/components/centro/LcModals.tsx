@@ -574,7 +574,7 @@ function PositionPicker({ unit, current, suggested, layout, value, onPick }: { u
     EXPEDICAO: 'from-amber-400/25 to-amber-400/5 border-amber-200',
   };
   return (
-    <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_10px_30px_-18px_rgba(15,23,42,.5)]">
+    <div ref={(el) => { if (el && !el.dataset.shown) { el.dataset.shown = "1"; requestAnimationFrame(() => el.scrollIntoView({ behavior: "smooth", block: "start" })); } }} className="mt-3 scroll-mt-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_10px_30px_-18px_rgba(15,23,42,.5)]">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">Toque na nova posição</p>
         <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-500">
@@ -583,7 +583,7 @@ function PositionPicker({ unit, current, suggested, layout, value, onPick }: { u
           <span className="inline-flex items-center gap-1"><i className="w-3 h-3 rounded bg-[#FFD400]" /> recomendada</span>
         </div>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2 max-h-[46vh] overflow-y-auto pr-1">
+      <div className="grid gap-2 sm:grid-cols-2">
         {zones.map((z) => (
           <div key={z.id} className={`rounded-xl border bg-gradient-to-br p-2 ${tone[z.tipo] || tone.ARMAZENAGEM} ${z.tipo === 'ARMAZENAGEM' ? 'sm:col-span-2' : ''}`}>
             <div className="flex items-baseline justify-between gap-2 mb-1.5">

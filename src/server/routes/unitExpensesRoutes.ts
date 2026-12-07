@@ -20,6 +20,8 @@ export interface UnitExpenseRecord {
   status: 'PENDENTE' | 'PAGO';
   pagoEm?: string; // AAAA-MM-DD
   formaPagamento?: string;
+  /** Empresa dona da conta: define a logo do recibo (RODOVAR, VL TRANSPORTES ou RCK FLUX LOG LTDA). */
+  empresa?: string;
   comprovanteNome?: string;
   comprovanteDataUrl?: string;
   criadoPor: string;
@@ -55,6 +57,7 @@ export function sanitizeUnitExpense(b: any, prev?: UnitExpenseRecord) {
     vencimento: pick('vencimento', 10),
     valorCentavos: Math.round(Number(b.valorCentavos ?? prev?.valorCentavos ?? 0)),
     formaPagamento: pick('formaPagamento', 40),
+    empresa: ['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'].includes(String(b.empresa ?? prev?.empresa)) ? String(b.empresa ?? prev?.empresa) : 'RODOVAR',
   };
   if (!out.unidade) throw new Error('Escolha a unidade.');
   if (!isMonth(out.competencia)) throw new Error('Informe o mês de competência.');

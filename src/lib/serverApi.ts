@@ -1992,6 +1992,8 @@ export async function apiCreateSocialPost(payload: {
   audioUrl?: string;
   videoUrl?: string;
   audience?: string;
+  mentionIds?: string[];
+  freightId?: string;
 }): Promise<{ ok: boolean; post?: SocialPost; error?: string }> {
   try {
     const res = await fetch('/api/profile/posts', {
@@ -2109,14 +2111,15 @@ export async function apiTogglePostCongrats(postId: string): Promise<{
 
 export async function apiAddPostComment(
   postId: string,
-  content: string
+  content: string,
+  mentionIds: string[] = []
 ): Promise<{ ok: boolean; comment?: SocialComment; commentsCount?: number; error?: string }> {
   try {
     const res = await fetch(`/api/profile/posts/${encodeURIComponent(postId)}/comments`, {
       method: 'POST',
       credentials: 'include',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, mentionIds }),
     });
     const data = await res.json().catch(() => ({}));
     return {
@@ -2972,4 +2975,24 @@ export async function apiDmMarkRead(userId: string): Promise<void> {
     headers: getAuthHeaders(),
     body: '{}',
   }).catch(() => undefined);
+}
+
+export interface MentionOption { id: string; name: string; avatar: string; department: string; role: string; bot?: boolean }
+export async function apiFetchMentionOptions(): Promise<MentionOption[]> {
+  try {
+    const res = await fetch('/api/profile/mention-options', { credentials: 'include', headers: getAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.people) ? data.people : [];
+  } catch {
+    return [];
+  }
+}
+export async function apiFetchFreightOptions(q = '', estado = ''): Promise<import('../types').SocialFreightRef[]> {
+  try {
+    const res = await fetch(`/api/profile/freight-options?q=${encodeURIComponent(q)}&estado=${encodeURIComponent(estado)}`, { credentials: 'include', headers: getAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.freights) ? data.freights : [];
+  } catch {
+    return [];
+  }
 }

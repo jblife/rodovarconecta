@@ -412,7 +412,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
       <footer className="rv-login-footer">
         <div><Shield size={17} aria-hidden="true" /><span>RODOVAR CONECTA — <strong>Autenticação Exclusiva por Usuário e Senha</strong></span></div>
-        <div><Headphones size={17} aria-hidden="true" /><span>Suporte: 71 98231-9773</span></div>
+        <div><Headphones size={17} aria-hidden="true" /><span>Suporte: (71) 9914-5629</span></div>
       </footer>
     </div>
   );

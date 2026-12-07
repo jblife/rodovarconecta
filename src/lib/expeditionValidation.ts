@@ -1052,6 +1052,11 @@ export function evaluateFreightSaldoAlert(
     return noneResult;
   }
 
+  // Pagamento de chapa/ajudante/munk: pagamento único, sem saldo
+  if ((freight as any).pagamentoApoio) {
+    return noneResult;
+  }
+
   const isIntegralPaidOnly =
     (freight.regraTipo === 'INTEGRAL_100' && freight.adiantamentoPago) ||
     (typeof freight.percentualSaldo === 'number' &&

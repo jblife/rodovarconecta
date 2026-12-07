@@ -10,6 +10,7 @@ import {DriverLookupButton} from './DriverCenter';
 import { DriverPickerModal } from './comercial/DriverPickerModal';
 import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
+import { DriverGpsButton } from './DriverGpsButton';
 import {useGlobalLoading} from './GlobalLoading';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -2087,6 +2088,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                               </button>
                             )}
                             <ShareTrackingButton compact freightId={f.id} protocol={f.protocol} cliente={f.clienteNomeFantasia || f.cliente} destino={f.destinoCidadeUf} className="p-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs cursor-pointer" />
+                            <DriverGpsButton compact freightId={f.id} protocol={f.protocol} className="p-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs cursor-pointer" />
                             <button
                               type="button"
                               onClick={() => openEditModal(f)}
@@ -2250,6 +2252,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                             </button>
                           )}
                           <ShareTrackingButton compact freightId={f.id} protocol={f.protocol} cliente={f.clienteNomeFantasia || f.cliente} destino={f.destinoCidadeUf} className="p-1.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 cursor-pointer" />
+                          <DriverGpsButton compact freightId={f.id} protocol={f.protocol} className="p-1.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 cursor-pointer" />
                           <button
                             type="button"
                             onClick={() => openEditModal(f)}

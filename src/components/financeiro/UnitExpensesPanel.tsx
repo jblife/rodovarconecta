@@ -8,6 +8,7 @@ import { getAuthHeaders } from '../../lib/serverApi';
 import { useOperationalUnits } from '../../lib/operationalUnits';
 import { buildXlsx, downloadBlob } from '../../lib/xlsxWriter';
 import { emitPortalToast } from '../ui/GlobalToastViewport';
+import { COMPANY_BRANDS, brandLabel, drawLogo, loadCompanyLogo, normalizeBrand } from '../../lib/companyLogoPdf';
 
 interface Expense {
   id: string;
@@ -21,6 +22,7 @@ interface Expense {
   status: 'PENDENTE' | 'PAGO';
   pagoEm?: string;
   formaPagamento?: string;
+  empresa?: string;
   comprovanteNome?: string;
   temComprovante?: boolean;
   criadoPor: string;
@@ -229,10 +231,63 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
     downloadBlob(blob, fileName(scope, 'xlsx'));
   };
 
+  /** Recibo individual da conta, com a logo da empresa (RODOVAR, VL ou RCK). */
+  const receiptPdf = async (e: Expense) => {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'landscape' });
+    const brand = normalizeBrand(e.empresa);
+    const logo = await loadCompanyLogo(brand);
+    doc.setFillColor(17, 21, 28);
+    doc.rect(0, 0, 210, 26, 'F');
+    doc.setFillColor(250, 204, 21);
+    doc.rect(0, 26, 210, 1.2, 'F');
+    drawLogo(doc, logo, 12, 6, 44, 14);
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(e.status === 'PAGO' ? 'RECIBO DE PAGAMENTO' : 'CONTA A PAGAR', 198, 12, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(ascii(`${brandLabel(brand)} - ${e.unidade}`), 198, 19, { align: 'right' });
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.text(brl(e.valorCentavos), 12, 42);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    const lines: [string, string][] = [
+      ['Categoria', e.categoria],
+      ['Descricao', e.descricao || '-'],
+      ['Fornecedor', e.fornecedor || '-'],
+      ['Competencia', `${e.competencia.slice(5)}/${e.competencia.slice(0, 4)}`],
+      ['Vencimento', fmtDay(e.vencimento) || '-'],
+      ['Situacao', e.status === 'PAGO' ? `Pago em ${fmtDay(e.pagoEm)}` : 'Pendente'],
+      ['Forma de pagamento', e.formaPagamento || '-'],
+      ['Comprovante anexado', e.temComprovante ? 'Sim' : 'Nao'],
+    ];
+    let y = 52;
+    for (const [k, v] of lines) {
+      doc.setTextColor(100, 116, 139);
+      doc.text(k, 12, y);
+      doc.setTextColor(15, 23, 42);
+      doc.text(doc.splitTextToSize(ascii(v), 130)[0] || '', 62, y);
+      doc.setDrawColor(241, 245, 249);
+      doc.line(12, y + 2, 198, y + 2);
+      y += 7.5;
+    }
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(ascii(`Registrado por ${e.criadoPor}. Gerado por ${currentUser.name} em ${new Date().toLocaleString('pt-BR')}. ID ${e.id}`), 12, 143);
+    downloadBlob(doc.output('blob'), `recibo-${e.categoria.replace(/[^\w]+/g, '-').toLowerCase()}-${e.competencia}-${e.id.slice(-6)}.pdf`);
+  };
+
   const exportPdf = async (scope: 'mes' | 'ano') => {
     const rows = reportRows(scope).sort((a, b) => a.unidade.localeCompare(b.unidade) || a.competencia.localeCompare(b.competencia));
     const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const brands = [...new Set(rows.map((e) => normalizeBrand(e.empresa)))];
+    const headBrand = brands.length === 1 ? brands[0] : 'RODOVAR';
+    const logos = Object.fromEntries(await Promise.all(['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'].map(async (b) => [b, await loadCompanyLogo(b)] as const)));
     const period = scope === 'mes' ? `${MONTHS[Number(month.slice(5)) - 1]} de ${year}` : `Ano de ${year}`;
     const X = [16, 32, 70, 134, 156, 194];
     const WCOL = [15, 36, 62, 20, 36, 30];
@@ -245,10 +300,13 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
-      doc.text('Contas da unidade - RODOVAR', 14, 10);
+      const lw = drawLogo(doc, logos[headBrand], 14, 5, 34, 12);
+      const tx = 14 + (lw ? lw + 4 : 0);
+      doc.setTextColor(255, 255, 255);
+      doc.text(ascii(`Contas da unidade - ${brands.length === 1 ? brandLabel(headBrand) : 'RODOVAR, VL e RCK'}`), tx, 10);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
-      doc.text(ascii(`${period}${unit ? ' - ' + unit : ' - todas as unidades'}`), 14, 16);
+      doc.text(ascii(`${period}${unit ? ' - ' + unit : ' - todas as unidades'}`), tx, 16);
       doc.setTextColor(15, 23, 42);
       y = 32;
     };
@@ -270,6 +328,11 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
       doc.text(ascii(u), 14, y);
+      const ub = [...new Set(r.map((e) => normalizeBrand(e.empresa)))];
+      if (brands.length > 1) {
+        let bx = 14 + doc.getTextWidth(ascii(u)) + 4;
+        for (const b of ub) bx += drawLogo(doc, logos[b], bx, y - 4.2, 14, 5) + 2;
+      }
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.text(ascii(`Total ${brl(t)} - Pago ${brl(p)} - Pendente ${brl(t - p)}${b ? ` - Orcamento ${brl(b)}` : ''}`), 196, y, { align: 'right' });
@@ -306,7 +369,7 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
   };
 
   const pct = orcamento ? Math.min(100, Math.round((total / orcamento) * 100)) : 0;
-  const newDraft = (): Draft => ({ unidade: unit || unitNames[0] || '', categoria: 'Água', descricao: '', fornecedor: '', competencia: month, vencimento: '', valorTexto: '', status: 'PENDENTE', formaPagamento: 'PIX' });
+  const newDraft = (): Draft => ({ unidade: unit || unitNames[0] || '', categoria: 'Água', descricao: '', fornecedor: '', competencia: month, vencimento: '', valorTexto: '', status: 'PENDENTE', formaPagamento: 'PIX', empresa: 'RODOVAR' });
 
   return createPortal(
     <div className="fixed inset-0 z-[140] flex items-stretch justify-center bg-slate-950/60 p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Contas da unidade" onClick={onClose}>
@@ -470,6 +533,9 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
                           </td>
                           <td className="px-2 py-2">
                             <div className="flex justify-end gap-1">
+                              <button type="button" title={`Recibo em PDF com a logo ${brandLabel(e.empresa)}`} onClick={() => void receiptPdf(e)} className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50">
+                                <Download size={14} />
+                              </button>
                               {e.temComprovante && (
                                 <button type="button" title="Ver comprovante" onClick={() => void viewReceipt(e)} className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50">
                                   <Eye size={14} />
@@ -583,6 +649,14 @@ export function UnitExpensesPanel({ currentUser, onClose }: { currentUser: Emplo
               <label className="text-xs font-bold text-slate-600">
                 Valor (R$) *
                 <input inputMode="decimal" className={field} value={draft.valorTexto} onChange={(e) => setDraft({ ...draft, valorTexto: e.target.value })} placeholder="0,00" />
+              </label>
+              <label className="text-xs font-bold text-slate-600">
+                Empresa (logo do recibo)
+                <select className={field} value={normalizeBrand(draft.empresa)} onChange={(e) => setDraft({ ...draft, empresa: e.target.value })}>
+                  {COMPANY_BRANDS.map((b) => (
+                    <option key={b.value} value={b.value}>{b.label}</option>
+                  ))}
+                </select>
               </label>
               <label className="text-xs font-bold text-slate-600">
                 Forma de pagamento
