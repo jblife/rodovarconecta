@@ -34,6 +34,8 @@ import {
   Truck,
   Wallet,
   X,
+  MapPinned,
+  Video,
 } from 'lucide-react';
 import { CorporateModal } from './ui/CorporateModal';
 import './HelpCenterMeta.css';
@@ -55,7 +57,9 @@ type FaqCategory =
   | 'Comunicados'
   | 'Fretes e Operações'
   | 'Solicitações e RH'
-  | 'Agenda e Privacidade';
+  | 'Agenda e Privacidade'
+  | 'Rastreamento e GPS'
+  | 'Reuniões e Chat';
 
 interface FaqItem {
   id: string;
@@ -85,9 +89,83 @@ const FAQ_CATEGORIES: FaqCategory[] = [
   'Fretes e Operações',
   'Solicitações e RH',
   'Agenda e Privacidade',
+  'Rastreamento e GPS',
+  'Reuniões e Chat',
 ];
 
 const FAQ_ITEMS: FaqItem[] = [
+  {
+    id: 'faq-gps-link',
+    category: 'Rastreamento e GPS',
+    featured: true,
+    question: 'Como pedir a localização do motorista em tempo real?',
+    answer:
+      'Em Fretes Ativos (ou no MONITORA 2XR), toque em "GPS do motorista" no frete e envie o link pelo WhatsApp. O motorista abre o link, toca em "Permitir e ativar localização" e o caminhão aparece no mapa do frete, com velocidade e cidade, atualizando sozinho. O link precisa ser o endereço com cadeado (https): o portal já gera o certo. O cliente vê só o caminhão e a cidade no rastreio, nunca o telefone do motorista. Para parar, use "Desativar" no mesmo lugar.',
+  },
+  {
+    id: 'faq-gps-tela-desligada',
+    category: 'Rastreamento e GPS',
+    featured: true,
+    question: 'Como o frete continua rastreado com o celular bloqueado (como Uber, 99 e FreteBras)?',
+    answer:
+      'Pelo navegador, o celular para de enviar o GPS quando a tela apaga: é uma regra do Android e do iPhone para qualquer site. Para rastrear o tempo todo, o motorista instala o app gratuito "Traccar Client" (Android e iPhone). No "GPS do motorista" do frete há a seção "Rastrear com a tela desligada" com: os botões para instalar, o "Identificador do aparelho" e a "URL do servidor" para copiar, e o botão "Enviar estas instruções pelo WhatsApp". No app, o motorista cola os dois campos, coloca Frequência 30, liga "Serviço de rastreamento" e permite a localização "o tempo todo". Depois pode bloquear a tela e usar outros apps. Sem sinal, o app guarda as posições e envia quando o sinal volta. No painel aparece "via app" (verde) e a bateria do celular.',
+  },
+  {
+    id: 'faq-gps-problemas',
+    category: 'Rastreamento e GPS',
+    featured: false,
+    question: 'O caminhão parou de aparecer no mapa. O que conferir?',
+    answer:
+      '1) Veja a hora da última posição no "GPS do motorista". 2) Pelo navegador: o motorista precisa manter a página aberta e a tela acesa; recomende o app Traccar Client. 3) Pelo app: confira se o "Serviço de rastreamento" está ligado, se a localização está como "o tempo todo" e se o app está fora da economia de bateria (Android: Configurações › Apps › Traccar Client › Bateria › Sem restrições). 4) Se o link foi desativado, gere um novo: o identificador antigo para de funcionar.',
+  },
+  {
+    id: 'faq-chapa-ajudantes',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'Como programar chapa e ajudantes com valores diferentes?',
+    answer:
+      'No MONITORA 2XR, abra o frete e em "Chapa" informe quantos chapas e quantos ajudantes, com o valor de cada um. Escolha como pagar: "Uma pessoa recebe por todos" (informe o nome e o PIX de quem recebe o total) ou "Cada um recebe o seu" (uma linha por pessoa com nome, função, valor e PIX; "Montar pelas quantidades" cria as linhas para você). O total é somado sozinho.',
+  },
+  {
+    id: 'faq-chapa-financeiro',
+    category: 'Fretes e Operações',
+    featured: false,
+    question: 'Quando o pagamento do chapa, ajudantes e Munk vai para o Financeiro?',
+    answer:
+      'Quando o frete fica Entregue (descarregado). Nesse momento o Financeiro recebe um pagamento separado para cada pessoa (ou um só, se uma pessoa recebe por todos), com o código do frete e final -CH (chapa/equipe) ou -MK (Munk), marcado com a etiqueta amarela. Programações canceladas não geram pagamento.',
+  },
+  {
+    id: 'faq-pwa-instalar',
+    category: 'Acesso e Senha',
+    featured: false,
+    question: 'Como instalar o portal como aplicativo no celular?',
+    answer:
+      'No celular, abra o portal pelo endereço com cadeado (https) e toque no botão "App" no topo. No Android (Chrome) confirme "Instalar"; no iPhone (Safari) toque em Compartilhar › "Adicionar à Tela de Início". O ícone RODOVAR fica na tela do celular e abre o portal em tela cheia. Para rastrear viagens com a tela desligada, o motorista usa o app Traccar Client (veja "Rastreamento e GPS").',
+  },
+  {
+    id: 'faq-sala-reuniao',
+    category: 'Reuniões e Chat',
+    featured: true,
+    question: 'Como fazer uma reunião por vídeo na Sala de Reunião?',
+    answer:
+      'Abra "Sala de Reunião" no menu. A Diretoria e os gerentes tocam em "Nova reunião", escrevem o assunto e escolhem o tipo: Diretoria + Comercial, Diretoria + Expedição ou Geral (o portal já sugere as pessoas do setor). Marque os funcionários (até 10 pessoas com você), os fretes e os clientes que serão debatidos e toque em "Criar e chamar os participantes". Cada convidado recebe o aviso no sino e entra pelo botão "Entrar". Não há limite de tempo. Na chamada: microfone, câmera, compartilhar a tela, chat e a "Pauta" com os fretes e clientes em debate. Quem criou pode "Encerrar" para todos; "Chamar" toca o aviso de novo.',
+  },
+  {
+    id: 'faq-sala-reuniao-problemas',
+    category: 'Reuniões e Chat',
+    featured: false,
+    question: 'A câmera ou o microfone não funcionam na reunião. O que fazer?',
+    answer:
+      'Use o portal pelo endereço com cadeado (https) e permita a câmera e o microfone quando o navegador perguntar (ou no cadeado ao lado do endereço). Sem câmera, você entra só com o microfone; sem os dois, entra para ver e ouvir. O vídeo vai direto entre os participantes, sem passar pelo servidor: em redes de empresa muito bloqueadas a conexão pode falhar (aparece "conectando"); teste pelo 4G do celular. Com muitas pessoas, o portal reduz a qualidade do vídeo para não travar a internet de ninguém.',
+  },
+  {
+    id: 'faq-figurinhas',
+    category: 'Reuniões e Chat',
+    featured: false,
+    question: 'Como mandar figurinhas e emojis de transporte no chat?',
+    answer:
+      'Em Mensagens, toque na carinha ao lado do campo de texto. Na aba "Figurinhas RODOVAR" estão as figurinhas animadas (Carga a caminho, Coletado, Entregue, Canhoto OK, Pagamento feito, Vai atrasar, Abastecendo, Chuva na estrada, Sem sinal, Fiscalização, Bom dia e o Rodovinho): um toque envia. Na aba "Emojis" ficam os emojis de estrada, carga, equipe e tempo para colocar no meio do texto.',
+  },
   {
     id: 'faq-etapas-frete',
     category: 'Fretes e Operações',
@@ -316,6 +394,7 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
     { q: 'Como divido o pagamento?', a: 'Somente por percentual: use os atalhos 70/30, 80/20, 50/50, 100% ou "Personalizado" e digite o % do adiantamento.' },
   ],
   fretes_ativos: [
+    { q: 'Como vejo o caminhão no mapa em tempo real?', a: 'Toque em "GPS do motorista" no frete e envie o link. Para não parar com a tela bloqueada, peça ao motorista para instalar o app Traccar Client pelo passo a passo da mesma janela.' },
     { q: 'Quem emite o CT-e, o MDF-e e o CIOT?', a: 'O setor Emissão de Documentos. O Monitoramento marca "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)" com as NF-e da carga; a Emissão registra os documentos e o Monitoramento é avisado para liberar a viagem.' },
     { q: 'Como acompanho uma viagem com vários fretes?', a: 'No topo de Fretes Ativos aparece o painel "Viagens consolidadas": cada viagem mostra o motorista, as paradas em ordem, quantas entregas faltam e a próxima parada. Use "Todos saíram para coleta" e "Liberar viagem · Em transporte" para avançar todos juntos; carregamento (NF-e), entrega e canhoto são feitos em cada frete, pelo botão "Abrir".' },
     { q: 'Por que não consigo marcar "Em transporte"?', a: 'A viagem só é liberada com CT-e, MDF-e e CIOT emitidos ou dispensados com motivo. Veja no frete o quadro "Emissão de documentos" com o que ainda falta.' },
@@ -324,7 +403,17 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
   roteirizacao: [
     { q: 'Como sinalizo uma operação com Munk?', a: 'No planejamento da rota, marque "Precisa de Munk" e informe data, horário, fornecedor, valor e se o pagamento é antecipado. O card da rota passa a mostrar a faixa amarela "Haverá operação Munk".' },
   ],
+  sala_reuniao: [
+    { q: 'Quem pode criar uma reunião?', a: 'Diretoria, gerentes e o Administrador (ou quem o Administrador liberar). Todos podem entrar nas reuniões para as quais foram chamados.' },
+    { q: 'Quantas pessoas cabem e por quanto tempo?', a: 'Até 10 pessoas por reunião, sem limite de tempo.' },
+    { q: 'O cliente pode participar?', a: 'Nesta versão, o cliente é escolhido como assunto da reunião (aparece na Pauta). A chamada é só para funcionários com acesso ao portal.' },
+  ],
+  monitora_2xr: [
+    { q: 'Como pago chapa e ajudantes separados?', a: 'No campo Chapa, escolha "Cada um recebe o seu" e preencha nome, função, valor e PIX de cada pessoa. Com "Uma pessoa recebe por todos", sai um pagamento só.' },
+    { q: 'Quando o Financeiro vê o pagamento do chapa ou Munk?', a: 'Quando o frete fica Entregue. Aparece um pagamento separado com final -CH ou -MK.' },
+  ],
   mensagens: [
+    { q: 'Como mando figurinha?', a: 'Toque na carinha ao lado do campo de texto e escolha uma figurinha RODOVAR ou um emoji de transporte.' },
     { q: 'Como cito um frete na conversa?', a: 'Use o botão do caminhão e escolha o frete: aparece um cartão com cliente, rota, motorista e situação.' },
     { q: 'Posso enviar arquivos e áudio?', a: 'Sim. Use o clipe para fotos, PDF e planilhas (até 10 MB) e o microfone para gravar mensagem de voz (até 3 minutos).' },
     { q: 'Apagar a conversa apaga para os dois?', a: 'Não. "Excluir conversa" some só para você. "Apagar mensagem" (suas mensagens) apaga para os dois.' },
@@ -1093,6 +1182,43 @@ const TRAINING_MODULES: TrainingPageModule[] = [
     ],
   },
   {
+    section: 'sala_reuniao',
+    title: 'Sala de Reunião (vídeo)',
+    category: 'Pessoas & Gestão',
+    sectorBadge: 'Diretoria / Gerência / Todos os convidados',
+    objective:
+      'Reunir até 10 pessoas por vídeo, sem limite de tempo, para decidir sobre fretes e clientes sem sair do portal.',
+    scenarios: [
+      {
+        id: 'sr-1',
+        title: 'Criar uma reunião sobre um frete atrasado',
+        level: 'Essencial',
+        duration: '3 min',
+        steps: [
+          '1. No menu, abra "Sala de Reunião" e toque em "Nova reunião".',
+          '2. Escreva o assunto (ex.: Atraso do frete RDV-015) e escolha o tipo: Diretoria + Comercial, Diretoria + Expedição ou Geral.',
+          '3. Confira os funcionários marcados (o portal sugere pelo setor) e ajuste. Máximo de 10 pessoas com você.',
+          '4. Marque o frete e o cliente que serão debatidos e escreva a pauta, se quiser.',
+          '5. Toque em "Criar e chamar os participantes": você entra na sala e todos recebem o aviso no sino.',
+        ],
+        expectedResult: 'Reunião aberta, convidados avisados e a pauta com os fretes e clientes visível para todos na chamada.',
+      },
+      {
+        id: 'sr-2',
+        title: 'Participar e encerrar a reunião',
+        level: 'Operacional',
+        duration: '2 min',
+        steps: [
+          '1. Toque no aviso do sino ou abra "Sala de Reunião" e toque em "Entrar".',
+          '2. Permita a câmera e o microfone. Use os botões de baixo para ligar/desligar, compartilhar a tela, abrir o chat e a pauta.',
+          '3. Para sair, toque em "Sair" (a reunião continua para os outros).',
+          '4. Quem criou toca em "Encerrar" na lista para fechar a reunião para todos. Ela fica em "Reuniões encerradas".',
+        ],
+        expectedResult: 'Todos participam sem instalar nada e a reunião fica registrada com assunto, fretes e data.',
+      },
+    ],
+  },
+  {
     section: 'ajuda',
     title: 'Ajuda, Manual e Centro de Treinamentos',
     category: 'Sistema & Suporte',
@@ -1558,7 +1684,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
         id: 'treinamentos',
         icon: GraduationCap,
         title: 'Treinamentos Passo a Passo',
-        description: 'Roteiros práticos guiados para todas as 17 telas do portal.',
+        description: 'Roteiros práticos guiados, passo a passo, para cada tela do portal.',
         ctaLabel: 'Iniciar treinamento prático',
         onClick: () => scrollToTraining(),
       },
@@ -1835,6 +1961,8 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
       topic('rh', ClipboardList, 'Solicitações e RH', 'Chamados, prazos de atendimento e protocolos.'),
       topic('comunicados', Megaphone, 'Comunicados', 'Mural, avisos oficiais e confirmação de leitura.'),
       topic('agenda', Calendar, 'Agenda e Privacidade', 'Reuniões, eventos e proteção de dados (LGPD).'),
+      topic('gps', MapPinned, 'Rastreamento e GPS', 'Motorista ao vivo no mapa, mesmo com a tela desligada.'),
+      topic('reunioes', Video, 'Reuniões e Chat', 'Sala de Reunião por vídeo, figurinhas e emojis.'),
       {
         id: 'manual',
         icon: BookOpen,
