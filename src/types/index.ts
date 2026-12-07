@@ -41,6 +41,7 @@ export type MenuSection =
   | 'documentos'
   | 'diretorio'
   | 'mensagens'
+  | 'sala_reuniao'
   | 'perfil'
   | 'administracao'
   | 'ajuda'

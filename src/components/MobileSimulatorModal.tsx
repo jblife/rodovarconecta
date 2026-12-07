@@ -96,6 +96,7 @@ const SECTION_LABELS: Record<MenuSection, string> = {
   documentos: 'Central de Documentos POP',
   diretorio: 'Colaboradores',
   mensagens: 'Mensagens',
+  sala_reuniao: 'Sala de Reunião',
   perfil: 'Meu Perfil & Crachá',
   administracao: 'Painel Administrativo',
   ajuda: 'Central de Ajuda & Suporte',

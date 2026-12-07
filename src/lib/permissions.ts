@@ -293,6 +293,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   // Conta "Painel TV" (TV do galpão): só o painel, perfil e ajuda
   if (prof === 'PAINEL_TV') return moduleId === 'painel_tv' || moduleId === 'perfil' || moduleId === 'ajuda' || (moduleId !== 'administracao' && manualGrant(employee, moduleId));
   if (moduleId === 'perfil' || moduleId === 'ajuda' || moduleId === 'mensagens') return true;
+  // Sala de Reunião: todos entram (só veem as reuniões para as quais foram chamados)
+  if (moduleId === 'sala_reuniao') return true;
   // Página inicial e Mural de avisos são padrão para todos os usuários
   if (moduleId === 'inicio' || moduleId === 'comunicados') return true;
   // RH · Gestão de Pessoas (dados pessoais e salário, LGPD): perfil RH, Diretoria, Administrador ou liberação manual

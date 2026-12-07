@@ -60,6 +60,7 @@ import {
   Wallet,
   WifiOff,
   X,
+  Video,
 } from 'lucide-react';
 import { RodovarLogo } from './components/RodovarLogo';
 import { UserProfileMenu } from './components/UserProfileMenu';
@@ -76,6 +77,7 @@ const SectorNotificationFlowView = lazy(() =>
 const loadMuralModule = () => import('./components/MuralPremium');
 const MotoristasBloqueadosView = lazy(() => import('./components/MotoristasBloqueadosView').then((m) => ({ default: m.MotoristasBloqueadosView })));
 const Monitora2xrView = lazy(() => import('./components/monitora/Monitora2xrView').then((m) => ({ default: m.Monitora2xrView })));
+const SalaReuniaoView = lazy(() => import('./components/reuniao/SalaReuniaoView').then((m) => ({ default: m.SalaReuniaoView })));
 const RhPessoasView = lazy(() => import('./components/rh/RhPessoasView').then((m) => ({ default: m.RhPessoasView })));
 const EscritorioGerenteView = lazy(() => import('./components/EscritorioGerenteView').then((m) => ({ default: m.EscritorioGerenteView })));
 const TvBoardView = lazy(() => import('./components/TvBoardView').then((m) => ({ default: m.TvBoardView })));
@@ -255,6 +257,7 @@ const SECTION_TO_PATH: Record<MenuSection, string> = {
   documentos: '/documentos',
   diretorio: '/diretorio',
   mensagens: '/mensagens',
+  sala_reuniao: '/sala-de-reuniao',
   perfil: '/perfil',
   administracao: '/administracao',
   ajuda: '/ajuda',
@@ -288,6 +291,7 @@ function getSectionFromPathname(pathname: string): MenuSection | null {
   if (clean === '/grupos') return 'mensagens';
   if (clean === '/diretorio') return 'diretorio';
   if (clean === '/mensagens') return 'mensagens';
+  if (clean === '/sala-de-reuniao' || clean === '/reuniao' || clean === '/reunioes') return 'sala_reuniao';
   if (clean === '/perfil') return 'perfil';
   if (clean === '/administracao' || clean === '/liberacao') return 'administracao';
   if (clean === '/ajuda') return 'ajuda';
@@ -2808,6 +2812,7 @@ export default function App() {
     },
     { id: 'agenda', label: 'Agenda', icon: Calendar },
     { id: 'mensagens', label: 'Mensagens', icon: MessageSquare, badge: dmUnreadTotal || undefined },
+    { id: 'sala_reuniao', label: 'Sala de Reunião', icon: Video },
     { id: 'diretorio', label: 'Colaboradores', icon: Users },
     { id: 'perfil', label: 'Meu Perfil', icon: User },
     {
@@ -3146,6 +3151,10 @@ export default function App() {
         </Suspense>
       ) : activeSection === 'estatisticas' ? (
         <EstatisticasView user={currentUser} navigateWorkspace={handleWorkspaceNavigate} />
+      ) : activeSection === 'sala_reuniao' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando sala…</div>}>
+          <SalaReuniaoView currentUser={currentUser} />
+        </Suspense>
       ) : activeSection === 'atendimento_rh' ? (
         <RhServiceDesk currentUser={currentUser} />
       ) : activeSection === 'roteirizacao' ? (

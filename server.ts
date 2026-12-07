@@ -90,6 +90,7 @@ import { registerManagerOffice } from './src/server/managerOffice.ts';
 import { registerPublicTracking } from './src/server/publicTracking.ts';
 import { setRodovinhoGps } from './src/server/rodovinho.ts';
 import { registerDriverGps } from './src/server/driverGps.ts';
+import { registerMeetingRooms } from './src/server/meetingRooms.ts';
 import { registerPublicBaseUrl } from './src/server/publicBaseUrl.ts';
 import { registerRhPeople } from './src/server/rhPeople.ts';
 import { registerDriverPhotos } from './src/server/driverPhotos.ts';
@@ -2804,6 +2805,7 @@ export function createExpressApp(): express.Express {
   // --------------------------------------------------------------------------
   registerAccountDeletionRoutes(app, requireAdminSession, dbState, saveDatabase);
   registerAgenda(app, requireApprovedSession, () => dbState.users);
+  registerMeetingRooms(app, requireApprovedSession, () => dbState.users);
   registerMural(app, requireApprovedSession, dbState, () => saveMuralStateAsync(dbState), INITIAL_ANNOUNCEMENTS);
   // Radar RODOVAR: notícias de transporte, combustível, estrada e clima no Mural (sem API)
   if (!isIsolatedTestEnv()) registerNewsRobot(app, { db: dbState, save: () => { void saveMuralStateAsync(dbState); saveDatabase(dbState); }, requireAdminSession });
