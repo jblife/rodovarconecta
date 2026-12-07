@@ -273,7 +273,7 @@ export function RodovinhoTip({ onAsk }: { onAsk: (text: string) => void }) {
   const ask = ['@Rodovinho como está a operação hoje?', '@Rodovinho quais fretes estão atrasados?', '@Rodovinho me dá um conselho'];
   return (
     <div className="relative overflow-hidden rounded-2xl border border-amber-200 bg-gradient-to-r from-[#fff8d6] via-white to-white p-4 pr-28 sm:pr-36">
-      <img src={RODOVINHO_IMG} alt="Rodovinho, mascote da RODOVAR" className="absolute right-1 -bottom-2 w-24 sm:w-32 drop-shadow-xl rodovinho-bob" />
+      <img src={RODOVINHO_IMG} alt="Rodovinho, mascote da RODOVAR" className="pointer-events-none absolute right-2 top-7 bottom-2 w-24 sm:w-32 h-[calc(100%-2.25rem)] object-contain object-bottom drop-shadow-xl rodovinho-bob" />
       <button type="button" onClick={() => { localStorage.setItem('rodovinho-tip-hidden', '1'); setHidden(true); }} aria-label="Ocultar dica" className="absolute right-2 top-2 z-10 text-gray-400 hover:text-gray-700"><X className="w-4 h-4" /></button>
       <p className="text-[11px] font-black uppercase tracking-wider text-amber-700 flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" /> Novo no timeline</p>
       <h4 className="text-sm font-black text-[#080B0D] mt-0.5">Oi, eu sou o Rodovinho! 🛞</h4>
