@@ -16,10 +16,15 @@ import {
 } from '../../neon.ts';
 import type { SocialPost, SocialComment, UserSocialProfile, SocialLinks } from '../types/index.ts';
 import { scheduleJsonFileWrite } from './localJsonWriter.ts';
+import { RODOVINHO, startRodovinho, freightStatusLabel, isFreightActive, isFreightStopped, type RodovinhoState } from './rodovinho.ts';
+import { getUnifiedFreightsSnapshot, pushPortalNotification } from './unifiedFreightEngine.ts';
+import { hasPagePermission } from '../lib/permissions.ts';
+import type { SocialFreightRef, UnifiedFreightRecord } from '../types/index.ts';
 
 interface SocialStoreState {
   profiles: Record<string, UserSocialProfile>;
   posts: SocialPost[];
+  rodovinho?: RodovinhoState;
 }
 
 let activeSocialState: SocialStoreState | null = null;
@@ -156,11 +161,7 @@ const INITIAL_SAMPLE_POSTS: SocialPost[] = [
     authorDepartment: 'Comercial',
     content:
       'Mais uma negociação concluída com sucesso! 🚛 Novo contrato de transporte para a região Sul. Seguimos firmes, levando resultados e fortalecendo parcerias! 💛',
-    images: [
-      '/assets/aistudio/Banner_Rodovar_Conecta_na_Rodovia_24f668fa.png',
-      '/assets/aistudio/010203_5a4289e5.png',
-      '/assets/aistudio/image_58f528e8.png',
-    ],
+    images: [],
     likes: [
       'emp-admin-master',
       'emp-vitor-diretoria',
@@ -203,10 +204,7 @@ const INITIAL_SAMPLE_POSTS: SocialPost[] = [
     authorDepartment: 'Comercial',
     content:
       'Alinhamento com a equipe de Logística e Monitoramento sobre as novas rotas do Corredor Nordeste. Rastreabilidade e segurança máxima do início ao fim!',
-    images: [
-      '/assets/aistudio/DSC00410_9423424f.JPG',
-      '/assets/aistudio/image_47dbceb5.png',
-    ],
+    images: [],
     likes: ['emp-admin-master', 'emp-jairo-monitoramento'],
     comments: [],
     commentsCount: 0,
@@ -232,6 +230,7 @@ export function registerSocialProfileRoutes(app: Express, guard: any, dbState: a
       if (raw && typeof raw === 'object') {
         state.profiles = raw.profiles || {};
         state.posts = Array.isArray(raw.posts) ? raw.posts : [...INITIAL_SAMPLE_POSTS];
+        state.rodovinho = raw.rodovinho && typeof raw.rodovinho === 'object' ? raw.rodovinho : {};
       }
     } catch (e) {
       console.warn('Failed to parse social-store.json:', (e as Error).message);
@@ -295,6 +294,9 @@ export function registerSocialProfileRoutes(app: Express, guard: any, dbState: a
     });
     return {
       ...p,
+      // Posts de exemplo iniciais ficam sem as fotos de demonstração
+      images: String(p.id).startsWith('post-init-') ? [] : p.images || [],
+      freightRef: p.freightRef ? (() => { const f = getUnifiedFreightsSnapshot().find((x) => x.id === p.freightRef!.id); return f ? freightRefOf(f) : { ...p.freightRef!, estado: 'ENCERRADO' as const }; })() : undefined,
       authorName: authorSocial?.customDisplayName || authorUser?.name || p.authorName,
       authorAvatar: authorUser
         ? resolveLiveAvatar(authorUser, p.authorAvatar)
@@ -306,6 +308,43 @@ export function registerSocialProfileRoutes(app: Express, guard: any, dbState: a
       comments: enrichedComments,
       commentsCount: enrichedComments.length,
     };
+  };
+
+  // ---- Fretes marcados e menções (@pessoas)
+  const freightRefOf = (f: UnifiedFreightRecord): SocialFreightRef => ({
+    id: f.id,
+    protocol: f.protocol,
+    cliente: f.clienteNomeFantasia || f.cliente || '',
+    origem: f.origemCidadeUf || '',
+    destino: f.destinoCidadeUf || '',
+    status: freightStatusLabel(f),
+    estado: !isFreightActive(f) ? 'ENCERRADO' : isFreightStopped(f) ? 'PARADO' : 'ATIVO',
+    motorista: f.motoristaNome || undefined,
+    placa: f.placaVeiculo || undefined,
+    previsao: f.dataEntregaPrevistaIso || undefined,
+  });
+  const canPickFreights = (u: any) => ['fretes_ativos', 'fretes_comercial', 'fretes_expedicao', 'monitora_2xr', 'financeiro'].some((p) => hasPagePermission(u, p as any));
+  const activeUsers = () => (Array.isArray(dbState?.users) ? dbState.users : []).filter((u: any) => u && u.active && u.approvalStatus === 'APROVADO');
+  /** Mantém só ids de pessoas reais (ou o Rodovinho) citados no texto com @. */
+  const cleanMentions = (ids: unknown, text: string): string[] => {
+    const body = String(text || '').toLowerCase();
+    const out = new Set<string>();
+    if (/@rodovinho\b/i.test(body)) out.add(RODOVINHO.id);
+    if (Array.isArray(ids)) {
+      for (const raw of ids.slice(0, 20)) {
+        const id = String(raw);
+        if (id === RODOVINHO.id) { out.add(id); continue; }
+        const u = activeUsers().find((x: any) => x.id === id);
+        if (u) out.add(u.id);
+      }
+    }
+    return [...out];
+  };
+  const notifyMentioned = (ids: string[], author: any, subtitle: string, key: string) => {
+    for (const id of ids) {
+      if (id === RODOVINHO.id || id === author.id) continue;
+      pushPortalNotification({ recipientId: id, title: `${author.name} mencionou você no timeline`, subtitle: subtitle.slice(0, 170), targetSection: 'perfil', dedupeKey: `mention:${key}:${id}`, dotColor: 'yellow', type: 'mensagem' });
+    }
   };
 
   const getOrCreateProfile = (userId: string, defaultUser?: any): UserSocialProfile => {
@@ -360,29 +399,14 @@ export function registerSocialProfileRoutes(app: Express, guard: any, dbState: a
     const hiddenSet = new Set(Array.isArray(profile.hiddenPhotos) ? profile.hiddenPhotos : []);
     const photos: string[] = [];
     userPosts.forEach((p) => {
-      if (Array.isArray(p.images)) {
+      if (Array.isArray(p.images) && !String(p.id).startsWith('post-init-')) {
         p.images.forEach((img) => {
           if (img && !hiddenSet.has(img) && !photos.includes(img)) photos.push(img);
         });
       }
     });
 
-    // Add extra sample portfolio photos if fewer than 6
-    const stockPhotos = [
-      '/assets/aistudio/Banner_Rodovar_Conecta_na_Rodovia_24f668fa.png',
-      '/assets/aistudio/010203_5a4289e5.png',
-      '/assets/aistudio/image_58f528e8.png',
-      '/assets/aistudio/DSC00410_9423424f.JPG',
-      '/assets/aistudio/image_47dbceb5.png',
-      '/assets/aistudio/DSC00515_18c5e319.JPG',
-      '/assets/aistudio/image_4dcd4767.png',
-      '/assets/aistudio/image_0137ac6c.png',
-    ];
-    stockPhotos.forEach((sp) => {
-      if (photos.length < 8 && !hiddenSet.has(sp) && !photos.includes(sp)) {
-        photos.push(sp);
-      }
-    });
+    // Galeria mostra só as fotos reais publicadas pela pessoa (sem fotos de exemplo)
 
     const globalCoverUrl =
       String(dbState?.systemConfig?.profileCover?.imageUrl || DEFAULT_COVER).trim() || DEFAULT_COVER;
@@ -634,6 +658,62 @@ function validateSocialImageBuffer(
     });
   });
 
+  // Rodovinho: mascote com vida própria no timeline
+  const bot = startRodovinho({
+    posts: () => state.posts,
+    users: () => activeUsers(),
+    botState: () => (state.rodovinho ||= {}),
+    saveState: () => persistStateLocal(),
+    addPost: async (post) => {
+      state.posts.unshift(post);
+      await persistStateAsync();
+      await persistSocialPostToNeon(post).catch(() => {});
+    },
+    addComment: async (post, comment) => {
+      const live = state.posts.find((p) => p.id === post.id);
+      if (!live) return;
+      live.comments ||= [];
+      live.comments.push(comment);
+      live.commentsCount = live.comments.length;
+      live.updatedAt = new Date().toISOString();
+      await persistStateAsync();
+      await persistSocialCommentToNeon(comment).catch(() => {});
+      await persistSocialPostToNeon(live).catch(() => {});
+    },
+    toggleCongrats: async (post) => {
+      const live = state.posts.find((p) => p.id === post.id);
+      if (!live) return;
+      live.congrats ||= [];
+      if (!live.congrats.includes(RODOVINHO.id)) live.congrats.push(RODOVINHO.id);
+    },
+  });
+
+  // Quem pode ser marcado com @ (inclui o Rodovinho)
+  app.get('/api/profile/mention-options', guard, (req: any, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const people = activeUsers()
+      .filter((u: any) => u.id !== req.sessionUser.id)
+      .map((u: any) => ({ id: u.id, name: state.profiles[u.id]?.customDisplayName || u.name, avatar: resolveLiveAvatar(u), department: u.department || '', role: u.roleTitle || '' }))
+      .sort((a: any, b: any) => a.name.localeCompare(b.name, 'pt-BR'));
+    res.json({ ok: true, people: [{ id: RODOVINHO.id, name: RODOVINHO.name, avatar: RODOVINHO.avatar, department: 'Mascote', role: RODOVINHO.role, bot: true }, ...people] });
+  });
+
+  // Fretes ativos ou parados para marcar numa publicação
+  app.get('/api/profile/freight-options', guard, (req: any, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!canPickFreights(req.sessionUser)) return res.json({ ok: true, freights: [] });
+    const q = String(req.query?.q || '').toLowerCase().trim();
+    const filtro = String(req.query?.estado || '');
+    const list = getUnifiedFreightsSnapshot()
+      .filter(isFreightActive)
+      .map(freightRefOf)
+      .filter((r) => !filtro || r.estado === filtro)
+      .filter((r) => !q || [r.protocol, r.cliente, r.origem, r.destino, r.motorista, r.placa].some((v) => String(v || '').toLowerCase().includes(q)))
+      .sort((a, b) => (a.estado === b.estado ? b.protocol.localeCompare(a.protocol) : a.estado === 'PARADO' ? -1 : 1))
+      .slice(0, 60);
+    res.json({ ok: true, freights: list });
+  });
+
   // 4. GET /api/profile/posts - List universal social posts (or filter by authorId if explicitly requested)
   app.get('/api/profile/posts', guard, (req: any, res) => {
     const { authorId } = req.query;
@@ -651,7 +731,7 @@ function validateSocialImageBuffer(
   // 5. POST /api/profile/posts - Create new post
   app.post('/api/profile/posts', guard, async (req: any, res) => {
     const sessionUser = req.sessionUser;
-    const { content, images, audioUrl, videoUrl, audience } = req.body || {};
+    const { content, images, audioUrl, videoUrl, audience, mentionIds, freightId } = req.body || {};
 
     if (!content && (!Array.isArray(images) || images.length === 0) && !audioUrl && !videoUrl) {
       return res.status(400).json({ error: 'A publicação não pode estar vazia.' });
@@ -714,12 +794,19 @@ function validateSocialImageBuffer(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    newPost.mentions = cleanMentions(mentionIds, cleanContent);
+    if (freightId && canPickFreights(sessionUser)) {
+      const f = getUnifiedFreightsSnapshot().find((x) => x.id === String(freightId));
+      if (f) newPost.freightRef = freightRefOf(f);
+    }
 
     state.posts.unshift(newPost);
     await persistStateAsync();
     await persistSocialPostToNeon(newPost);
     await flushPendingNeonWrites();
 
+    notifyMentioned(newPost.mentions || [], sessionUser, cleanContent, newPost.id);
+    bot.onPost(newPost, sessionUser);
     res.status(201).json({
       ok: true,
       post: enrichPostForClient(newPost),
@@ -864,7 +951,7 @@ function validateSocialImageBuffer(
   app.post('/api/profile/posts/:postId/comments', guard, async (req: any, res) => {
     const sessionUser = req.sessionUser;
     const { postId } = req.params;
-    const { content } = req.body || {};
+    const { content, mentionIds } = req.body || {};
 
     if (!content || !String(content).trim()) {
       return res.status(400).json({ error: 'Comentário não pode estar vazio.' });
@@ -886,6 +973,7 @@ function validateSocialImageBuffer(
       content: String(content).trim().slice(0, 1000),
       createdAt: new Date().toISOString(),
     };
+    newComment.mentions = cleanMentions(mentionIds, newComment.content);
 
     post.comments ||= [];
     post.comments.push(newComment);
@@ -897,6 +985,11 @@ function validateSocialImageBuffer(
     await persistSocialPostToNeon(post);
     await flushPendingNeonWrites();
 
+    notifyMentioned(newComment.mentions || [], sessionUser, newComment.content, newComment.id);
+    if (post.authorId !== sessionUser.id && post.authorId !== RODOVINHO.id && !(newComment.mentions || []).includes(post.authorId)) {
+      pushPortalNotification({ recipientId: post.authorId, title: `${sessionUser.name} comentou sua publicação`, subtitle: newComment.content.slice(0, 170), targetSection: 'perfil', dedupeKey: `comment:${newComment.id}`, dotColor: 'blue', type: 'mensagem' });
+    }
+    bot.onComment(post, newComment, sessionUser);
     res.status(201).json({
       ok: true,
       comment: newComment,

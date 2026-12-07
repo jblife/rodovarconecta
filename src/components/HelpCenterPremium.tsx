@@ -198,7 +198,7 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: true,
     question: 'Como alterar minha senha ou recuperar o acesso ao portal?',
     answer:
-      'Acesse Meu Perfil no menu lateral para atualizar sua senha de acesso. Caso esteja bloqueado ou tenha esquecido sua credencial corporativa, abra um chamado para TI/Administrativo ou ligue para 71 98231-9773.',
+      'Acesse Meu Perfil no menu lateral para atualizar sua senha de acesso. Caso esteja bloqueado ou tenha esquecido sua credencial corporativa, abra um chamado para TI/Administrativo ou ligue para (71) 9914-5629.',
   },
   {
     id: 'faq-chamados-sla',
@@ -284,7 +284,7 @@ const FAQ_ITEMS: FaqItem[] = [
 
 const MANUAL_PDF_URL = '/assets/aistudio/02_Manual_da_Equipe_2027_5f4304a6.pdf';
 const MANUAL_PDF_FILENAME = 'Manual_da_Equipe_RODOVAR_2027.pdf';
-const SUPPORT_PHONE = '71 98231-9773';
+const SUPPORT_PHONE = '(71) 9914-5629';
 const RH_EMAIL = 'rh@rodovar.com.br';
 const TRAINING_STORAGE_KEY = 'rodovar_training_progress_v1';
 
@@ -1887,6 +1887,12 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
 
       {/* ── Cabeçalho com busca ── */}
       <header className={'hc2-hero' + (helpView.kind !== 'home' ? ' hc2-hero--compact' : '')}>
+        {helpView.kind === 'home' && (
+          <figure className="hc2-mascot" aria-hidden="true">
+            <img src="/assets/rodovinho/rodovinho.webp" alt="" className="rodovinho-bob" />
+            <figcaption>Oi! Eu sou o Rodovinho. Bora resolver juntos?</figcaption>
+          </figure>
+        )}
         <div className="hc2-hero-inner">
           <p className="hc2-eyebrow"><LifeBuoy size={15} /> Central de Ajuda RODOVAR</p>
           <h1>Como podemos ajudar, {currentUser.name.split(' ')[0]}?</h1>

@@ -1589,6 +1589,8 @@ export interface SocialComment {
   authorRole?: string;
   content: string;
   createdAt: string;
+  mentions?: string[];
+  isBot?: boolean;
 }
 
 export interface SocialPost {
@@ -1609,6 +1611,25 @@ export interface SocialPost {
   audience?: string; // 'Público' | 'Comercial' | etc.
   createdAt: string;
   updatedAt?: string;
+  /** Pessoas marcadas com @ (ids). */
+  mentions?: string[];
+  /** Frete marcado na publicação (resumo; o status é atualizado ao listar). */
+  freightRef?: SocialFreightRef;
+  /** Publicação do Rodovinho (mascote). */
+  isBot?: boolean;
+}
+
+export interface SocialFreightRef {
+  id: string;
+  protocol: string;
+  cliente: string;
+  origem: string;
+  destino: string;
+  status: string;
+  estado: 'ATIVO' | 'PARADO' | 'ENCERRADO';
+  motorista?: string;
+  placa?: string;
+  previsao?: string;
 }
 
 

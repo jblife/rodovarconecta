@@ -92,7 +92,7 @@ export interface LcTransferRow {
 
 export interface LcDashboard {
   unidade: { id: LcUnitId; nome: string; cidadeUf: string };
-  unidades: { id: LcUnitId; nome: string; cidadeUf: string; volumes: number; ocupacao: number }[];
+  unidades: { id: LcUnitId; nome: string; cidadeUf: string; volumes: number; ocupacao: number; chegando?: number }[];
   layout: { id: string; nome: string; tipo: string; descricao: string; posicoes: { id: string; volumes: number; radar: 'ok' | 'atencao' | 'critico' | null; destinos: string[] }[] }[];
   kpis: Record<string, number>;
   volumes: LcVolumeRow[];

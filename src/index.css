@@ -120,3 +120,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .rv-frame-truck { --frame-img: url('/assets/_opt/login-rodovar-sunset-v2-1600.webp'); --frame-pos: center 62%; }
 .rv-frame-highway { --frame-img: url('/assets/_opt/banner-rodovar-conecta-highway-1600.webp'); --frame-pos: right center; }
 .rv-frame-sunset { --frame-img: url('/assets/_opt/header-sunset-1600.webp'); }
+
+/* Rodovinho (mascote): flutuação suave e entrada das respostas */
+@keyframes rodovinhoBob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+@keyframes rodovinhoPop { 0% { opacity: 0; transform: translateY(6px) scale(.98); } 100% { opacity: 1; transform: none; } }
+.rodovinho-bob { animation: rodovinhoBob 3.6s ease-in-out infinite; }
+.rodovinho-pop { animation: rodovinhoPop .45s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .rodovinho-bob, .rodovinho-pop { animation: none; } }

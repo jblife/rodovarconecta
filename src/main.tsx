@@ -36,8 +36,19 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 // Rastreio público do frete (/rastreio/<token>): página própria, sem login e sem carregar o portal
 const publicTrackingMatch = typeof window !== 'undefined' ? /^\/rastreio\/([A-Za-z0-9_-]{24,64})\/?$/.exec(window.location.pathname) : null;
+// Link do motorista (/motorista/<token>): autoriza o GPS e envia a localização do frete
+const driverGpsMatch = typeof window !== 'undefined' ? /^\/motorista\/([A-Za-z0-9_-]{24,64})\/?$/.exec(window.location.pathname) : null;
 
-if (publicTrackingMatch) {
+if (driverGpsMatch) {
+  document.documentElement.dataset.portalLoading = 'false';
+  document.getElementById('portal-loading')?.setAttribute('aria-hidden', 'true');
+  const DriverGpsPage = lazy(() => import('./components/tracking/DriverGpsPage'));
+  createRoot(document.getElementById('root')!).render(
+    <Suspense fallback={null}>
+      <DriverGpsPage token={driverGpsMatch[1]} />
+    </Suspense>
+  );
+} else if (publicTrackingMatch) {
   // Página pública não passa pelo carregamento do portal: libera a tela imediatamente
   document.documentElement.dataset.portalLoading = 'false';
   document.getElementById('portal-loading')?.setAttribute('aria-hidden', 'true');

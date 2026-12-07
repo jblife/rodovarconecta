@@ -88,6 +88,8 @@ import { registerCustomersRoutes } from './src/server/routes/customersRoutes.ts'
 import { applyProfileDefaultsMigration } from './src/server/profileDefaultsMigration.ts';
 import { registerManagerOffice } from './src/server/managerOffice.ts';
 import { registerPublicTracking } from './src/server/publicTracking.ts';
+import { setRodovinhoGps } from './src/server/rodovinho.ts';
+import { registerDriverGps } from './src/server/driverGps.ts';
 import { registerRhPeople } from './src/server/rhPeople.ts';
 import { registerDriverPhotos } from './src/server/driverPhotos.ts';
 import { registerUnitsRoutes } from './src/server/routes/unitsRoutes.ts';
@@ -2567,7 +2569,10 @@ export function createExpressApp(): express.Express {
       // Fotos das notícias do Radar RODOVAR (conteúdo público de notícias, sem dado da empresa)
       (isReadOnlyMethod && /^\/noticias\/imagem\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(req.path)) ||
       // Rastreio público do frete (link enviado ao cliente; só campos seguros)
-      (isReadOnlyMethod && /^\/publico\/rastreio\/[A-Za-z0-9_-]{24,64}$/.test(req.path))
+      (isReadOnlyMethod && /^\/publico\/rastreio\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||
+      // Link do motorista: ele autoriza e envia a localização do GPS (sem login, só com o link)
+      (isReadOnlyMethod && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||
+      (req.method === 'POST' && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}\/(localizacao|parar)$/.test(req.path))
     ) {
       return next();
     }
@@ -2850,7 +2855,9 @@ export function createExpressApp(): express.Express {
   registerUnitExpensesRoutes(app, routeCtx);
   registerCarrierGroupsRoutes(app, routeCtx);
   registerManagerOffice(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession, countPendingAuthorizations: countPendingCollectionAuthorizations });
-  registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
+  const driverGps = registerDriverGps(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession });
+  registerPublicTracking(app, { db: dbState, save: () => saveDatabase(dbState), requireApprovedSession, gps: driverGps });
+  setRodovinhoGps((freightId) => driverGps.linkForFreight(freightId) as any);
   registerRhPeople(app, { requireApprovedSession, dataDir: DATA_DIR, getUsers: () => dbState.users });
   registerDriverPhotos(app, { requireApprovedSession, dataDir: DATA_DIR });
   // Páginas padrão por setor (29/11/2026): só adiciona, nunca remove liberações manuais

@@ -7,6 +7,7 @@ import type { Employee, UnifiedFreightRecord } from '../types/index.ts';
 import { hasPagePermission } from '../lib/permissions.ts';
 import { getUnifiedFreightsSnapshot } from './unifiedFreightEngine.ts';
 import { computeFreightWeather, describeWeather } from './routeWeather.ts';
+import { freightRouteGeo, latestLivePing } from './driverGps.ts';
 import { canUseNeonDatabase, loadDocumentRowsPageFromNeon, persistDocumentRowToNeon } from '../../neon.ts';
 
 export interface PublicTrackingLink {
@@ -122,8 +123,8 @@ export function buildPublicTrackingView(f: UnifiedFreightRecord, now = Date.now(
   };
 }
 
-export function registerPublicTracking(app: Express, deps: { db: any; save: () => void; requireApprovedSession: any }) {
-  const { db, save, requireApprovedSession } = deps;
+export function registerPublicTracking(app: Express, deps: { db: any; save: () => void; requireApprovedSession: any; gps?: { linkForFreight: (freightId: string) => any } }) {
+  const { db, save, requireApprovedSession, gps } = deps;
   if (!db.publicTrackingLinks || typeof db.publicTrackingLinks !== 'object') db.publicTrackingLinks = {};
   const links = (): Record<string, PublicTrackingLink> => db.publicTrackingLinks;
 
@@ -199,7 +200,19 @@ export function registerPublicTracking(app: Express, deps: { db: any; save: () =
     link.lastViewIso = new Date().toISOString();
     if (link.views % 10 === 1) persist(link);
     const view = buildPublicTrackingView(f);
-    const clima = !view.cancelado && view.etapa < 5 ? await Promise.race([destinationWeather(f), new Promise((r) => setTimeout(() => r(null), 4000))]) : null;
-    res.json({ ok: true, rastreio: { ...view, clima } });
+    const emRota = !view.cancelado && view.etapa < 5;
+    const [clima, geo] = await Promise.all([
+      emRota ? Promise.race([destinationWeather(f), new Promise((r) => setTimeout(() => r(null), 4000))]) : null,
+      Promise.race([freightRouteGeo(f), new Promise((r) => setTimeout(() => r(null), 5000))]) as Promise<Awaited<ReturnType<typeof freightRouteGeo>> | null>,
+    ]);
+    // Posição do motorista ao vivo (só durante a viagem; o cliente vê cidade e ponto no mapa, nunca IP/aparelho)
+    const p = emRota ? latestLivePing(gps?.linkForFreight(f.id)) : null;
+    const mapa = {
+      origem: geo?.origem || null,
+      destino: geo?.destino || null,
+      linha: geo?.linha || [],
+      motorista: p ? { lat: p.lat, lng: p.lng, em: p.em, precisaoM: p.precisaoM, velocidadeKmh: p.velocidadeKmh, local: [p.cidade, p.uf].filter(Boolean).join(' - ') } : null,
+    };
+    res.json({ ok: true, rastreio: { ...view, clima, mapa } });
   });
 }
