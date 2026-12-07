@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, LocateFixed, MapPin, PauseCircle, ShieldCheck, Smartphone, TriangleAlert, Truck, Wifi } from 'lucide-react';
 import { TrackingMap, type LatLng } from './TrackingMap';
-import { fetchSecureOrigin } from '../../lib/secureLink';
+import { fetchSecureOrigin, useShareOrigin } from '../../lib/secureLink';
+import { BackgroundTrackerSetup } from './BackgroundTrackerSetup';
 import './DriverGpsPage.css';
 
 interface Info {
@@ -31,6 +32,7 @@ export default function DriverGpsPage({ token }: { token: string }) {
   const consentSent = useRef(false);
   const wakeLock = useRef<any>(null);
   const api = `/api/publico/motorista/${encodeURIComponent(token)}`;
+  const share = useShareOrigin();
 
   useEffect(() => {
     document.title = 'Localização do frete · RODOVAR';
@@ -227,7 +229,7 @@ export default function DriverGpsPage({ token }: { token: string }) {
             <div><small>Precisão</small><b>{pos.acc ? `${Math.round(pos.acc)} m` : '—'}</b></div>
             <div><small>Velocidade</small><b>{pos.speed !== null && pos.speed >= 0 ? `${Math.round(pos.speed * 3.6)} km/h` : '—'}</b></div>
           </div>
-          <p className="dgp-note">Deixe esta página aberta durante a viagem. Se fechar ou bloquear o celular por muito tempo, o envio pausa e volta quando você abrir de novo.</p>
+          <p className="dgp-note">Pelo navegador, deixe esta página aberta. Se bloquear o celular, o envio pausa. Para rastrear com a tela desligada, use o app grátis acima.</p>
           <button type="button" className="dgp-btn dgp-btn--ghost" onClick={() => void stop()}><PauseCircle size={18} /> Parar de compartilhar</button>
         </>
       )}
@@ -241,6 +243,9 @@ export default function DriverGpsPage({ token }: { token: string }) {
         </section>
       )}
 
+      {(phase === 'intro' || phase === 'active' || phase === 'insecure' || phase === 'stopped') && f && (
+        <BackgroundTrackerSetup origin={share.origin} token={token} protocol={f.protocolo} nome={f.motorista} variant="motorista" />
+      )}
       <footer className="dgp-foot">Dúvidas? WhatsApp <a href={`https://wa.me/${SUPPORT_WA}`} target="_blank" rel="noopener noreferrer">(71) 9914-5629</a></footer>
     </main>
   );

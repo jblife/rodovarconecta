@@ -122,3 +122,57 @@ test('Endereço seguro: aprende o https do túnel e ignora IP da rede/localhost'
   assert.ok(isPrivateHost('192.168.0.5:3001'));
   assert.ok(!isPrivateHost('x.trycloudflare.com'));
 });
+
+// ---------------------------------------------------------------- App em segundo plano (Traccar Client / OsmAnd)
+test('Rastreador em segundo plano: lê formato OsmAnd (URL/formulário) e JSON das versões novas', async () => {
+  const { parseTrackerPayload } = await import('../src/server/driverGps');
+  const token = 'A'.repeat(32);
+  const a = parseTrackerPayload({ id: token, lat: '-12.97', lon: '-38.51', timestamp: '1765080000', speed: '50', bearing: '90', accuracy: '8', batt: '76.0' }, {})!;
+  assert.equal(a.token, token);
+  assert.equal(a.ping.velocidadeKmh, 93); // 50 nós
+  assert.equal(a.emMs, 1765080000000);
+  assert.equal(a.bateria, 76);
+  const b = parseTrackerPayload({}, { device_id: token, location: { timestamp: '2026-12-07T10:00:00.000Z', coords: { latitude: -12.5, longitude: -38.9, speed: 25, heading: 180, accuracy: 5 }, battery: { level: 0.42 } } })!;
+  assert.equal(b.ping.velocidadeKmh, 90); // 25 m/s
+  assert.equal(b.emMs, Date.parse('2026-12-07T10:00:00.000Z'));
+  assert.equal(b.bateria, 42);
+  assert.equal(parseTrackerPayload({ id: 'curto', lat: 1, lon: 1 }, {}), null);
+  assert.equal(parseTrackerPayload({ id: token, lat: 0, lon: 0 }, {}), null);
+});
+
+test('Rastreador em segundo plano: grava com a tela desligada, encaixa posições guardadas e respeita link desativado', async () => {
+  const { registerDriverGps } = await import('../src/server/driverGps');
+  const app = express();
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+  const db: any = { driverGpsLinks: {} };
+  const token = 'B'.repeat(32);
+  db.driverGpsLinks[token] = { token, freightId: 'f-y', protocol: 'RDV-7777', createdById: 'u1', createdByName: 'Teste', createdAtIso: new Date().toISOString(), pings: [] };
+  registerDriverGps(app, { db, save: () => {}, requireApprovedSession: (_q: any, _s: any, n: any) => n() });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${(server.address() as any).port}/api/publico/rastreador`;
+  try {
+    const now = Date.now();
+    const form = (o: any) => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
+    const r1 = await form({ id: token, lat: '-12.9', lon: '-38.5', timestamp: String(now), speed: '10' });
+    assert.equal(r1.status, 200);
+    assert.equal(await r1.text(), 'OK');
+    const link = db.driverGpsLinks[token];
+    assert.equal(link.pings.length, 1);
+    assert.equal(link.pings[0].fonte, 'app');
+    assert.ok(link.aceite, 'instalar o app e colocar o código registra o aceite');
+    // Posição guardada sem sinal (5 min antes) chega depois e entra antes
+    const r2 = await fetch(`${base}?id=${token}&lat=-12.8&lon=-38.4&timestamp=${Math.floor((now - 300_000) / 1000)}`);
+    assert.equal(r2.status, 200);
+    assert.equal(link.pings.length, 2);
+    assert.ok(Date.parse(link.pings[0].em) < Date.parse(link.pings[1].em), 'fica em ordem de horário');
+    // JSON (versão nova do app)
+    const r3 = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: token, location: { timestamp: new Date(now - 120_000).toISOString(), coords: { latitude: -12.7, longitude: -38.3, speed: 20 } } }) });
+    assert.equal(r3.status, 200);
+    assert.equal(link.pings.length, 3);
+    link.revokedAtIso = new Date().toISOString();
+    assert.equal((await form({ id: token, lat: '-12.6', lon: '-38.2' })).status, 404);
+  } finally {
+    server.close();
+  }
+});

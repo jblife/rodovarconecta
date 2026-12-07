@@ -5,8 +5,9 @@ import { Check, Copy, LocateFixed, Loader2, MessageCircle, RefreshCw, Unlink, X 
 import { getAuthHeaders } from '../lib/serverApi';
 import { useShareOrigin } from '../lib/secureLink';
 import { TrackingMap, type LatLng } from './tracking/TrackingMap';
+import { BackgroundTrackerSetup } from './tracking/BackgroundTrackerSetup';
 
-interface Ping { lat: number; lng: number; em: string; ip?: string; aparelho?: string; endereco?: string; precisaoM?: number | null; velocidadeKmh?: number | null }
+interface Ping { lat: number; lng: number; em: string; ip?: string; aparelho?: string; endereco?: string; precisaoM?: number | null; velocidadeKmh?: number | null; fonte?: 'navegador' | 'app'; bateria?: number }
 interface Status {
   ativo?: boolean;
   path?: string;
@@ -119,9 +120,11 @@ export function DriverGpsButton({ freightId, protocol, className, compact }: { f
                   </p>
                   {st.aceite && <p>Autorizou em {when(st.aceite.em)} · IP {st.aceite.ip} · {st.aceite.aparelho}</p>}
                   {u && <p>Última: {when(u.em)}{u.endereco ? ` · ${u.endereco}` : ''}{u.ip ? ` · IP ${u.ip}` : ''}{u.aparelho ? ` · ${u.aparelho}` : ''}</p>}
-                  {u && <p className="text-gray-400">{u.lat.toFixed(5)}, {u.lng.toFixed(5)}{u.precisaoM ? ` · ±${Math.round(u.precisaoM)} m` : ''}{u.velocidadeKmh ? ` · ${u.velocidadeKmh} km/h` : ''}</p>}
+                  {u && <p className="text-gray-400">{u.lat.toFixed(5)}, {u.lng.toFixed(5)}{u.precisaoM ? ` · ±${Math.round(u.precisaoM)} m` : ''}{u.velocidadeKmh ? ` · ${u.velocidadeKmh} km/h` : ''}{typeof u.bateria === 'number' ? ` · bateria ${u.bateria}%` : ''}</p>}
+                  {u && <p className={u.fonte === 'app' ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>{u.fonte === 'app' ? 'Enviando pelo app em segundo plano (funciona com a tela desligada).' : 'Enviando pelo navegador: para se o motorista bloquear a tela. Peça para instalar o app abaixo.'}</p>}
                   <p className="text-gray-400">Link criado por {st.criadoPor || '—'} em {when(st.criadoEm)}</p>
                 </div>
+                <BackgroundTrackerSetup origin={share.origin} token={st.path.split('/').pop() || ''} protocol={protocol} nome={st.motorista?.split(' ')[0]} waPhone={waPhone} />
                 {u && (
                   <div className="h-64 rounded-xl overflow-hidden border border-gray-200">
                     <TrackingMap motorista={[u.lat, u.lng]} motoristaPrecisaoM={u.precisaoM ?? null} rastro={trail} motoristaLabel={st.motorista?.split(' ')[0] || 'Motorista'} />

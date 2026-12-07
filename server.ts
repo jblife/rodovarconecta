@@ -2576,7 +2576,9 @@ export function createExpressApp(): express.Express {
       (isReadOnlyMethod && /^\/publico\/rastreio\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||
       // Link do motorista: ele autoriza e envia a localização do GPS (sem login, só com o link)
       (isReadOnlyMethod && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}$/.test(req.path)) ||
-      (req.method === 'POST' && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}\/(localizacao|parar)$/.test(req.path))
+      (req.method === 'POST' && /^\/publico\/motorista\/[A-Za-z0-9_-]{24,64}\/(localizacao|parar)$/.test(req.path)) ||
+      // App de rastreamento em segundo plano (Traccar Client / OsmAnd): o identificador é o código do link do motorista
+      ((req.method === 'POST' || req.method === 'GET') && /^\/publico\/rastreador(\/[A-Za-z0-9_-]{24,64})?$/.test(req.path))
     ) {
       return next();
     }
