@@ -2,6 +2,7 @@ import React from 'react';
 import { ActiveCarrierBrand, CarrierBrand, OperationalUnit, UnifiedFreightRecord } from '../types';
 
 import { optimizedAsset } from './optimizedAsset';
+import { findCarrierGroup } from './carrierGroups';
 
 export const CARRIER_BRANDS: ActiveCarrierBrand[] = ['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'];
 
@@ -65,6 +66,15 @@ export const CarrierBrandLogo: React.FC<{
         title="Registro Histórico — AXD (somente leitura)"
       >
         AXD (Histórico)
+      </div>
+    );
+  }
+  // Grupos cadastrados na Administração (logo enviada ou nome em destaque)
+  if (brand && brand !== 'RODOVAR') {
+    const g = findCarrierGroup(brand);
+    return (
+      <div className={`inline-flex items-center justify-center bg-white px-2.5 py-1 rounded-lg border border-gray-200/80 shadow-2xs select-none ${heightClass} ${className}`} title={g?.rotulo || brand}>
+        {g?.logoDataUrl ? <img src={g.logoDataUrl} alt={g.rotulo || brand} className="h-full w-auto object-contain" /> : <span className="text-[10px] font-black uppercase tracking-wide text-slate-800 whitespace-nowrap">{g?.sigla || g?.rotulo || brand}</span>}
       </div>
     );
   }

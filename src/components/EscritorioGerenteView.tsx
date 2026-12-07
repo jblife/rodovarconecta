@@ -169,7 +169,7 @@ export function EscritorioGerenteView({ currentUser }: { currentUser: Employee }
   return (
     <div className="space-y-4">
       {/* Boas-vindas */}
-      <header className="relative overflow-hidden rounded-3xl text-white bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.16),transparent_40%),linear-gradient(120deg,#070b14,#111b2e_60%,#1a2740)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
+      <header className="rv-photo-frame rv-frame-highway relative overflow-hidden rounded-3xl text-white bg-[radial-gradient(circle_at_100%_0%,rgba(255,212,0,.16),transparent_40%),linear-gradient(120deg,#070b14,#111b2e_60%,#1a2740)] shadow-[0_24px_50px_-24px_rgba(7,11,20,.8)]">
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FFD400] via-[#FFD400]/70 to-transparent" aria-hidden="true" />
         <div className="relative grid gap-5 p-6 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div className="min-w-0">

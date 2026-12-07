@@ -4,6 +4,7 @@ import {
   AlertTriangle, BriefcaseBusiness, Building2, Cake, Camera, CheckCircle2, ChevronRight, Clock, Download, Eye, FileText, LayoutGrid, List, Loader2, MapPin, Plus, RefreshCw, Search, ShieldCheck, Trash2, Upload, UserPlus, Users, X,
 } from 'lucide-react';
 import type { Employee } from '../../types';
+import { lastSeenLabel, usePresence } from '../../lib/usePresence';
 import { DocHint, CepAddressHelper } from '../ui/SmartFields';
 import { formatCPF, formatPhoneBR } from '../../lib/brDocs';
 import {
@@ -11,7 +12,9 @@ import {
   type RhContrato, type RhEmployee, type RhPainel, type RhStatus,
 } from './rhApi';
 
-export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoId' | 'fotoConta' | 'status'>; size?: number }) {
+export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoId' | 'fotoConta' | 'status'> & { userId?: string }; size?: number }) {
+  const presence = usePresence();
+  const online = !!e.userId && presence.online.has(e.userId);
   const fichaUrl = useRhFile(e.fotoConta ? undefined : e.fotoId);
   const url = e.fotoConta || fichaUrl;
   return (
@@ -23,7 +26,13 @@ export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoI
           {initials(e.nome)}
         </div>
       )}
-      <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white ${STATUS_INFO[e.status].dot}`} />
+      {e.userId && (
+        <span
+          title={online ? 'Online agora no portal' : lastSeenLabel(presence.vistoEm[e.userId])}
+          aria-label={online ? 'Online' : 'Offline'}
+          className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white ${online ? 'bg-emerald-500' : 'bg-slate-300'}`}
+        />
+      )}
     </div>
   );
 }
@@ -237,7 +246,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
   return (
     <div className="space-y-4 pb-10">
       {/* Cabeçalho */}
-      <div className="rounded-3xl bg-[radial-gradient(circle_at_90%_0%,rgba(255,212,0,0.14),transparent_42%),linear-gradient(135deg,#0B0F14,#18202A)] shadow-xl overflow-hidden">
+      <div className="rv-photo-frame rv-frame-building rounded-3xl bg-[radial-gradient(circle_at_90%_0%,rgba(255,212,0,0.14),transparent_42%),linear-gradient(135deg,#0B0F14,#18202A)] shadow-xl overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
           <div className="w-11 h-11 rounded-2xl bg-[#FFD400] text-[#0B0F14] flex items-center justify-center shadow-lg"><Users className="w-6 h-6" /></div>
           <div className="min-w-0">
@@ -291,6 +300,7 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               })}
             </div>
             <div className="ml-auto flex items-center gap-1 pb-2" role="group" aria-label="Modo de exibição">
+              <button type="button" onClick={exportarCsv} disabled={!lista.length} title="Baixar a lista filtrada em planilha" className="mr-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 disabled:opacity-50"><Download className="w-3.5 h-3.5" /> Planilha</button>
               <button onClick={() => setModo('cartoes')} aria-pressed={modo === 'cartoes'} title="Cartões" className={`p-1.5 rounded-lg ${modo === 'cartoes' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}><LayoutGrid className="w-4 h-4" /></button>
               <button onClick={() => setModo('lista')} aria-pressed={modo === 'lista'} title="Lista" className={`p-1.5 rounded-lg ${modo === 'lista' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'}`}><List className="w-4 h-4" /></button>
             </div>
@@ -317,7 +327,6 @@ export function RhPessoasView({ currentUser }: { currentUser: Employee }) {
               <option value="casa">Mais tempo de casa</option>
               <option value="recentes">Admitidos recentemente</option>
             </select>
-            <button type="button" onClick={exportarCsv} disabled={!lista.length} title="Baixar a lista filtrada em planilha" className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 disabled:opacity-50"><Download className="w-4 h-4" /> Planilha</button>
           </div>
 
           {(filtrosExtras || temFiltro) && data && (

@@ -35,8 +35,17 @@ export function subscribeRealtime(listener: (e: RealtimeEvent) => void): () => v
 const MAX_PER_USER = 8;
 const openByUser = new Map<string, number>();
 export const realtimeStats = () => ({ conexoes: [...openByUser.values()].reduce((a, b) => a + b, 0) });
+/** Presença real: quem tem o portal aberto agora (conexão de tempo real ativa) e quando saiu por último. */
+const lastSeenByUser = new Map<string, string>();
+export function presenceSnapshot(): { online: string[]; vistoEm: Record<string, string> } {
+  return { online: [...openByUser.keys()], vistoEm: Object.fromEntries(lastSeenByUser) };
+}
 
 export function registerRealtimeRoutes(app: Express, requireApprovedSession: RequestHandler, heartbeatMs = 25_000): void {
+  app.get('/api/presenca', requireApprovedSession, (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(presenceSnapshot());
+  });
   app.get('/api/tempo-real/eventos', requireApprovedSession, (req: Request, res: Response) => {
     const userId = String((req as any).sessionUser?.id || '');
     if (!userId) {
@@ -73,6 +82,7 @@ export function registerRealtimeRoutes(app: Express, requireApprovedSession: Req
       off();
       clearInterval(hb);
       const n = (openByUser.get(userId) || 1) - 1;
+      lastSeenByUser.set(userId, new Date().toISOString());
       if (n <= 0) openByUser.delete(userId);
       else openByUser.set(userId, n);
     };

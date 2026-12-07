@@ -481,6 +481,10 @@ export interface FreightDocumentFile {
 
 export interface FreightRecord {
   id: string;
+  /** Pagamento separado de uma coleta/entrega adicional: id do frete de origem. */
+  pagamentoPaiId?: string;
+  /** Parte do pagamento separado (ex.: 2 de 3 — Entrega adicional 1). */
+  pagamentoParte?: { numero: number; total: number; label: string; cidadeUf?: string };
   /** Viagem consolidada (VG-001) da qual o frete faz parte. */
   viagemProtocolo?: string;
   /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */

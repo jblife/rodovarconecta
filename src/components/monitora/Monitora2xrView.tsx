@@ -16,6 +16,7 @@ interface Row {
   situacaoMonitoramento: string;
   cliente: string;
   clienteContato: string;
+  clienteTelefone?: string;
   origem: string;
   destino: string;
   enderecoColeta: string;
@@ -163,7 +164,7 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
   return (
     <div className="-m-2 sm:m-0 rounded-none sm:rounded-3xl bg-[#070B10] text-slate-100 min-h-[calc(100dvh-120px)] overflow-hidden shadow-2xl">
       {/* Cabeçalho */}
-      <div className="relative px-4 sm:px-6 pt-5 pb-4 pr-16 sm:pr-40 xl:pr-52 bg-[radial-gradient(circle_at_12%_0%,rgba(255,212,0,0.16),transparent_40%),radial-gradient(circle_at_90%_120%,rgba(56,189,248,0.12),transparent_45%)] border-b border-white/10">
+      <div style={{ ["--frame-glow" as string]: "rgba(56,189,248,.18)" }} className="rv-photo-frame rv-frame-truck relative px-4 sm:px-6 pt-5 pb-4 pr-16 sm:pr-40 xl:pr-52 bg-[radial-gradient(circle_at_12%_0%,rgba(255,212,0,0.16),transparent_40%),radial-gradient(circle_at_90%_120%,rgba(56,189,248,0.12),transparent_45%)] border-b border-white/10">
         <div className="flex flex-wrap items-center gap-4">
           <div className="relative w-12 h-12 rounded-2xl bg-[#FFD400] text-[#070B10] flex items-center justify-center shadow-[0_0_30px_rgba(255,212,0,0.35)]">
             <Radar className="w-7 h-7" />
@@ -345,6 +346,28 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
             ))}
           </div>
         )}
+
+        {(() => {
+          const tel = r.clienteTelefone || '';
+          const aguardando = r.situacaoMonitoramento === 'NOVO_PARA_CARREGAR';
+          const ok = !!(r.clienteContato || tel);
+          return (
+            <div className={`rounded-2xl border p-3 ${ok ? (aguardando ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-white/10 bg-white/[0.03]') : 'border-amber-400/40 bg-amber-500/10'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">Contato do cliente</div>
+                {aguardando && <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${ok ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950'}`}>{ok ? 'Contato OK para a coleta' : 'Falta o contato do cliente'}</span>}
+              </div>
+              <div className="mt-1 text-sm font-bold text-white truncate">{r.clienteContato || (ok ? r.cliente : 'Não informado no frete')}</div>
+              {tel && <div className="text-xs text-slate-400">{tel}</div>}
+              {tel && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <a href={`tel:${digits(tel)}`} className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-3.5 h-3.5" /> Ligar cliente</a>
+                  <a href={wa(tel)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp</a>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="grid grid-cols-2 gap-2">
           {r.motoristaTelefone && <a href={`tel:${digits(r.motoristaTelefone)}`} className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-4 h-4" /> Ligar</a>}

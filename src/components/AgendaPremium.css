@@ -6,7 +6,7 @@
 
 /* Visual 2027: cabeçalho escuro, indicadores com destaque e calendário mais limpo */
 .ag-premium{gap:18px}
-.ag-header{position:relative;overflow:hidden;background:radial-gradient(circle at 100% 0%,rgba(255,212,0,.18),transparent 45%),linear-gradient(120deg,#0b0f14,#17202b);border:0;color:#fff;padding:24px 26px;border-radius:20px;box-shadow:0 24px 50px -28px rgba(7,11,20,.8)}
+.ag-header{position:relative;overflow:hidden;background:radial-gradient(circle at 100% 0%,rgba(255,212,0,.18),transparent 45%),linear-gradient(100deg,rgba(11,15,20,.96) 0%,rgba(11,15,20,.84) 45%,rgba(11,15,20,.5) 100%),url('/assets/_opt/header-sunset-1600.webp') center/cover no-repeat,#0b0f14;border:0;color:#fff;padding:24px 26px;border-radius:20px;box-shadow:0 24px 50px -28px rgba(7,11,20,.8)}
 .ag-header::before{content:'';position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,#ffd400,rgba(255,212,0,.4),transparent)}
 .ag-header>span{color:#15191d;box-shadow:0 10px 24px -10px rgba(255,212,0,.7)}
 .ag-header h1{font-size:26px;font-weight:900;letter-spacing:-.5px;color:#fff}

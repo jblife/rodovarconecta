@@ -1,4 +1,4 @@
-import {financialProjection} from './financialProjection.ts';
+import { PAYMENT_PART_SEPARATOR, projectFinancialRecords } from './financialProjection.ts';
 import {
   subscribeUnifiedFinance,
   subscribeUnifiedFinanceDelete,
@@ -817,7 +817,8 @@ function checkSaldoReleaseGate(
   if (!(Number(freight.valorSaldo) > 0)) return null;
   // Canhoto recebido pelo WhatsApp e confirmado pelo Financeiro: saldo liberado
   if (freight.canhotoWhatsappEm) return null;
-  const gate = getDeliveryProofGate(freight.id);
+  // Pagamento separado de uma parada usa o canhoto do frete de origem
+  const gate = getDeliveryProofGate(freight.pagamentoPaiId || freight.id);
   if (gate.known) {
     if (gate.verified) return null;
     return gate.hasUnverified
@@ -927,16 +928,42 @@ export function registerPaymentReceiptRoutes(
     } else {
       index = paymentStoreState.freights.findIndex(f=>f.id===freight.id);
     }
-    const projected=financialProjection(freight,index<0?undefined:paymentStoreState.freights[index]);
-    if(!projected)return false;
-    if(index>=0&&JSON.stringify(projected)===JSON.stringify(paymentStoreState.freights[index]))return false;
-    if(index<0){paymentStoreState.freights.push(projected);indexById?.set(projected.id,paymentStoreState.freights.length-1);}else paymentStoreState.freights[index]=projected;
-    markPaymentDirty(projected.id);
+    // Registros do frete: o principal e, quando o Comercial escolheu pagar separado, um por parada adicional
+    const prefix = `${freight.id}${PAYMENT_PART_SEPARATOR}`;
+    const partIdx = new Map<string, number>();
+    paymentStoreState.freights.forEach((r, i) => { if (r.id.startsWith(prefix)) partIdx.set(r.id, i); });
+    const findIdx = (id: string) => (id === freight.id ? index : partIdx.get(id) ?? -1);
+    const records = projectFinancialRecords(freight, (id) => { const i = findIdx(id); return i >= 0 ? paymentStoreState.freights[i] : undefined; });
+    if (!records.length) return false;
+    let changed = false;
+    for (const projected of records) {
+      const i = findIdx(projected.id);
+      if (i >= 0 && JSON.stringify(projected) === JSON.stringify(paymentStoreState.freights[i])) continue;
+      if (i < 0) {
+        paymentStoreState.freights.push(projected);
+        if (projected.id === freight.id) indexById?.set(projected.id, paymentStoreState.freights.length - 1);
+      } else paymentStoreState.freights[i] = projected;
+      markPaymentDirty(projected.id);
+      changed = true;
+    }
+    // Parada que voltou a ser paga junto: some do Financeiro (se ainda não teve pagamento)
+    const keep = new Set(records.map((r) => r.id));
+    const stale = [...partIdx.keys()].filter((id) => !keep.has(id));
+    if (stale.length) {
+      const drop = new Set(stale.filter((id) => { const r = paymentStoreState.freights[partIdx.get(id)!]; return r && !r.adiantamentoPago && !r.saldoPago && !(r.comprovantesList || []).length; }));
+      if (drop.size) {
+        paymentStoreState.freights = paymentStoreState.freights.filter((r) => !drop.has(r.id));
+        drop.forEach((id) => markPaymentDirty(id));
+        if (indexById) { indexById.clear(); paymentStoreState.freights.forEach((r, i) => indexById.set(r.id, i)); }
+        changed = true;
+      }
+    }
+    if (!changed) return false;
     if(!deferSave) savePaymentStore(skipNeon);
     return true;
   };
   const deleteFinancialFreightRecords = (freightId: string, skipSave = false): boolean => {
-    const hadFreight = paymentStoreState.freights.some((f) => f.id === freightId);
+    const hadFreight = paymentStoreState.freights.some((f) => f.id === freightId || f.pagamentoPaiId === freightId);
     const removedReceipts = paymentStoreState.receipts.filter((r) => r.freightId === freightId);
     const hadRelated =
       hadFreight ||
@@ -955,7 +982,7 @@ export function registerPaymentReceiptRoutes(
       }
     }
 
-    paymentStoreState.freights = paymentStoreState.freights.filter((f) => f.id !== freightId);
+    paymentStoreState.freights = paymentStoreState.freights.filter((f) => f.id !== freightId && f.pagamentoPaiId !== freightId);
     paymentStoreState.intents = paymentStoreState.intents.filter((i) => i.freightId !== freightId);
     paymentStoreState.receipts = paymentStoreState.receipts.filter((r) => r.freightId !== freightId);
     paymentStoreState.history = paymentStoreState.history.filter((h) => h.freightId !== freightId);
@@ -1415,6 +1442,42 @@ export function registerPaymentReceiptRoutes(
       ok: true,
       freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user),
     });
+  });
+
+  // Remover canhoto enviado por engano (arquivo errado). Bloqueado depois que o saldo foi pago.
+  app.delete('/api/pagamentos/fretes/:freightId/canhoto', requireApprovedSession, async (req: any, res: Response) => {
+    const user = requireFinanceiroPermission(req, res);
+    if (!user) return;
+    const freightId = String(req.params.freightId || '');
+    const idx = paymentStoreState.freights.findIndex((f) => f.id === freightId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Frete não encontrado.' });
+      return;
+    }
+    const current = paymentStoreState.freights[idx];
+    const doc = current.docs?.comprovanteEntrega;
+    if (!doc) {
+      res.status(404).json({ error: 'Este frete não tem canhoto anexado.' });
+      return;
+    }
+    if (current.saldoPago || current.status === 'Pago') {
+      res.status(409).json({ error: 'O saldo deste frete já foi pago: o canhoto faz parte do comprovante e não pode ser removido.' });
+      return;
+    }
+    const docs = { ...(current.docs || {}) } as any;
+    delete docs.comprovanteEntrega;
+    const updated: FreightRecord = {
+      ...current,
+      docs,
+      entregaConfirmada: false,
+      entregaConfirmadaEm: undefined as any,
+      status: current.adiantamentoPago ? 'Aguardando Entrega' : current.status === 'Pendente Saldo' ? 'Aguardando Entrega' : current.status,
+    };
+    paymentStoreState.freights[idx] = updated;
+    markPaymentDirty(updated.id);
+    appendServerAuditLog(user.id, user.name, user.accessLevel, 'CANHOTO_REMOVIDO', `Removeu o canhoto "${doc.fileName}" do frete ${current.code} (arquivo errado).`, req.ip);
+    await savePaymentStoreAsync();
+    res.json({ ok: true, removedAttId: doc.id, freight: redactFreightFinancialsForUser(enrichFreightWithReceipts(updated), user) });
   });
 
   // Canhoto no WhatsApp: o Financeiro confirma que recebeu o canhoto pelo WhatsApp e libera o saldo

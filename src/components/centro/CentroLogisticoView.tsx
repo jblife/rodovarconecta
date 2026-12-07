@@ -93,6 +93,16 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
   const chegando = dash.transferencias.filter((t) => t.destino === unit && t.status === 'EM_TRANSITO');
   const storage = dash.layout.filter((z) => z.tipo === 'ARMAZENAGEM');
   const side = (tipo: string) => dash.layout.find((z) => z.tipo === tipo)!;
+  // Áreas laterais crescem conforme o uso: mostra as 4 primeiras e abre mais quadros quando ocupadas.
+  const visibleSlots = (z: LcDashboard['layout'][number]) => {
+    if (z.posicoes.length <= 6) return z.posicoes;
+    let last = -1;
+    z.posicoes.forEach((p, i) => { if (p.volumes > 0) last = i; });
+    const used = z.posicoes.filter((p) => p.volumes > 0).length;
+    const need = used >= 4 ? last + 3 : 4;
+    const n = Math.min(z.posicoes.length, Math.max(4, need + (need % 2)));
+    return z.posicoes.slice(0, n);
+  };
 
   const Cell = ({ p }: { p: LcDashboard['layout'][number]['posicoes'][number] }) => (
     <button
@@ -210,7 +220,8 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                   <div key={z.id} className="rounded-2xl border border-slate-700 bg-slate-900/60 p-2">
                     <p className="text-[10px] font-black uppercase tracking-wide text-[#FFD400]">{z.nome}</p>
                     <p className="text-[10px] text-slate-400 mb-1.5">{z.descricao}</p>
-                    <div className="grid grid-cols-2 gap-1.5">{z.posicoes.map((p) => <Cell key={p.id} p={p} />)}</div>
+                    <div className="grid grid-cols-2 gap-1.5">{visibleSlots(z).map((p) => <Cell key={p.id} p={p} />)}</div>
+                    {z.posicoes.length > visibleSlots(z).length && z.tipo === 'AVARIAS' && visibleSlots(z).length > 4 && <p className="mt-1 text-[9px] text-slate-400">Espaço ampliado: {visibleSlots(z).length} quadros</p>}
                   </div>
                 ))}
               </div>
@@ -441,7 +452,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
       {modal === 'saida' && <SaidaModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
       {modal === 'transferencia' && <TransferModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
       {receber && <ReceberModal t={receber} onClose={() => setReceber(null)} onDone={done} />}
-      {volumeId && <VolumeDrawer id={volumeId} onClose={() => setVolumeId('')} onChanged={() => void load()} />}
+      {volumeId && <VolumeDrawer id={volumeId} layout={dash?.layout} onClose={() => setVolumeId('')} onChanged={() => void load()} />}
     </div>
   );
 }

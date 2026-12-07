@@ -21,7 +21,9 @@
   background:
     radial-gradient(circle at 88% -10%, rgba(255, 212, 0, .28), transparent 42%),
     radial-gradient(circle at 10% 120%, rgba(56, 189, 248, .18), transparent 45%),
-    linear-gradient(125deg, #050a14 0%, #0f1b30 55%, #18263f 100%);
+    linear-gradient(100deg, rgba(5, 10, 20, .96) 0%, rgba(15, 27, 48, .86) 50%, rgba(24, 38, 63, .55) 100%),
+    url('/assets/_opt/aistudio/DSC00515_18c5e319-1600.webp') center/cover no-repeat,
+    #050a14;
 }
 /* Esteira animada no rodapé do cabeçalho */
 .lc-belt { height: 8px; background: repeating-linear-gradient(90deg, #FFD400 0 24px, #111827 24px 48px); animation: lc-belt 1.2s linear infinite; opacity: .9 }

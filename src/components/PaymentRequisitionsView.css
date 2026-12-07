@@ -3,7 +3,7 @@
 .prq-spin{animation:prq-spin 1s linear infinite}@keyframes prq-spin{to{transform:rotate(360deg)}}
 
 /* Hero */
-.prq-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:22px 24px;border-radius:20px;color:#fff;background:radial-gradient(circle at 85% 20%,rgba(255,212,0,.28),transparent 45%),linear-gradient(120deg,#0b1220 0%,#111c2e 55%,#1d2738 100%);box-shadow:0 18px 40px -18px rgba(15,23,42,.6)}
+.prq-hero{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:22px 24px;border-radius:20px;color:#fff;background:radial-gradient(circle at 85% 20%,rgba(255,212,0,.28),transparent 45%),linear-gradient(100deg,rgba(11,18,32,.96) 0%,rgba(17,28,46,.86) 50%,rgba(29,39,56,.55) 100%),url('/assets/_opt/header-sunset-1600.webp') center/cover no-repeat,#0b1220;box-shadow:0 18px 40px -18px rgba(15,23,42,.6)}
 .prq-hero::after{content:'';position:absolute;right:-30px;top:-50px;width:70px;height:220px;background:#FFD400;transform:skew(-24deg);opacity:.9}
 .prq-hero-copy{position:relative;z-index:1;min-width:0;flex:1 1 360px}
 .prq-kicker{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;background:rgba(255,212,0,.15);color:#FFD400;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}

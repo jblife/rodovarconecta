@@ -891,7 +891,7 @@ export const RoteirizacaoInteligenteView: React.FC<RoteirizacaoInteligenteViewPr
   return (
     <div className="space-y-6">
       {/* Banner Topo */}
-      <div className="rounded-2xl bg-black text-white p-6 border border-zinc-800 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="rv-photo-frame rv-frame-truck rounded-2xl bg-black text-white p-6 border border-zinc-800 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-widest mb-1">
             <RouteIcon className="w-4 h-4" />

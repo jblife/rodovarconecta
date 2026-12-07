@@ -46,7 +46,7 @@ export function lcLayout(unit: LcUnitId): LcZone[] {
     { id: 'C', nome: 'Rua C', tipo: 'ARMAZENAGEM', descricao: ruaC, posicoes: range('C-', 12) },
     { id: 'D', nome: 'Rua D', tipo: 'ARMAZENAGEM', descricao: 'Sul, Centro-Oeste e Norte', posicoes: range('D-', 12) },
     { id: 'TRF', nome: 'Transferência', tipo: 'TRANSFERENCIA', descricao: `Vai para ${otherUnit(unit).nome}`, posicoes: range('TRF-', 6) },
-    { id: 'AVR', nome: 'Avarias', tipo: 'AVARIAS', descricao: 'Volumes avariados em análise', posicoes: range('AVR-', 4) },
+    { id: 'AVR', nome: 'Avarias', tipo: 'AVARIAS', descricao: 'Volumes avariados em análise', posicoes: range('AVR-', 24) },
     { id: 'DOCA', nome: 'Área de carregamento', tipo: 'EXPEDICAO', descricao: 'Separado para carregar', posicoes: ['DOCA-1', 'DOCA-2', 'DOCA-3', 'DOCA-4'] },
   ];
 }

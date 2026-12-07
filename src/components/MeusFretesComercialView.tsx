@@ -110,6 +110,7 @@ import {
   FreightOperatorOption,
   parseBrlInputToCentavos,
 } from '../lib/serverApi';
+import { getCachedCarrierGroups, useCarrierGroups } from '../lib/carrierGroups';
 import { canAccessExpedicaoFreights, canViewFreightTeam, hasPagePermission } from '../lib/permissions';
 import { FREIGHTS_UPDATED_EVENT, invalidateFreightQueriesAfterMutation } from '../lib/freightQueryCache';
 import {
@@ -422,6 +423,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
   const [formEditReason, setFormEditReason] = useState('');
   const [formExpedicaoAssignee, setFormExpedicaoAssignee] = useState<string>('FILA_DISPONIVEL');
   const [extras, setExtras] = useState<FreightExtrasForm>(EMPTY_FREIGHT_EXTRAS);
+  const { groups: carrierGroups } = useCarrierGroups();
   const [formState, setFormState] = useState({
     empresaMarca: 'RODOVAR' as CarrierBrand,
     unidadeOperacional: (currentUser.location || 'BA - Salvador') as OperationalUnit,
@@ -430,7 +432,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     clienteContato: '',
     origemCidadeUf: '',
     enderecoColeta: '',
-    multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string }>,
+    multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
     destinoCidadeUf: '',
     enderecoEntrega: '',
     multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
@@ -896,7 +898,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     setShowImportedOpFields(false);
     setFormExpedicaoAssignee(defaultExpedicaoAssignee);
     const saved = loadFormDefaults(currentUser.id);
-    const brands: CarrierBrand[] = ['RODOVAR', 'VL TRANSPORTES', 'RCK FLUX LOG LTDA'];
+    const brands = getCachedCarrierGroups().filter((g) => g.ativo && !g.removida).map((g) => g.nome) as CarrierBrand[];
     const units: OperationalUnit[] = ['BA - Salvador', 'SP - Guarulhos'] as OperationalUnit[];
     const origins: FreightCommercialOrigin[] = ['CLIENTE_DIRETO', 'FRETEBRAS', 'CONTRATO', 'OUTRAS_ORIGENS'];
     const modalities: FreightExecutionModality[] = [
@@ -2587,9 +2589,12 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                     }
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#080B0D]"
                   >
-                    <option value="RODOVAR">RODOVAR LOGÍSTICA</option>
-                    <option value="VL TRANSPORTES">VL TRANSPORTES</option>
-                    <option value="RCK FLUX LOG LTDA">RCK FLUX LOG LTDA</option>
+                    {carrierGroups.map((g) => (
+                      <option key={g.id} value={g.nome}>{g.rotulo || g.nome}</option>
+                    ))}
+                    {formState.empresaMarca && formState.empresaMarca !== 'AXD' && !carrierGroups.some((g) => g.nome === formState.empresaMarca) && (
+                      <option value={formState.empresaMarca}>{formState.empresaMarca} (removida)</option>
+                    )}
                     {formState.empresaMarca === 'AXD' && (
                       <option value="AXD" disabled>
                         AXD (Histórico — selecione RODOVAR ou VL TRANSPORTES para alterar)
@@ -3026,6 +3031,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               entregas={formState.multiStopEntregas}
               setEntregaValor={(id, field, c) =>
                 setFormState((st) => ({ ...st, multiStopEntregas: st.multiStopEntregas.map((x) => (x.id === id ? { ...x, [field]: c } : x)) }))
+              }
+              coletas={formState.multiStopColetas}
+              setColetaValor={(id, field, c) =>
+                setFormState((st) => ({ ...st, multiStopColetas: st.multiStopColetas.map((x) => (x.id === id ? { ...x, [field]: c } : x)) }))
               }
               valorCobradoCentavos={parseBrlInputToCentavos(formState.valorCobradoReais) || 0}
               onUseSumAsTotal={(c) => setFormState((st) => ({ ...st, valorCobradoReais: (c / 100).toFixed(2).replace('.', ',') }))}
