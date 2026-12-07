@@ -205,3 +205,9 @@
 .chat-lightbox-bar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;background:linear-gradient(rgba(0,0,0,.6),transparent)}
 .chat-lightbox-bar span{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-lightbox-bar a,.chat-lightbox-bar button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+/* Caixa de conversa estreita (painel lateral, tela pequena): ferramentas em 2x2 para sobrar espaço ao texto */
+.chat-compose-wrap{container-type:inline-size}
+@container (max-width:560px){
+  .chat-compose-tools{display:grid;grid-template-columns:repeat(2,34px);gap:2px;padding-bottom:0}
+  .chat-compose-tools .chat-tool{width:34px;height:34px;border-radius:10px}
+}

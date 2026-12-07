@@ -1,3 +1,4 @@
+import { stickerPreview } from '../lib/rodovarStickers.ts';
 import { formatSaoPauloDateTime } from './saoPauloTime.ts';
 import { publishFlowChange, publishNotification } from './realtimeBus.ts';
 import {
@@ -1869,7 +1870,7 @@ export function pushDirectMessageNotification(params: {
   const id = `dmnotif-${params.messageId}`;
   if (serverNotifications.some((n) => n.id === id)) return;
   const sp = formatSaoPauloDateTime();
-  const text = String(params.preview || '').replace(/\s+/g, ' ').trim();
+  const text = stickerPreview(String(params.preview || '').replace(/\s+/g, ' ').trim());
   const notif: ServerNotificationRecord = {
     id,
     recipientId: params.recipientId,

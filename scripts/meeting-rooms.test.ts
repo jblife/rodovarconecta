@@ -49,3 +49,13 @@ test('Sala de Reunião: vídeo mais leve quanto mais gente na sala', () => {
   // 10 pessoas: cada um envia 9 vídeos de ~170 kbps (~1,5 Mbps de subida)
   assert.ok(videoBudget(10).maxBitrate * 9 <= 1_600_000);
 });
+
+test('Figurinhas RODOVAR: código vira figurinha só quando é a mensagem inteira', async () => {
+  const { stickerOf, stickerPreview, stickerToken, RODOVAR_STICKERS } = await import('../src/lib/rodovarStickers');
+  assert.equal(stickerOf(stickerToken('caminho'))?.label, 'Carga a caminho!');
+  assert.equal(stickerOf('olha [[fig:caminho]]'), null);
+  assert.equal(stickerOf('[[fig:nao-existe]]'), null);
+  assert.equal(stickerPreview('[[fig:entregue]]'), '✅ Figurinha: Entregue!');
+  assert.equal(stickerPreview('texto normal'), 'texto normal');
+  assert.equal(new Set(RODOVAR_STICKERS.map((s) => s.id)).size, RODOVAR_STICKERS.length);
+});
