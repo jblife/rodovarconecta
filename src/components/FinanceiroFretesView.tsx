@@ -69,7 +69,6 @@ import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
 import {
   apiDeleteFreight,
   apiDeletePaymentFreight,
-  apiFetchFreightsList,
   apiUploadFreightAttachment,
   apiDeleteFreightAttachment,
   getAuthHeaders,
@@ -165,17 +164,13 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   const [ownFleetFreights, setOwnFleetFreights] = useState<UnifiedFreightRecord[]>([]);
   useEffect(() => {
     let active = true;
-    void apiFetchFreightsList({
-      area: 'EXPEDICAO',
-      scope: 'EQUIPE',
-      modalidadeExecucao: 'FROTA_PROPRIA',
-      limit: 50,
-      omitKanban: true,
-    }).then((res) => {
-      if (active && res.ok) {
-        setOwnFleetFreights(res.items || []);
-      }
-    });
+    void fetch('/api/financeiro/frota-propria-custos', { credentials: 'include', headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((res) => {
+        if (active && res.ok) {
+          setOwnFleetFreights(res.items || []);
+        }
+      });
     return () => {
       active = false;
     };

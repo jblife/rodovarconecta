@@ -1325,6 +1325,18 @@ export function registerPaymentReceiptRoutes(
     });
   });
 
+  // Custos de Frota Própria para o painel do Financeiro (sem exigir permissão de Expedição).
+  app.get('/api/financeiro/frota-propria-custos', requireApprovedSession, (req: any, res: Response) => {
+    const user = requireFinanceiroPermission(req, res);
+    if (!user) return;
+
+    const items = unifiedFinanceFreights()
+      .filter((f) => f.modalidadeExecucao === 'FROTA_PROPRIA')
+      .slice(0, 50);
+
+    res.json({ ok: true, items });
+  });
+
   // Create or update a financial freight record (e.g. New Freight modal or Confirm Delivery)
   app.post('/api/pagamentos/fretes', requireApprovedSession, async (req: any, res: Response) => {
     const user = requireFinanceiroPermission(req, res);
