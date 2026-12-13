@@ -28,8 +28,8 @@ export function RhAvatar({ e, size = 64 }: { e: Pick<RhEmployee, 'nome' | 'fotoI
       )}
       {e.userId && (
         <span
-          title={online ? 'Online agora no portal' : lastSeenLabel(presence.vistoEm[e.userId])}
-          aria-label={online ? 'Online' : 'Offline'}
+          title={online ? 'Conectado agora no portal' : lastSeenLabel(presence.vistoEm[e.userId])}
+          aria-label={online ? 'Conectado' : 'Desconectado'}
           className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white ${online ? 'bg-emerald-500' : 'bg-slate-300'}`}
         />
       )}

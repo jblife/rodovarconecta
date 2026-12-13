@@ -362,7 +362,7 @@ export function startRodovinho(deps: RodovinhoDeps) {
       deps.saveState();
       const m = morningPost(deps.users(), s);
       await deps.addPost(makeBotPost(m.content, m.mentionIds, 'bomdia'));
-      notifyMentions(m.mentionIds, 'Rodovinho marcou você no timeline', m.content.split('\n\n').find((l) => l.startsWith('@')) || 'Bom dia!', `bot-morning:${n.ymd}`);
+      notifyMentions(m.mentionIds, 'Rodovinho marcou você na linha do tempo', m.content.split('\n\n').find((l) => l.startsWith('@')) || 'Bom dia!', `bot-morning:${n.ymd}`);
     }
     if (n.hour >= 15 && n.hour < 17 && !['Sat', 'Sun'].includes(n.weekday) && s.lastAfternoon !== n.ymd) {
       s.lastAfternoon = n.ymd;

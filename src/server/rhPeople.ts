@@ -132,6 +132,7 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
   app.get('/api/rh/painel', requireApprovedSession, guard, (req: any, res: any) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const u = req.sessionUser as Employee;
+    syncUsersToRh('Sistema RODOVAR'); // colaborador novo já aparece na hora
     const showSalary = u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA' || String(u.accessProfile || '').toUpperCase() === 'RH';
     const linked = new Set(store.employees.map((e) => e.userId).filter(Boolean));
     const competencia = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' }).slice(0, 7);
@@ -227,33 +228,66 @@ export function registerRhPeople(app: Express, deps: { requireApprovedSession: a
     res.json({ ok: true, funcionario: view(e, true) });
   });
 
-  // Criar fichas a partir dos usuários do sistema (nome, e-mail, cargo, setor e unidade já vêm preenchidos)
-  app.post('/api/rh/importar-usuarios', requireApprovedSession, guard, (req: any, res: any) => {
-    const u = req.sessionUser as Employee;
+  /**
+   * Todo colaborador ativo e aprovado do sistema tem ficha no RH (regra de 12/12/2026):
+   * cria a ficha que falta (ou liga uma ficha existente com o mesmo e-mail) para ele entrar em todas
+   * as listas do RH — contracheques, férias, aniversários e indicadores. Administrador e Painel TV ficam fora.
+   */
+  const syncUsersToRh = (por: string): number => {
     const linked = new Set(store.employees.map((e) => e.userId).filter(Boolean));
     const now = nowBr();
     let n = 0;
     for (const x of getUsers()) {
       if (!x.active || x.approvalStatus !== 'APROVADO' || !isPerson(x) || linked.has(x.id)) continue;
-      store.employees.push({
-        id: `rh-${crypto.randomUUID()}`,
-        userId: x.id,
-        nome: x.name,
-        email: x.email,
-        telefone: (x as any).phone || undefined,
-        cargo: x.roleTitle,
-        setor: x.department,
-        unidade: (x as any).location || undefined,
-        contrato: 'CLT',
-        status: 'ATIVO',
-        criadoEm: now,
-        atualizadoEm: now,
-        historico: [{ em: now, por: u.name, texto: 'Ficha criada a partir do cadastro do sistema.' }],
-      });
+      const email = String(x.email || '').toLowerCase();
+      const porEmail = email ? store.employees.find((e) => !e.userId && String(e.email || '').toLowerCase() === email) : undefined;
+      if (porEmail) {
+        porEmail.userId = x.id;
+        porEmail.atualizadoEm = now;
+        porEmail.historico = [...(porEmail.historico || []), { em: now, por, texto: 'Ficha ligada ao usuário do sistema com o mesmo e-mail.' }];
+      } else {
+        store.employees.push({
+          id: `rh-${crypto.randomUUID()}`,
+          userId: x.id,
+          nome: x.name,
+          email: x.email,
+          telefone: (x as any).phone || undefined,
+          cargo: x.roleTitle,
+          setor: x.department,
+          unidade: (x as any).location || undefined,
+          contrato: 'CLT',
+          status: 'ATIVO',
+          criadoEm: now,
+          atualizadoEm: now,
+          historico: [{ em: now, por, texto: 'Ficha criada automaticamente a partir do cadastro do sistema.' }],
+        });
+      }
+      linked.add(x.id);
       n++;
     }
-    save();
-    res.json({ ok: true, criadas: n });
+    if (n) save();
+    return n;
+  };
+  // Ao iniciar o servidor (depois de os usuários carregarem) e a cada 5 minutos, para novos colaboradores
+  setTimeout(() => {
+    try {
+      syncUsersToRh('Sistema RODOVAR');
+    } catch {
+      /* tenta de novo no próximo ciclo */
+    }
+  }, 5000).unref?.();
+  setInterval(() => {
+    try {
+      syncUsersToRh('Sistema RODOVAR');
+    } catch {
+      /* ignora */
+    }
+  }, 5 * 60 * 1000).unref?.();
+
+  // Botão "Trazer usuários" (continua existindo, agora usa a mesma sincronização)
+  app.post('/api/rh/importar-usuarios', requireApprovedSession, guard, (req: any, res: any) => {
+    const u = req.sessionUser as Employee;
+    res.json({ ok: true, criadas: syncUsersToRh(u.name) });
   });
 
   // Contracheque (PDF) de uma competência; o colaborador é avisado

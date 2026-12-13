@@ -198,3 +198,22 @@ export function formatTextEmbeddedIsoDatesBr(text?: string): string {
   if (!text) return '';
   return String(text).replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
 }
+
+/** Data de hoje (AAAA-MM-DD) no fuso da operação (Bahia/São Paulo, UTC-3). */
+export function todayIsoOperacao(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/**
+ * Rota em atraso: passou do dia agendado e ainda não foi concluída nem cancelada.
+ * Devolve quantos dias de atraso (0 = em dia).
+ */
+export function routeDaysLate(r: { status?: string; dataOperacaoIso?: string }, now: Date = new Date()): number {
+  if (!r?.dataOperacaoIso || r.status === 'CONCLUIDA' || r.status === 'CANCELADA') return 0;
+  const dia = String(r.dataOperacaoIso).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return 0;
+  const hoje = todayIsoOperacao(now);
+  if (dia >= hoje) return 0;
+  const ms = Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${dia}T00:00:00Z`);
+  return Math.max(1, Math.round(ms / 86400000));
+}

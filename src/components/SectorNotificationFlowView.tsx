@@ -174,7 +174,7 @@ export function SectorNotificationFlowView({
         { label: 'em transporte', value: f?.monitoramento.emTransporte || 0 },
         { label: 'ocorrências', value: f?.monitoramento.ocorrenciasAbertas || 0, alert: true },
       ],
-      does: ['Atualiza localização e status', 'Informa o CT-e e registra ocorrências', 'Anexa o canhoto e finaliza a entrega'],
+      does: ['Atualiza localização e situação', 'Informa o CT-e e registra ocorrências', 'Anexa o canhoto e finaliza a entrega'],
       notifies: 'Emissão (carregado), Financeiro (saldo) e Comercial', sections: ['fretes_ativos'], target: 'fretes_ativos', cta: 'Ver Fretes Ativos',
     },
     {

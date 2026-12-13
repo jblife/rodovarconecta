@@ -116,6 +116,7 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
       veiculoSituacao: f.veiculoSituacao || '',
       viagemProtocolo: f.viagemProtocolo || '',
       documentosPendentes: f.situacaoMonitoramento === 'AGUARDANDO_EMISSAO' ? emissionPendingDocs(f.emissaoDocumentos) : [],
+      valorContratadoCentavos: Number(f.valorContratadoCentavos || 0),
       monitora: f.monitora || {},
       alertas: monitoraAlerts({ ...f, ultimaLocalizacaoAtualizadaEmIso: posIso }, now),
       historico: (sub.historico || []).slice(0, 6).map((h) => ({ em: h.timestampFormatted, por: h.actorName, texto: h.summary })),

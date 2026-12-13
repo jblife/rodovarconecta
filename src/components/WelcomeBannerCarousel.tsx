@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { SystemConfig, UserRole, WelcomeBannerItem } from '../types';
 import { withRevisionParam } from '../lib/serverApi';
+import './WelcomeBannerCarousel.css';
 
 interface WelcomeBannerCarouselProps {
   systemConfig?: SystemConfig | null;
@@ -22,6 +23,18 @@ interface WelcomeBannerCarouselProps {
 }
 
 const FALLBACK_BANNER_URL = '/assets/banner-rodovar-conecta-highway.png';
+
+/**
+ * Vitrine da página Início: fotos reais de caminhões e veículos na estrada que trocam sozinhas.
+ * Fotos novas entram pela Administração (Banner de boas-vindas) ou na pasta public/assets/vitrine.
+ * Banners antigos com texto já impresso na arte ficam de fora (o título é sempre HTML, legível).
+ */
+const VITRINE_DEFAULT: WelcomeBannerItem[] = [
+  { id: 'vitrine-carreta', imageUrl: '/assets/vitrine/rodovar-carreta-estrada.jpg', altText: 'Carreta RODOVAR na estrada ao pôr do sol', isDecorative: true, focusX: 45, focusY: 62 },
+  { id: 'vitrine-scania', imageUrl: '/assets/vitrine/rodovar-scania-por-do-sol.jpg', altText: 'Caminhão RODOVAR rodando na rodovia', isDecorative: true, focusX: 70, focusY: 60 },
+];
+const BAKED_TEXT_BANNERS = /banner-rodovar-conecta-highway|Banner_Rodovar_Conecta_na_Rodovia|010203_|banner-rodovar-truck/i;
+const VITRINE_INTERVAL_SEC = 7;
 
 function greetingLabel(): string {
   const hour = Number(
@@ -58,9 +71,18 @@ export const WelcomeBannerCarousel: React.FC<WelcomeBannerCarouselProps> = ({
           },
         ];
 
-  const isMultiSlideCarousel =
-    rawItems.length > 1 && Boolean(bannerCfg?.carouselEnabled);
-  const visibleSlides = isMultiSlideCarousel ? rawItems : [rawItems[0]];
+  // Página Início: sempre vitrine (fotos sem texto impresso + as padrão), trocando sozinha
+  const vitrineSlides: WelcomeBannerItem[] = compactWorkspace
+    ? [
+        ...VITRINE_DEFAULT,
+        ...(bannerCfg?.items || []).filter((it) => it.imageUrl && !BAKED_TEXT_BANNERS.test(it.imageUrl)),
+      ].slice(0, 8)
+    : [];
+  const isVitrine = vitrineSlides.length > 0;
+  const isMultiSlideCarousel = isVitrine
+    ? vitrineSlides.length > 1
+    : rawItems.length > 1 && Boolean(bannerCfg?.carouselEnabled);
+  const visibleSlides = isVitrine ? vitrineSlides : isMultiSlideCarousel ? rawItems : [rawItems[0]];
 
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
@@ -83,7 +105,9 @@ export const WelcomeBannerCarousel: React.FC<WelcomeBannerCarouselProps> = ({
     }
   }, [visibleSlides.length, activeIndex]);
 
-  const intervalSec = Math.min(15, Math.max(3, Number(bannerCfg?.intervalSeconds) || 5));
+  const intervalSec = isVitrine
+    ? Math.min(15, Math.max(5, Number(bannerCfg?.intervalSeconds) || VITRINE_INTERVAL_SEC))
+    : Math.min(15, Math.max(3, Number(bannerCfg?.intervalSeconds) || 5));
 
   useEffect(() => {
     if (!isMultiSlideCarousel || isPaused || isHovered || prefersReducedMotion) {
@@ -179,8 +203,27 @@ export const WelcomeBannerCarousel: React.FC<WelcomeBannerCarouselProps> = ({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
+      {/* Vitrine: fotos empilhadas que trocam com fade e um movimento lento de câmera */}
+      {isVitrine && (
+        <div className="wbc-vitrine" aria-hidden="true">
+          {visibleSlides.map((slide, idx) => (
+            <img
+              key={idx === activeIndex ? `${slide.id}-on-${activeIndex}` : slide.id}
+              src={withRevisionParam(slide.imageUrl, systemConfig?.revision)}
+              alt=""
+              referrerPolicy="no-referrer"
+              loading={idx === 0 ? 'eager' : 'lazy'}
+              onError={() => setFailedUrls((prev) => ({ ...prev, [slide.id]: true }))}
+              style={{ objectPosition: `${slide.focusX ?? 50}% ${slide.focusY ?? 50}%` }}
+              className={`wbc-slide ${idx === activeIndex ? 'is-active' : ''} ${idx % 2 ? 'wbc-pan-left' : 'wbc-pan-right'} ${failedUrls[slide.id] ? 'is-failed' : ''}`}
+            />
+          ))}
+          <div className="wbc-speed" />
+        </div>
+      )}
+
       {/* Imagem do banner (ponto focal configurável e reserva) */}
-      <img
+      {!isVitrine && <img
         src={rawSrc}
         alt={currentSlide.isDecorative ? '' : currentSlide.altText}
         aria-hidden={currentSlide.isDecorative ? 'true' : undefined}
@@ -194,11 +237,13 @@ export const WelcomeBannerCarousel: React.FC<WelcomeBannerCarouselProps> = ({
         className={`absolute right-0 top-0 h-full object-cover transition-all duration-700 ${
           compactWorkspace ? 'w-full lg:w-[78%] group-hover:scale-[1.02]' : 'w-[74%]'
         }`}
-      />
+      />}
       <div
         className="absolute inset-0"
         style={{
-          background: compactWorkspace
+          background: isVitrine
+            ? 'linear-gradient(90deg, rgba(8,11,13,0.94) 0%, rgba(8,11,13,0.82) 32%, rgba(8,11,13,0.4) 50%, rgba(8,11,13,0) 68%), linear-gradient(0deg, rgba(8,11,13,0.7) 0%, transparent 42%), linear-gradient(180deg, rgba(8,11,13,0.45) 0%, transparent 28%)'
+            : compactWorkspace
             ? 'linear-gradient(90deg, rgba(8,11,13,0.99) 0%, rgba(8,11,13,0.97) 36%, rgba(8,11,13,0.72) 56%, rgba(8,11,13,0.15) 82%), linear-gradient(0deg, rgba(8,11,13,0.5) 0%, transparent 45%)'
             : 'linear-gradient(90deg, #080B0D 0%, #080B0D 34%, rgba(8,11,13,0.92) 50%, rgba(8,11,13,0.36) 72%, rgba(8,11,13,0.06) 88%)',
         }}
@@ -209,7 +254,7 @@ export const WelcomeBannerCarousel: React.FC<WelcomeBannerCarouselProps> = ({
 
       {/* Texto e botões em HTML real (lado esquerdo) */}
       <div
-        className={`relative z-10 h-full flex flex-col ${
+        className={`relative z-10 h-full flex flex-col ${isVitrine ? 'wbc-text' : ''} ${
           compactWorkspace
             ? 'justify-center px-5 sm:px-10 lg:px-14 py-6 sm:py-8 max-w-[680px]'
             : 'justify-between p-6 lg:p-7 max-w-[560px]'

@@ -12,14 +12,14 @@ import { QUICK_REPLY_GROUPS } from '../src/lib/chatQuickReplies';
 
 const u = (over: any) => ({ id: 'x', name: 'x', email: '', avatar: '', active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', ...over });
 
-test('Requisições: Financeiro opera; Diretoria/Admin só acompanham; demais veem as próprias', () => {
+test('Requisições: Financeiro e Administrador operam; Diretoria só acompanha; demais veem as próprias', () => {
   const fin = u({ id: 'f', accessProfile: 'FINANCEIRO', department: 'Financeiro', roleTitle: 'Analista', permissoesPaginas: ['financeiro'] });
   const dir = u({ id: 'd', accessLevel: 'DIRETORIA', accessProfile: 'DIRETORIA', department: 'Diretoria' });
   const adm = u({ id: 'a', accessLevel: 'ADMINISTRADOR', department: 'Administrativo' });
   const ope = u({ id: 'o', accessProfile: 'MONITORAMENTO', department: 'Operacional' });
   assert.equal(canProcessPaymentRequisitions(fin), true);
   assert.equal(canProcessPaymentRequisitions(dir), false);
-  assert.equal(canProcessPaymentRequisitions(adm), false);
+  assert.equal(canProcessPaymentRequisitions(adm), true); // regra 12/12: Administrador e Financeiro pagam
   assert.equal(canProcessPaymentRequisitions(ope), false);
   assert.equal(canViewAllPaymentRequisitions(dir), true);
   assert.equal(canViewAllPaymentRequisitions(adm), true);
@@ -61,4 +61,17 @@ test('Chat: respostas rápidas são para colegas (sem foco só em frete)', () =>
   assert.ok(QUICK_REPLY_GROUPS.length >= 4);
   assert.ok(all.some((t) => /reunião/i.test(t)));
   assert.ok(!all.some((t) => /motorista a caminho/i.test(t)));
+});
+
+test('Requisições: Comercial e Expedição não registram; a empresa precisa ser do grupo', async () => {
+  const { canCreatePaymentRequisition } = await import('../src/lib/permissions');
+  const { carrierGroupCanonical } = await import('../src/server/routes/carrierGroupsRoutes');
+  assert.equal(canCreatePaymentRequisition(u({ accessProfile: 'COMERCIAL', department: 'Comercial' }) as any), false);
+  assert.equal(canCreatePaymentRequisition(u({ accessProfile: 'EXPEDICAO', department: 'Expedição' }) as any), false);
+  assert.equal(canCreatePaymentRequisition(u({ accessProfile: 'MONITORAMENTO', department: 'Monitoramento' }) as any), true);
+  assert.equal(canCreatePaymentRequisition(u({ accessProfile: 'FINANCEIRO', department: 'Financeiro' }) as any), true);
+  assert.equal(canCreatePaymentRequisition(u({ accessLevel: 'ADMINISTRADOR' }) as any), true);
+  assert.equal(carrierGroupCanonical('rck flux log ltda'), 'RCK FLUX LOG LTDA');
+  assert.equal(carrierGroupCanonical('VL TRANSPORTES'), 'VL TRANSPORTES');
+  assert.equal(carrierGroupCanonical('Empresa Inventada'), null);
 });

@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import type { Express } from 'express';
 import type { Employee, UnifiedFreightRecord } from '../types/index.ts';
-import { getUnifiedFreightsSnapshot } from './unifiedFreightEngine.ts';
+import { applyDriverGpsLocation, getUnifiedFreightsSnapshot } from './unifiedFreightEngine.ts';
 import { cityCoords } from './roadDistance.ts';
 import { canShareTracking } from './publicTracking.ts';
 import { canUseNeonDatabase, loadDocumentRowsPageFromNeon, persistDocumentRowToNeon } from '../../neon.ts';
@@ -23,10 +23,6 @@ export interface GpsPing {
   endereco?: string;
   cidade?: string;
   uf?: string;
-  /** De onde veio: página do navegador ou app de rastreamento em segundo plano. */
-  fonte?: 'navegador' | 'app';
-  /** Bateria do celular (0–100), quando o app informa. */
-  bateria?: number;
 }
 export interface DriverGpsLink {
   token: string;
@@ -38,6 +34,8 @@ export interface DriverGpsLink {
   revokedAtIso?: string;
   aceite?: { em: string; ip: string; aparelho: string; nome?: string };
   pausadoEm?: string;
+  /** Quando a posição foi gravada pela última vez no cadastro do frete */
+  ultimaGravacaoFreteEm?: string;
   pings: GpsPing[];
 }
 
@@ -46,6 +44,15 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
 const MAX_PINGS = 300;
 /** Intervalo mínimo entre posições gravadas (o celular pode mandar mais rápido; ignoramos o excesso). */
 export const MIN_PING_INTERVAL_MS = 15_000;
+/** De quanto em quanto tempo a posição do GPS é regravada no cadastro do frete (a primeira, no aceite, vai na hora). */
+export const FREIGHT_LOCATION_EVERY_MS = 2 * 60_000;
+
+/** Texto da localização que vai para o cadastro do frete: endereço e cidade, ou as coordenadas. */
+export function gpsLocationText(p: Pick<GpsPing, 'lat' | 'lng' | 'endereco' | 'cidade' | 'uf'>): string {
+  const cidade = [p.cidade, p.uf].filter(Boolean).join('/');
+  const lugar = [p.endereco, cidade].filter(Boolean).join(' — ') || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+  return `${lugar} (GPS do motorista)`;
+}
 /** Posição mais velha que isso não aparece como "ao vivo". */
 export const LIVE_WINDOW_MS = 30 * 60_000;
 
@@ -87,55 +94,6 @@ export function deviceLabel(ua: string): string {
   return `${os} · ${br}`;
 }
 
-/** Nome do app de rastreamento em segundo plano (Traccar Client, gratuito, Android e iPhone). */
-export const TRACKER_APP_LABEL = 'App de rastreamento (segundo plano)';
-
-export interface TrackerPayload {
-  token: string;
-  ping: Pick<GpsPing, 'lat' | 'lng' | 'precisaoM' | 'velocidadeKmh' | 'direcao'>;
-  emMs: number | null;
-  bateria: number | null;
-}
-
-/**
- * Lê a posição enviada pelo app de rastreamento em segundo plano (protocolo OsmAnd, usado pelo Traccar Client):
- * parâmetros na URL ou no formulário (id/deviceid, lat, lon, timestamp, speed em nós, bearing, accuracy, batt)
- * ou JSON das versões novas ({ device_id, location: { timestamp, coords: { latitude, longitude, speed m/s, heading, accuracy }, battery: { level } } }).
- */
-export function parseTrackerPayload(query: any, body: any): TrackerPayload | null {
-  const q = { ...(query || {}), ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
-  const loc = q.location && typeof q.location === 'object' ? q.location : null;
-  const token = String(q.id || q.deviceid || q.device_id || q.deviceId || '').trim();
-  if (!isValidGpsToken(token)) return null;
-  const tsToMs = (v: unknown): number | null => {
-    if (v === undefined || v === null || v === '') return null;
-    const n = Number(v);
-    if (Number.isFinite(n) && n > 0) return n > 10_000_000_000 ? n : n * 1000;
-    const t = Date.parse(String(v));
-    return Number.isFinite(t) ? t : null;
-  };
-  let raw: any;
-  let emMs: number | null;
-  let bat: unknown;
-  if (loc) {
-    const c = loc.coords || {};
-    const speedMs = Number(c.speed);
-    raw = { lat: c.latitude, lng: c.longitude, precisao: c.accuracy, velocidade: Number.isFinite(speedMs) && speedMs >= 0 ? speedMs : null, direcao: Number(c.heading) >= 0 ? c.heading : null };
-    emMs = tsToMs(loc.timestamp);
-    const lv = Number(loc.battery?.level);
-    bat = Number.isFinite(lv) && lv >= 0 && lv <= 1 ? lv * 100 : null;
-  } else {
-    const knots = Number(q.speed);
-    raw = { lat: q.lat, lng: q.lon ?? q.lng, precisao: q.accuracy, velocidade: Number.isFinite(knots) && knots >= 0 ? knots * 0.514444 : null, direcao: q.bearing ?? q.heading };
-    emMs = tsToMs(q.timestamp);
-    bat = q.batt;
-  }
-  const ping = sanitizePing(raw);
-  if (!ping) return null;
-  const b = bat === null || bat === undefined || bat === '' ? NaN : Number(bat);
-  return { token, ping, emMs, bateria: Number.isFinite(b) && b >= 0 && b <= 100 ? Math.round(b) : null };
-}
-
 export function latestLivePing(link: DriverGpsLink | undefined, now = Date.now()): GpsPing | null {
   if (!link || link.revokedAtIso || link.pausadoEm) return null;
   const p = link.pings[link.pings.length - 1];
@@ -147,6 +105,8 @@ export function latestLivePing(link: DriverGpsLink | undefined, now = Date.now()
 const reverseCache = new Map<string, { endereco: string; cidade: string; uf: string } | null>();
 let lastReverseAt = 0;
 async function reverseGeocode(lat: number, lng: number) {
+  // Testes automáticos não consultam o serviço externo de endereços
+  if (process.env.RODOVAR_DISABLE_GEOCODE === '1') return null;
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
   if (reverseCache.has(key)) return reverseCache.get(key)!;
   // Serviço público do OpenStreetMap: no máximo 1 pedido por segundo
@@ -306,45 +266,6 @@ export function registerDriverGps(app: Express, deps: { db: any; save: () => voi
     });
   });
 
-  /**
-   * Grava uma posição no link. Posições guardadas pelo app enquanto estava sem sinal chegam depois,
-   * com a hora original: entram na ordem certa (ignoradas se ficarem a menos de 15 s de outra).
-   */
-  const recordPing = (
-    l: DriverGpsLink,
-    p: Pick<GpsPing, 'lat' | 'lng' | 'precisaoM' | 'velocidadeKmh' | 'direcao'>,
-    extra: { ip: string; aparelho: string; fonte: 'navegador' | 'app'; emMs?: number | null; bateria?: number | null }
-  ): { gravado: boolean; ping?: GpsPing; moved?: boolean; proximoEmSeg?: number } => {
-    const now = Date.now();
-    // Hora do aparelho: aceita até 7 dias para trás (sem sinal) e nunca no futuro
-    const em = extra.emMs && extra.emMs <= now + 60_000 && extra.emMs >= now - 7 * 86400_000 ? Math.min(extra.emMs, now) : now;
-    const last = l.pings[l.pings.length - 1];
-    const lastMs = last ? Date.parse(last.em) : 0;
-    const ping: GpsPing = { ...p, em: new Date(em).toISOString(), ip: extra.ip, aparelho: extra.aparelho, fonte: extra.fonte };
-    if (extra.bateria !== null && extra.bateria !== undefined) ping.bateria = extra.bateria;
-    if (last && em < lastMs) {
-      // Chegou atrasada (estava guardada no celular): encaixa na ordem
-      const tooClose = l.pings.some((x) => Math.abs(Date.parse(x.em) - em) < MIN_PING_INTERVAL_MS);
-      if (tooClose) return { gravado: false };
-      const idx = l.pings.findIndex((x) => Date.parse(x.em) > em);
-      l.pings.splice(idx < 0 ? l.pings.length : idx, 0, ping);
-      if (l.pings.length > MAX_PINGS) l.pings.splice(0, l.pings.length - MAX_PINGS);
-      return { gravado: true, ping, moved: false };
-    }
-    if (last && em - lastMs < MIN_PING_INTERVAL_MS) return { gravado: false, proximoEmSeg: Math.ceil((MIN_PING_INTERVAL_MS - (em - lastMs)) / 1000) };
-    // Endereço: reaproveita o anterior se andou menos de ~300 m
-    const moved = !last || Math.abs(last.lat - p.lat) + Math.abs(last.lng - p.lng) > 0.003;
-    if (!moved && last?.endereco) Object.assign(ping, { endereco: last.endereco, cidade: last.cidade, uf: last.uf });
-    l.pings.push(ping);
-    if (l.pings.length > MAX_PINGS) l.pings.splice(0, l.pings.length - MAX_PINGS);
-    return { gravado: true, ping, moved };
-  };
-  const fillAddress = async (r: { ping?: GpsPing; moved?: boolean }) => {
-    if (!r.ping || !r.moved) return;
-    const geo = await reverseGeocode(r.ping.lat, r.ping.lng);
-    if (geo) Object.assign(r.ping, geo);
-  };
-
   // Motorista: envia a posição (a primeira com consentimento=true registra o aceite)
   app.post('/api/publico/motorista/:token/localizacao', async (req: any, res: any) => {
     const l = publicLink(req, res);
@@ -353,37 +274,37 @@ export function registerDriverGps(app: Express, deps: { db: any; save: () => voi
     if (!l.aceite && body.consentimento !== true) return res.status(400).json({ error: 'É preciso autorizar o compartilhamento da localização.' });
     const p = sanitizePing(body);
     if (!p) return res.status(400).json({ error: 'Localização inválida.' });
+    const now = Date.now();
     const ip = clientIp(req);
     const aparelho = deviceLabel(String(req.headers['user-agent'] || ''));
-    if (!l.aceite) l.aceite = { em: new Date().toISOString(), ip, aparelho };
+    const primeiraVez = !l.aceite;
+    if (!l.aceite) l.aceite = { em: new Date(now).toISOString(), ip, aparelho };
     l.pausadoEm = undefined;
-    const r = recordPing(l, p, { ip, aparelho, fonte: 'navegador' });
-    if (!r.gravado) return res.json({ ok: true, gravado: false, proximoEmSeg: r.proximoEmSeg });
+    const last = l.pings[l.pings.length - 1];
+    if (!primeiraVez && last && now - Date.parse(last.em) < MIN_PING_INTERVAL_MS) return res.json({ ok: true, gravado: false, proximoEmSeg: Math.ceil((MIN_PING_INTERVAL_MS - (now - Date.parse(last.em))) / 1000) });
+    const ping: GpsPing = { ...p, em: new Date(now).toISOString(), ip, aparelho };
+    // Endereço: reaproveita o anterior se andou menos de ~300 m
+    const moved = !last || Math.abs(last.lat - p.lat) + Math.abs(last.lng - p.lng) > 0.003;
+    if (!moved && last?.endereco) Object.assign(ping, { endereco: last.endereco, cidade: last.cidade, uf: last.uf });
+    l.pings.push(ping);
+    if (l.pings.length > MAX_PINGS) l.pings.splice(0, l.pings.length - MAX_PINGS);
     persist(l, true);
-    res.json({ ok: true, gravado: true, em: r.ping!.em });
-    await fillAddress(r);
+    if (moved) {
+      const geo = await reverseGeocode(p.lat, p.lng);
+      if (geo) Object.assign(ping, geo);
+    }
+    // Preenche a localização no cadastro do frete (Monitoramento e página do cliente)
+    const lastSync = l.ultimaGravacaoFreteEm ? Date.parse(l.ultimaGravacaoFreteEm) : 0;
+    let localizacao: string | null = null;
+    if (primeiraVez || now - lastSync >= FREIGHT_LOCATION_EVERY_MS) {
+      localizacao = gpsLocationText(ping);
+      if (applyDriverGpsLocation(l.freightId, { texto: localizacao, aceite: primeiraVez, aparelho })) {
+        l.ultimaGravacaoFreteEm = new Date(now).toISOString();
+        persist(l, true);
+      }
+    }
+    res.json({ ok: true, gravado: true, em: ping.em, localizacao: localizacao || gpsLocationText(ping) });
   });
-
-  // App de rastreamento em segundo plano (Traccar Client): continua enviando com a tela desligada,
-  // como Uber, 99, iFood e FreteBras. O "Identificador do aparelho" no app é o código do link do motorista.
-  // Instalar o app e colocar o código é o aceite do motorista (ele pode parar no próprio app).
-  const trackerHandler = async (req: any, res: any) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const t = parseTrackerPayload({ ...(req.query || {}), ...(req.params?.token ? { id: req.params.token } : {}) }, req.body);
-    if (!t) return res.status(400).type('text/plain').send('Posição ou identificador inválido.');
-    const l = links()[t.token];
-    if (!l || l.revokedAtIso) return res.status(404).type('text/plain').send('Link desativado. Peça um novo à RODOVAR.');
-    const ip = clientIp(req);
-    const aparelho = TRACKER_APP_LABEL;
-    if (!l.aceite) l.aceite = { em: new Date().toISOString(), ip, aparelho };
-    l.pausadoEm = undefined;
-    const r = recordPing(l, t.ping, { ip, aparelho, fonte: 'app', emMs: t.emMs, bateria: t.bateria });
-    if (r.gravado) persist(l, true);
-    res.status(200).type('text/plain').send('OK');
-    await fillAddress(r);
-  };
-  app.all('/api/publico/rastreador', trackerHandler);
-  app.all('/api/publico/rastreador/:token', trackerHandler);
 
   // Motorista: para de compartilhar
   app.post('/api/publico/motorista/:token/parar', (req: any, res: any) => {

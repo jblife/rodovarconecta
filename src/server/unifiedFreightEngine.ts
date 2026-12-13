@@ -109,11 +109,13 @@ import { registerFreightCommercialRoutes } from './routes/freightCommercialRoute
 import { registerFreightOperationRoutes } from './routes/freightOperationRoutes.ts';
 import { registerEmissionRoutes } from './routes/emissionRoutes.ts';
 import { registerTripRoutes } from './routes/tripRoutes.ts';
+import { registerCteTrackingRoutes } from './routes/cteTrackingRoutes.ts';
 import { registerLogisticsCenterRoutes } from './routes/logisticsCenterRoutes.ts';
 import { registerMonitora2xrRoutes } from './routes/monitora2xrRoutes.ts';
 import { registerFreightRecordRoutes } from './routes/freightRecordRoutes.ts';
 import { registerFreightImportRoutes } from './routes/freightImportRoutes.ts';
 import { registerFreightChatRoutes } from './routes/freightChatRoutes.ts';
+import { registerPixIssueRoutes } from './routes/pixIssueRoutes.ts';
 import {
   checkCteDuplicityAcrossFreights,
   computeOperationalDatesSummaryForEntity,
@@ -912,6 +914,11 @@ let activeGetAllServerUsers: () => Employee[] = () => [];
 const financeListeners = new Set<(freight:UnifiedFreightRecord)=>void>();
 export const subscribeUnifiedFinance=(listener:(freight:UnifiedFreightRecord)=>void)=>{financeListeners.add(listener);return ()=>financeListeners.delete(listener);};
 const freightDeleteListeners = new Set<(freightId: string) => void>();
+// Frete excluído: muda a versão dos dados e avisa as telas na hora (some dos quadros, números e Painel TV)
+freightDeleteListeners.add(() => {
+  bumpFreightsDataVersion();
+  publishFlowChange();
+});
 export const subscribeUnifiedFinanceDelete = (listener: (freightId: string) => void) => {
   freightDeleteListeners.add(listener);
   return () => freightDeleteListeners.delete(listener);
@@ -2694,7 +2701,7 @@ function validateAttachmentFileBuffer(
     return {
       valid: false,
       error:
-        'Este arquivo não é um PDF/imagem de verdade: é uma página da web salva com esse nome (download incompleto). Baixe o documento novamente e anexe o arquivo correto.',
+        'Este arquivo não é um PDF/imagem de verdade: é uma página da web salva com esse nome (arquivo baixado pela metade). Baixe o documento novamente e anexe o arquivo correto.',
     };
   }
   if (
@@ -3118,11 +3125,13 @@ export function registerUnifiedFreightRoutes(
   registerFreightOperationRoutes(app, freightCtx);
   registerEmissionRoutes(app, freightCtx);
   registerTripRoutes(app, freightCtx);
+  registerCteTrackingRoutes(app, freightCtx);
   registerLogisticsCenterRoutes(app, freightCtx);
   registerMonitora2xrRoutes(app, freightCtx);
   registerFreightRecordRoutes(app, freightCtx);
   registerFreightImportRoutes(app, freightCtx);
   registerFreightChatRoutes(app, freightCtx);
+  registerPixIssueRoutes(app, freightCtx);
 }
 
 
@@ -3190,6 +3199,35 @@ export async function restoreFreightsFromDatabaseIfLocalEmpty(): Promise<number>
   bumpFreightsDataVersion();
   console.log(`Recuperação: ${restored} fretes restaurados do banco para o disco local.`);
   return restored;
+}
+
+/**
+ * GPS do motorista (link aceito): grava a posição atual no cadastro do frete, que aparece no
+ * Monitoramento e na página do cliente. A primeira posição (aceite) fica no histórico.
+ * Não muda a revisão do frete, para não travar quem está editando o frete na mesma hora.
+ */
+export function applyDriverGpsLocation(freightId: string, info: { texto: string; aceite: boolean; aparelho?: string }): boolean {
+  const freight = freightsIndex.get(freightId);
+  const texto = String(info.texto || '').trim().slice(0, 200);
+  if (!freight || !texto) return false;
+  const sp = formatSaoPauloDateTime();
+  freight.ultimaLocalizacaoInformada = texto;
+  freight.ultimaLocalizacaoAtualizadaEm = sp.formatted;
+  freight.ultimaLocalizacaoAtualizadaPor = 'GPS do motorista';
+  freight.updatedAtIso = sp.iso;
+  freight.updatedAtFormatted = sp.formatted;
+  const sub = loadSubDoc(freightId) || undefined;
+  if (info.aceite && sub) {
+    appendHistoryEntry(sub, {
+      actorId: 'gps-motorista',
+      actorName: freight.motoristaNome || 'Motorista',
+      actorSector: 'Motorista',
+      eventType: 'REGISTRO_LOCALIZACAO',
+      summary: `Motorista autorizou o rastreamento pelo link${info.aparelho ? ` (${info.aparelho})` : ''}. Localização atual: ${texto}.`,
+    });
+  }
+  persistFreightAndSubDoc(freight, sub);
+  return true;
 }
 
 export function getUnifiedFreightsSnapshot() { return Array.from(freightsIndex.values()); }

@@ -17,6 +17,8 @@ export function sanitizeEquipeApoio(raw: any): EquipeApoio | undefined {
     valorAjudanteCentavos: cents(raw.valorAjudanteCentavos, 10_000_000),
     pagoPor: raw.pagoPor === 'CLIENTE' ? 'CLIENTE' : 'TRANSPORTADORA',
     observacao: String(raw.observacao || '').trim().slice(0, 300) || undefined,
+    chapaPixChave: String(raw.chapaPixChave || '').trim().slice(0, 140) || undefined,
+    chapaNomeFavorecido: String(raw.chapaNomeFavorecido || '').trim().slice(0, 140) || undefined,
   };
   return e.chapas || e.ajudantes ? e : undefined;
 }
@@ -40,6 +42,8 @@ export function sanitizeStops(raw: any, prefix: string): FreightRouteStop[] | un
       observacao: String(s?.observacao || '').trim().slice(0, 300) || undefined,
       valorClienteCentavos: cents(s?.valorClienteCentavos) || undefined,
       valorMotoristaCentavos: cents(s?.valorMotoristaCentavos) || undefined,
+      cliente: String(s?.cliente || '').trim().slice(0, 160) || undefined,
+      comercialNome: String(s?.comercialNome || '').trim().slice(0, 120) || undefined,
     });
   }
   return out;
@@ -56,6 +60,8 @@ export interface DeliveryLeg {
   endereco: string;
   valorClienteCentavos: number;
   valorMotoristaCentavos: number;
+  cliente?: string;
+  comercialNome?: string;
 }
 
 /** Entregas na ordem: destino principal primeiro, depois as adicionais. */
@@ -71,7 +77,7 @@ export function deliveryLegs(f: Pick<UnifiedFreightRecord, 'destinoCidadeUf' | '
     },
   ];
   (f.multiStopEntregas || []).forEach((s, i) =>
-    legs.push({ id: s.id, ordem: i + 2, cidadeUf: s.cidadeUf, endereco: s.endereco, valorClienteCentavos: s.valorClienteCentavos || 0, valorMotoristaCentavos: s.valorMotoristaCentavos || 0 })
+    legs.push({ id: s.id, ordem: i + 2, cidadeUf: s.cidadeUf, endereco: s.endereco, valorClienteCentavos: s.valorClienteCentavos || 0, valorMotoristaCentavos: s.valorMotoristaCentavos || 0, cliente: s.cliente, comercialNome: s.comercialNome })
   );
   return legs;
 }

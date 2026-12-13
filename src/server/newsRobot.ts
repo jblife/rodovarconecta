@@ -53,6 +53,8 @@ export interface FeedItem {
   image: string;
   source: string;
   kind: NewsSource['kind'];
+  /** Site do veículo que publicou (Google Notícias informa em <source url>) */
+  site?: string;
 }
 
 const decode = (s: string) =>
@@ -98,6 +100,7 @@ export function parseRss(xml: string, source: NewsSource): FeedItem[] {
       image: decode(img),
       source: source.kind === 'busca' ? /\s-\s([^-]{2,60})$/.exec(title)?.[1]?.trim() || source.name : source.name,
       kind: source.kind,
+      site: decode(/<source[^>]+url="([^"]+)"/i.exec(block)?.[1] || '') || (() => { try { return new URL(link).origin; } catch { return ''; } })(),
     });
   }
   return items;
@@ -113,6 +116,8 @@ export function scoreNews(item: Pick<FeedItem, 'title' | 'description' | 'kind' 
   else if (re.test(item.description)) score += w;
   if (item.kind === 'especializado') score += 3;
   if (score === 0) return 0;
+  // Feed do próprio site traz o link direto da matéria e a foto: vale mais que a busca do Google Notícias
+  if (item.kind !== 'busca') score += 2;
   const t = Date.parse(item.pubDate);
   if (Number.isFinite(t)) {
     const hours = (now - t) / 3_600_000;
@@ -218,16 +223,9 @@ function buildContent(item: FeedItem): { summary: string; content: string } {
     ? new Date(item.pubDate).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : '';
   const summary = desc || `Notícia de ${item.source} sobre transporte e estradas.`;
-  const content = [
-    desc,
-    '',
-    `Fonte: ${item.source}${when ? ` · publicado em ${when}` : ''}`,
-    `Leia a matéria completa: ${item.link}`,
-    '',
-    'Publicado automaticamente pelo Radar RODOVAR (notícias de transporte, combustível, estradas e clima).',
-  ]
-    .filter((l, i) => i > 0 || l)
-    .join('\n');
+  // Só o texto da matéria (fonte, data e link ficam em "source" e a tela monta a ficha da matéria)
+  const content = desc || summary;
+  void when;
   return { summary, content };
 }
 
@@ -307,7 +305,7 @@ export function registerNewsRobot(app: Express, deps: { db: any; save: () => voi
           content,
           image,
           featured: i === 0,
-          source: { name: it.source, url: it.link, publishedAt: it.pubDate },
+          source: { name: it.source, url: it.link, publishedAt: it.pubDate, site: it.site || '', viaGoogle: it.kind === 'busca' },
         });
         published.push(it.title);
         state.seen.push(it.link, normalizeTitle(it.title));

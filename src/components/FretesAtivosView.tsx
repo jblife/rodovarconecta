@@ -1,4 +1,5 @@
 import { MonitoraBadges } from './monitora/MonitoraBadges';
+import { RouteStopsSummary } from './comercial/RouteStopsEditor';
 import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { MON_STAGE_INFO } from '../lib/freightJourney';
 import { ViagemBadge } from './viagens/ViagemBadge';
@@ -8,6 +9,7 @@ import { EmissionStatusBox } from './EmissionStatusBox';
 import { isEmissionComplete } from '../lib/documentEmission';
 import { ShareTrackingButton } from './ShareTrackingButton';
 import { DriverGpsButton } from './DriverGpsButton';
+import { PixPendenciaAlert } from './financeiro/PixPendencia';
 import { buildLocationMapUrl } from '../lib/locationMap';
 import {CarrierBrandLogo,CARRIER_BRANDS} from '../lib/carrierLogos';
 import {useGlobalLoading} from './GlobalLoading';
@@ -81,7 +83,7 @@ import {
   sanitizeApiErrorMessage,
 } from '../lib/serverApi';
 import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
-import { canViewFinancialValuesAndStats } from '../lib/permissions';
+import { canDeleteFreight, canViewFinancialValuesAndStats } from '../lib/permissions';
 import { emitPortalToast, PortalToastType } from './ui/GlobalToastViewport';
 import {
   appQueryClient,
@@ -225,6 +227,20 @@ function getMonitoringBadgeStyle(status?: MonitoringFreightStatus): string {
   return found ? found.badgeStyle : 'bg-gray-100 text-gray-700 border-gray-300';
 }
 
+/** Tipo de pagamento do frete: "Integral (100%)" ou "70% adiantamento / 30% saldo", conforme o escolhido. */
+function describePaymentType(f: { configuracaoPagamento?: { adiantamentoPercentual?: number; saldoPercentual?: number; preset?: string } | null; condicoesPagamento?: string }): string {
+  const c = f.configuracaoPagamento;
+  if (c && (Number(c.adiantamentoPercentual) > 0 || Number(c.saldoPercentual) > 0)) {
+    const a = Math.round(Number(c.adiantamentoPercentual) || 0);
+    const sp = Math.round(Number(c.saldoPercentual) || 0);
+    if (a >= 100 || sp <= 0) return 'Integral (100%)';
+    if (a <= 0) return 'Integral na entrega (100%)';
+    return `${a}% adiantamento / ${sp}% saldo`;
+  }
+  const txt = String(f.condicoesPagamento || '').trim();
+  return txt ? txt.slice(0, 60) : 'A definir';
+}
+
 function getNextMonitoringStage(
   current?: MonitoringFreightStatus
 ): MonitoringFreightStatus | null {
@@ -315,6 +331,7 @@ function FreightCard({
       : undefined;
   return <article tabIndex={0} onClick={event=>{if(!(event.target as HTMLElement).closest('button,a,input,select,textarea'))onOpen(event);}} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();onOpen(event);}}} className="fa-freight-card" data-tone={getFreightTone(f.situacaoMonitoramento)} data-saldo-alert={activePaymentAlert} data-selected={selected} aria-label={`Frete ${f.protocol}`}>
     <CustomerCover customer={f.cliente} userId={userId}/>
+    <PixPendenciaAlert pendencia={f.pixPendencia} freightId={f.id} protocol={f.protocol} userId={userId} mode="operacao" compact motoristaNome={f.motoristaNome} motoristaTelefone={f.motoristaTelefone} />
     {activePaymentAlert === 'ADIANTAMENTO_ATRASADO_6H' && (
       <div className="mx-3.5 mt-3 px-2.5 py-1.5 rounded-lg bg-[#C81E1E] text-white text-[11px] font-black flex items-center gap-1.5 shadow-2xs">
         <AlertTriangle size={13} className="shrink-0" />
@@ -458,8 +475,8 @@ function FreightHero({ freight: f, canEditPhoto }: { freight: UnifiedFreightReco
         <div className="grid grid-cols-2 gap-x-2 gap-y-2.5 border-t border-slate-100 pt-3 min-w-0">
           {cell('Coleta', formatIsoDateBr(f.dataColetaIso), <Calendar size={15} />)}
           {cell('Entrega prev.', formatIsoDateBr(f.dataEntregaPrevistaIso), <Flag size={15} className="text-rose-600" />)}
-          {cell('Cliente', f.clienteNomeFantasia || f.cliente || '—', <Building2 size={15} />)}
-          {cell('Monitoramento', f.monitoramentoResponsavelNome || 'Não atribuído', <User size={15} />)}
+          {/* Monitoramento fica só no bloco da equipe (Comercial / Expedição / Monitoramento), sem repetir aqui */}
+          <div className="col-span-2 min-w-0">{cell('Cliente', f.clienteNomeFantasia || f.cliente || '—', <Building2 size={15} />)}</div>
         </div>
       </section>
     </div>
@@ -470,11 +487,18 @@ function FreightOverview({
   freight: f,
   canSeeSaldoAlerts,
   onOpenClientTab,
+  onSaveManualLocation,
 }: {
   freight: UnifiedFreightRecord;
   canSeeSaldoAlerts?: boolean;
   onOpenClientTab?: () => void;
+  /** Monitoramento: grava a localização do motorista à mão (quando ele informa por telefone/WhatsApp) */
+  onSaveManualLocation?: (texto: string) => Promise<boolean>;
 }) {
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualText, setManualText] = useState('');
+  const [manualBusy, setManualBusy] = useState(false);
+  const viaGps = /GPS do motorista/i.test(f.ultimaLocalizacaoAtualizadaPor || '');
   const saldoAlert = canSeeSaldoAlerts ? evaluateFreightSaldoAlert(f) : null;
   const adiantAlert = canSeeSaldoAlerts ? evaluateFreightAdiantamentoAlert(f) : null;
   const cliCnpj = f.clienteCnpj || f.remetenteCnpjCpf || '—';
@@ -648,6 +672,12 @@ function FreightOverview({
         )}
       </section>
 
+      {((f.multiStopColetas?.length || 0) > 0 || (f.multiStopEntregas?.length || 0) > 0) && (
+        <section className="md:col-span-2">
+          <RouteStopsSummary f={f} />
+        </section>
+      )}
+
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs md:col-span-2">
         <h3 className="text-sm font-extrabold text-[#15191D] mb-2.5">
           Localização e acompanhamento
@@ -661,6 +691,11 @@ function FreightOverview({
             {f.ultimaLocalizacaoAtualizadaEm && (
               <p className="mt-1 text-xs text-slate-500">
                 Atualizado em: {f.ultimaLocalizacaoAtualizadaEm}
+                {f.ultimaLocalizacaoAtualizadaPor && (
+                  <span className={`ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${viaGps ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                    {viaGps ? 'GPS do motorista (automático)' : `Manual · ${f.ultimaLocalizacaoAtualizadaPor}`}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -681,6 +716,51 @@ function FreightOverview({
             );
           })()}
         </div>
+        {onSaveManualLocation && !manualOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setManualText(viaGps ? '' : f.ultimaLocalizacaoInformada || '');
+              setManualOpen(true);
+            }}
+            className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-[#15191D] hover:bg-slate-100 cursor-pointer"
+          >
+            <MapPin size={14} /> Registrar localização manual
+          </button>
+        )}
+        {onSaveManualLocation && manualOpen && (
+          <form
+            className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (manualText.trim().length < 3) return;
+              setManualBusy(true);
+              const ok = await onSaveManualLocation(manualText.trim());
+              setManualBusy(false);
+              if (ok) setManualOpen(false);
+            }}
+          >
+            <label htmlFor="fa-manual-location" className="block text-[11px] font-extrabold text-[#15191D]">
+              Onde o motorista está agora? (informado por telefone, WhatsApp ou foto)
+            </label>
+            <input
+              id="fa-manual-location"
+              autoFocus
+              value={manualText}
+              onChange={(e) => setManualText(e.target.value)}
+              maxLength={200}
+              placeholder="Ex.: BR-116 km 420 — Feira de Santana/BA (Posto São Gonçalo)"
+              className="w-full px-2.5 py-2 rounded-xl border border-gray-300 bg-white text-xs"
+            />
+            <p className="text-[11px] text-slate-500">Vai para o frete e para a página do cliente, marcada como registro manual.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setManualOpen(false)} className="px-3 py-1.5 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer">Cancelar</button>
+              <button type="submit" disabled={manualBusy || manualText.trim().length < 3} className="px-3.5 py-1.5 rounded-xl bg-[#FFD400] hover:brightness-105 text-[#080B0D] text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                {manualBusy ? 'Salvando…' : 'Salvar localização'}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );
@@ -986,12 +1066,18 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
   const [notasFiscaisInput, setNotasFiscaisInput] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [informedLocationInput, setInformedLocationInput] = useState<string>('');
+  // Valor da localização quando o formulário foi carregado: só reenviamos se o operador mudar
+  // (assim um salvamento não apaga a posição que o GPS do motorista gravou nesse meio-tempo)
+  const loadedLocationRef = useRef<string>('');
+  const editedLocation = () => (informedLocationInput.trim() !== loadedLocationRef.current.trim() ? informedLocationInput.trim() : undefined);
   const [driverInstructionsInput, setDriverInstructionsInput] = useState<string>('');
   const [previsaoEntregaInput, setPrevisaoEntregaInput] = useState<string>('');
   const [actionBusy, setActionBusy] = useState<boolean>(false);
 
   // Return to Expedição Modal
   const [showReturnExpedicaoModal, setShowReturnExpedicaoModal] = useState<boolean>(false);
+  // Para quem o Monitoramento devolve: Expedição (correção operacional) ou Comercial (dono do frete)
+  const [returnTarget, setReturnTarget] = useState<'EXPEDICAO' | 'COMERCIAL'>('EXPEDICAO');
   const [returnExpedicaoReason, setReturnExpedicaoReason] = useState<string>('');
 
   // Reopen Freight Modal
@@ -1081,6 +1167,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
     setTargetNextStage(next || f.situacaoMonitoramento || 'NOVO_PARA_CARREGAR');
     setDeliveryAddress(f.enderecoEntrega || '');
     setInformedLocationInput(f.ultimaLocalizacaoInformada || '');
+    loadedLocationRef.current = f.ultimaLocalizacaoInformada || '';
     setDriverInstructionsInput(f.orientacoesMotorista || '');
     setPrevisaoEntregaInput(f.dataEntregaPrevistaIso || '');
     const nowLocal = new Date();
@@ -1338,7 +1425,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
         targetStage: stageToApply,
         enderecoEntrega: deliveryAddress.trim() || undefined,
         horarioRealEvento: realEventTimeInput.trim() || undefined,
-        ultimaLocalizacaoInformada: informedLocationInput.trim() || undefined,
+        ultimaLocalizacaoInformada: editedLocation() || undefined,
         orientacoesMotorista: driverInstructionsInput.trim() || undefined,
         dataEntregaPrevistaIso: previsaoEntregaInput || undefined,
         observacoes: stageObservationInput.trim() || undefined,
@@ -1373,6 +1460,34 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
     }
   };
 
+  // Monitoramento registra a localização do motorista à mão (o servidor marca quem registrou)
+  const canEditMonitoringLocation =
+    !!selectedFreight &&
+    (currentUser.accessLevel === 'ADMINISTRADOR' ||
+      currentUser.accessLevel === 'DIRETORIA' ||
+      canOperateMonitoring(currentUser));
+  const handleSaveManualLocation = async (texto: string): Promise<boolean> => {
+    if (!selectedFreight) return false;
+    try {
+      const res = await apiMonitoramentoAction(selectedFreight.id, {
+        action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO',
+        ultimaLocalizacaoInformada: texto,
+        baseRevision: selectedFreight.revision,
+      });
+      if (!res.ok || !res.freight) {
+        reportError(sanitizeApiErrorMessage(res.error, 'Erro ao registrar a localização.'));
+        return false;
+      }
+      await syncAfterFreightMutation(res.freight, { historico: res.historico });
+      syncMonitoringFormFromRecord(res.freight);
+      showToast(`Localização registrada no frete ${res.freight.protocol}.`, { type: 'success', title: 'Localização manual' });
+      return true;
+    } catch (err) {
+      reportError(sanitizeApiErrorMessage(err, 'Erro ao registrar a localização.'));
+      return false;
+    }
+  };
+
   const handleSaveLocationAndInstructions = async () => {
     if (!selectedFreight) return;
     setActionBusy(true);
@@ -1382,7 +1497,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
         action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO',
         enderecoEntrega: deliveryAddress.trim() || undefined,
         horarioRealEvento: realEventTimeInput.trim() || undefined,
-        ultimaLocalizacaoInformada: informedLocationInput.trim(),
+        ultimaLocalizacaoInformada: editedLocation(),
         orientacoesMotorista: driverInstructionsInput.trim(),
         dataEntregaPrevistaIso: previsaoEntregaInput || undefined,
         observacoes: stageObservationInput.trim() || undefined,
@@ -1411,20 +1526,22 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
   const handleReturnToExpedicao = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFreight) return;
+    const toComercial = returnTarget === 'COMERCIAL';
+    const destino = toComercial ? 'ao Comercial' : 'à Expedição';
     if (!returnExpedicaoReason.trim()) {
-      reportError('Informe o motivo obrigatório para devolver o frete à Expedição.');
+      reportError(`Informe o motivo obrigatório para devolver o frete ${destino}.`);
       return;
     }
     setActionBusy(true);
     setErrorMsg(null);
     try {
       const res = await apiMonitoramentoAction(selectedFreight.id, {
-        action: 'DEVOLVER_EXPEDICAO',
+        action: toComercial ? 'DEVOLVER_COMERCIAL' : 'DEVOLVER_EXPEDICAO',
         motivo: returnExpedicaoReason.trim(),
         baseRevision: selectedFreight.revision,
       });
       if (!res.ok || !res.freight) {
-        reportError(sanitizeApiErrorMessage(res.error, 'Erro ao devolver à Expedição.'));
+        reportError(sanitizeApiErrorMessage(res.error, `Erro ao devolver ${destino}.`));
         return;
       }
       const updated = res.freight;
@@ -1432,9 +1549,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
       closeDetailModal();
       setShowReturnExpedicaoModal(false);
       setReturnExpedicaoReason('');
-      showToast(`Frete ${updated.protocol} devolvido à Expedição para correção.`, {
+      showToast(`Frete ${updated.protocol} devolvido ${destino} para correção.`, {
         type: 'transfer',
-        title: 'Devolvido à Expedição',
+        title: toComercial ? 'Devolvido ao Comercial' : 'Devolvido à Expedição',
       });
     } catch (err) {
       reportError(sanitizeApiErrorMessage(err, 'Erro ao devolver à Expedição.'));
@@ -1716,7 +1833,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
       {/* 1. HEADER */}
       {/* 1. HEADER BANNER */}
       <div
-        className="relative overflow-hidden rounded-2xl p-5 mb-5 text-white shadow-md border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        className="rv-hero relative overflow-hidden rounded-2xl p-5 mb-5 text-white shadow-md border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
         style={{
           background: "linear-gradient(90deg, #061019 0%, rgba(6,16,25,0.92) 38%, rgba(6,16,25,0.48) 72%, rgba(6,16,25,0.12) 100%), url('/assets/banner-rodovar-conecta-highway.png') center right / cover no-repeat #101a24"
         }}
@@ -1737,12 +1854,12 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </button>
             )}
           </div>
-          <p className="text-xs text-gray-200 font-medium mt-1">
+          <p className="rv-hero-desc text-xs text-gray-200 font-medium mt-1">
             Acompanhamento em tempo real da coleta à entrega dos fretes liberados pela Expedição
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+        <div className="rv-hero-user relative z-10 flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-2 bg-black/40 backdrop-blur-sm border border-white/15 rounded-full pl-1.5 pr-3.5 py-1 shadow-2xs">
             <div className="w-7 h-7 rounded-full bg-[#FFD400] text-[#080B0D] font-black text-xs flex items-center justify-center">
               {getInitials(currentUser.name)}
@@ -2203,7 +2320,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                 }}
                 className="bg-transparent font-semibold text-[#15191D] focus:outline-none cursor-pointer"
               >
-                <option value="TODAS">Status: Finalizados e Entregues</option>
+                <option value="TODAS">Situação: Finalizados e Entregues</option>
                 <option value="FINALIZADO">Somente Finalizado</option>
                 <option value="ENTREGUE">Somente Entregue</option>
               </select>
@@ -2281,7 +2398,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         handleSelectFreight(f);
                       }}
                       onViewScript={() => setScriptExportFreight(f)}
-                      onDelete={() => openDeleteModal(f)}
+                      onDelete={canDeleteFreight(currentUser, f) ? () => openDeleteModal(f) : undefined}
                     />
                   ))}
                 </div>
@@ -2359,7 +2476,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       <th className="py-2.5 px-3.5">Cliente</th>
                       <th className="py-2.5 px-3.5">Rota</th>
                       <th className="py-2.5 px-3.5">Data de Entrega</th>
-                      <th className="py-2.5 px-3.5">Status</th>
+                      <th className="py-2.5 px-3.5">Situação</th>
                       <th className="py-2.5 px-3.5 text-right">Ação</th>
                     </tr>
                   </thead>
@@ -2435,7 +2552,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>Detalhes</span>
                               </button>
-                              <button
+                              {canDeleteFreight(currentUser, f) && <button
                                 type="button"
                                 onClick={() => setConfirmDeleteFreight(f)}
                                 className="inline-flex items-center justify-center p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
@@ -2443,7 +2560,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                                 aria-label={`Excluir frete ${f.protocol}`}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              </button>}
                             </div>
                           </td>
                         </tr>
@@ -2563,13 +2680,30 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     selectedFreight.situacaoMonitoramento !== 'ENTREGUE' && (
                       <button
                         type="button"
-                        onClick={() => setShowReturnExpedicaoModal(true)}
+                        onClick={() => {
+                          setReturnTarget('EXPEDICAO');
+                          setShowReturnExpedicaoModal(true);
+                        }}
                         className="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-[#E5252A] border border-red-200 font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Devolver à Expedição</span>
                       </button>
                     )}
+                  {/* O Comercial é o dono do frete: o Monitoramento devolve para ele (só antes de a carga sair) */}
+                  {!['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO'].includes(String(selectedFreight.situacaoMonitoramento || '')) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReturnTarget('COMERCIAL');
+                        setShowReturnExpedicaoModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-[#E5252A] border border-red-200 font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Devolver ao Comercial</span>
+                    </button>
+                  )}
                   {canReopenSelected && (
                     <button
                       type="button"
@@ -2584,14 +2718,16 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       <span>Reabrir frete</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => openDeleteModal(selectedFreight)}
-                    className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-300 font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Excluir</span>
-                  </button>
+                  {canDeleteFreight(currentUser, selectedFreight) && (
+                    <button
+                      type="button"
+                      onClick={() => openDeleteModal(selectedFreight)}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-300 font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Excluir</span>
+                    </button>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 max-sm:shrink-0">
                   {activeTab !== 'ACOMPANHAMENTO' &&
@@ -2620,7 +2756,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
             <div id="active-freight-content" className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] gap-4 lg:h-full lg:min-h-0 [&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[44px] [&_input]:text-[15px] [&_select]:min-h-[44px] [&_select]:text-[15px] [&_textarea]:text-[15px]">
               {/* Lateral fixa: motorista, rota e datas */}
               <aside className="min-w-0 lg:min-h-0 overflow-hidden">
-                <FreightHero freight={selectedFreight} canEditPhoto={isOperationalProfile} />
+                <FreightHero freight={selectedFreight} />
               </aside>
 
               <div className="flex flex-col gap-3 lg:min-h-0">
@@ -2678,11 +2814,13 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 
               {/* Conteúdo da aba */}
               <div className="space-y-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1 fa-thin-scroll">
+              <PixPendenciaAlert pendencia={selectedFreight.pixPendencia} freightId={selectedFreight.id} protocol={selectedFreight.protocol} userId={currentUser.id} mode="operacao" motoristaNome={selectedFreight.motoristaNome} motoristaTelefone={selectedFreight.motoristaTelefone} />
               {activeTab === 'RESUMO' && (
                 <FreightOverview
                   freight={selectedFreight}
                   canSeeSaldoAlerts={canSeeSaldoAlerts}
                   onOpenClientTab={() => setActiveTab('CLIENTE')}
+                  onSaveManualLocation={canEditMonitoringLocation ? handleSaveManualLocation : undefined}
                 />
               )}
 
@@ -2923,40 +3061,41 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                     </div>
                   ) : (
                     <>
-                  {/* Avançar Etapa do Monitoramento */}
-                  <form
-                    onSubmit={(e) => void handleAdvanceMonitoringStage(e)}
-                    className="fa-monitoring-form bg-[#FFFDF0] border-2 border-[#FFD400] rounded-2xl p-3.5 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
+                  {/* Status do Monitoramento: só leitura. Mudança de etapa agora é no Monitora 2XR. */}
+                  <div className="bg-[#FFFDF0] border-2 border-[#FFD400] rounded-2xl p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <p className="text-xs font-black text-[#080B0D] uppercase">
-                        Avançar Etapa do Monitoramento
+                        Status do Monitoramento
                       </p>
                       <span className="text-[10px] font-bold text-gray-600">
                         Atual: {formatSituacaoMonitoramentoLabel(selectedFreight.situacaoMonitoramento)}
                       </span>
                     </div>
+                    <p className="text-[11px] text-gray-700">
+                      A mudança de etapa (coleta, trânsito, entrega etc.) agora é feita no <strong>Monitora 2XR</strong>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent('rodovar:workspace-navigate', { detail: { section: 'monitora_2xr', recordId: selectedFreight.id } }))}
+                      className="inline-flex items-center gap-1.5 bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      Abrir no Monitora 2XR
+                    </button>
+                    <EmissionStatusBox
+                      emissao={selectedFreight.emissaoDocumentos}
+                      blocking={false}
+                    />
+                  </div>
 
+                  {/* Localização e orientações ao motorista (não muda a etapa do frete) */}
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); void handleSaveLocationAndInstructions(); }}
+                    className="bg-white border border-gray-200 rounded-2xl p-3.5 space-y-3"
+                  >
+                    <p className="text-xs font-black text-[#080B0D] uppercase">
+                      Localização e orientações
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div>
-                        <label htmlFor="fa-next-stage" className="block text-[11px] font-extrabold text-[#15191D] mb-1">
-                          Nova Etapa *
-                        </label>
-                        <select id="fa-next-stage"
-                          value={targetNextStage}
-                          onChange={(e) =>
-                            setTargetNextStage(e.target.value as MonitoringFreightStatus)
-                          }
-                          className="w-full px-2.5 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-[#15191D]"
-                        >
-                          {MONITORING_STAGES_ORDER.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
                       <div>
                         <label htmlFor="fa-real-event" className="block text-[11px] font-extrabold text-[#15191D] mb-1">
                           Horário Real do Evento (informado)
@@ -2970,10 +3109,10 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                         />
                       </div>
 
-                      <label className="block sm:col-span-2 text-[11px] font-bold text-gray-700">Endereço detalhado de entrega<input className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-2.5 py-2 text-xs" value={deliveryAddress} onChange={e=>setDeliveryAddress(e.target.value)} maxLength={240}/></label>
+                      <label className="block text-[11px] font-bold text-gray-700">Endereço detalhado de entrega<input className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-2.5 py-2 text-xs" value={deliveryAddress} onChange={e=>setDeliveryAddress(e.target.value)} maxLength={240}/></label>
 <div className="sm:col-span-2">
                         <label htmlFor="fa-location" className="block text-[11px] font-extrabold text-[#15191D] mb-1">
-                          Localização Informada pelo Motorista (sem simulação de GPS)
+                          Localização do motorista (registro manual)
                         </label>
                         <input id="fa-location"
                           type="text"
@@ -2998,7 +3137,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 
                       <div>
                         <label htmlFor="fa-stage-note" className="block text-[11px] font-bold text-gray-700 mb-1">
-                          Observação da Etapa
+                          Observação
                         </label>
                         <input id="fa-stage-note"
                           type="text"
@@ -3023,124 +3162,13 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Emissão de documentos: Monitoramento ➔ Emissão ➔ Monitoramento */}
-                    {targetNextStage === 'AGUARDANDO_EMISSAO' && !selectedFreight.emissaoDocumentos && (
-                      <div className="rounded-xl border-2 border-orange-300 bg-orange-50 p-3 text-xs space-y-2">
-                        <p className="font-black text-orange-900">
-                          Caminhão carregado? Ao registrar, o frete entra na fila da Emissão (CT-e, MDF-e e CIOT) e o setor é avisado na hora.
-                        </p>
-                        <label className="block text-[11px] font-bold text-gray-700">
-                          Notas fiscais da carga (NF-e) — ajuda a Emissão a fazer o CT-e
-                          <input
-                            className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-2.5 py-2 text-xs"
-                            value={notasFiscaisInput}
-                            onChange={(e) => setNotasFiscaisInput(e.target.value)}
-                            maxLength={300}
-                            placeholder="Ex.: NF 12345, 12346 — chave ou número"
-                          />
-                        </label>
-                      </div>
-                    )}
-                    <EmissionStatusBox
-                      emissao={selectedFreight.emissaoDocumentos}
-                      blocking={targetNextStage === 'CARREGADO_EM_TRANSPORTE'}
-                    />
-
-                    {/* Aviso e status em tempo real dos requisitos para Finalizar */}
-                    {targetNextStage === 'FINALIZADO' && (() => {
-                      const proofCandidate = detailAnexos.find(
-                        (a) =>
-                          a.category === 'COMPROVANTE_ENTREGA' ||
-                          (a.category !== 'COMPROVANTE_PAGAMENTO' &&
-                            a.category !== 'COMERCIAL' &&
-                            (/canhoto/i.test(`${a.label || ''} ${a.fileName || ''}`) ||
-                              /comprovante.*entrega|entrega.*comprovante/i.test(
-                                `${a.label || ''} ${a.fileName || ''}`
-                              )))
-                      );
-                      const hasVerifiedProof =
-                        Boolean(selectedFreight.comprovanteEntregaConferido) ||
-                        detailAnexos.some(
-                          (a) =>
-                            a.conferido &&
-                            (a.category === 'COMPROVANTE_ENTREGA' ||
-                              a.id === selectedFreight.comprovanteEntregaAnexoId)
-                        );
-                      const stageReady =
-                        selectedFreight.situacaoMonitoramento === 'ENTREGUE' ||
-                        selectedFreight.situacaoMonitoramento === 'NO_LOCAL_ENTREGA';
-                      const noOpenImpeditivas =
-                        (selectedFreight.ocorrenciasImpeditivasCount || 0) === 0;
-                      return (
-                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-950 space-y-1.5">
-                          <p className="font-extrabold">Requisitos para Finalizar o Frete:</p>
-                          <p>
-                            {stageReady ? '✓' : '•'} Entrega no destino confirmada ({formatSituacaoMonitoramentoLabel(selectedFreight.situacaoMonitoramento)});
-                          </p>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span>
-                              {hasVerifiedProof
-                                ? '✓ Comprovante de Entrega (Canhoto) anexado e Conferido!'
-                                : proofCandidate
-                                ? '⏳ Canhoto anexado — clique em "Conferir comprovante" para liberar:'
-                                : '• Comprovante de Entrega (Canhoto) pendente na aba Comprovantes.'}
-                            </span>
-                            {!hasVerifiedProof && proofCandidate && (
-                              <button
-                                type="button"
-                                disabled={attBusy}
-                                onClick={() =>
-                                  void handleVerifyAttachment(proofCandidate.id, true, true)
-                                }
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
-                              >
-                                {attBusy ? 'Validando...' : 'Conferir Canhoto Agora'}
-                              </button>
-                            )}
-                            {!hasVerifiedProof && !proofCandidate && (
-                              <button
-                                type="button"
-                                onClick={() => setActiveTab('ANEXOS')}
-                                className="bg-[#080B0D] text-[#FFD400] font-extrabold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
-                              >
-                                Ir para Comprovantes
-                              </button>
-                            )}
-                          </div>
-                          <p>
-                            {noOpenImpeditivas
-                              ? '✓ Nenhuma ocorrência impeditiva em aberto.'
-                              : `⚠ Existem ${selectedFreight.ocorrenciasImpeditivasCount} ocorrência(s) impeditiva(s) em aberto.`}
-                          </p>
-                        </div>
-                      );
-                    })()}
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="submit"
-                        disabled={
-                          actionBusy ||
-                          (targetNextStage === 'CARREGADO_EM_TRANSPORTE' &&
-                            selectedFreight.situacaoMonitoramento === 'AGUARDANDO_EMISSAO' &&
-                            !isEmissionComplete(selectedFreight.emissaoDocumentos))
-                        }
-                        className="flex-1 bg-[#080B0D] hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed text-[#FFD400] font-black py-2.5 px-4 rounded-xl shadow-sm transition cursor-pointer text-xs"
-                      >
-                        {actionBusy
-                          ? 'Salvando...'
-                          : `Registrar Etapa: ${formatSituacaoMonitoramentoLabel(targetNextStage)}`}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={handleSaveLocationAndInstructions}
-                        className="bg-white hover:bg-gray-100 text-[#15191D] border border-gray-300 font-extrabold py-2.5 px-3 rounded-xl transition cursor-pointer text-xs"
-                      >
-                        Salvar Localização / Orientação
-                      </button>
-                    </div>
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="bg-white hover:bg-gray-100 text-[#15191D] border border-gray-300 font-extrabold py-2.5 px-3 rounded-xl transition cursor-pointer text-xs"
+                    >
+                      Salvar Localização / Orientação
+                    </button>
                   </form>
 
                   {/* Transferência de Responsabilidade no Monitoramento */}
@@ -3261,10 +3289,12 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
 )}
                       <div>
                         <p className="text-[10px] font-bold text-gray-400 uppercase">
-                          Situação Financeira Independente
+                          Tipo de pagamento
                         </p>
-                        <p className="font-bold text-[#15191D]">
-                          {formatSituacaoFinanceiraLabel(selectedFreight.situacaoFinanceira)}
+                        <p className="mt-0.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#11151C] text-[#FFD400] text-[11px] font-black">
+                            {describePaymentType(selectedFreight)}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -3629,7 +3659,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
           >
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <h3 className="text-sm font-black text-[#15191D]">
-                Devolver Frete {selectedFreight.protocol} à Expedição
+                Devolver Frete {selectedFreight.protocol} {returnTarget === 'COMERCIAL' ? 'ao Comercial' : 'à Expedição'}
               </h3>
               <button
                 type="button"
@@ -3640,7 +3670,9 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
               </button>
             </div>
             <p className="text-xs text-gray-600">
-              Informe o motivo obrigatório para que a Expedição ({selectedFreight.expedicaoResponsavelNome || 'Responsável'}) faça a correção operacional necessária.
+              {returnTarget === 'COMERCIAL'
+                ? `Informe o motivo obrigatório. O frete volta para o Comercial (${selectedFreight.comercialResponsavelNome || 'responsável'}), que é o responsável por ele, e sai do Monitoramento.`
+                : `Informe o motivo obrigatório para que a Expedição (${selectedFreight.expedicaoResponsavelNome || 'Responsável'}) faça a correção operacional necessária.`}
             </p>
             <textarea
               rows={3}
@@ -3663,7 +3695,7 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                 disabled={actionBusy}
                 className="bg-[#E5252A] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl cursor-pointer"
               >
-                Confirmar Devolução à Expedição
+                {returnTarget === 'COMERCIAL' ? 'Confirmar Devolução ao Comercial' : 'Confirmar Devolução à Expedição'}
               </button>
             </div>
           </form>

@@ -1,9 +1,14 @@
 import { CnpjLookupHint, DocHint } from './ui/SmartFields';
+import { RouteStopsSummary } from './comercial/RouteStopsEditor';
+import { PixPendenciaAlert } from './financeiro/PixPendencia';
 import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { formatCPF, formatCpfOrCnpj, formatPhoneBR } from '../lib/brDocs';
+import { DivergenciaMercadoriaAlert } from './ui/DivergenciaMercadoriaAlert';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { ViagensPainel } from './viagens/ViagensPainel';
-import { isManagerRole } from '../lib/permissions';
+import { canDeleteFreight, isManagerRole } from '../lib/permissions';
+import { subscribeRealtime } from '../lib/realtimeEvents';
+import { computeExpedicaoStats, expedicaoColumnOf } from '../lib/freightBoardStages';
 import {
   buildAndValidatePaymentConfig,
   computeMandatoryDocumentsStatus,
@@ -23,6 +28,7 @@ import {
 import {DriverLookupButton} from './DriverCenter';
 import {useGlobalLoading} from './GlobalLoading';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { OperatorPicker } from './OperatorPicker';
 import {
   AlertCircle,
   AlertTriangle,
@@ -256,12 +262,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
     setDeletePasswordError(null);
   }, [confirmDeleteFreight?.id]);
 
-  // A Expedição não exclui fretes: devolve ao Comercial. Só Administrador, Diretoria e gerentes excluem por aqui.
-  const canDeleteFreights =
-    currentUser.accessLevel === 'ADMINISTRADOR' ||
-    currentUser.accessLevel === 'DIRETORIA' ||
-    isManagerRole(currentUser) ||
-    (!!currentUser.accessProfile && currentUser.accessProfile !== 'EXPEDICAO');
+  // A Expedição não exclui fretes: devolve ao Comercial (o dono do frete). Só gerentes e o Administrador excluem.
+  const canDeleteFreights = canDeleteFreight(currentUser, null);
 
   const canReactivate = useMemo(() => {
     return (
@@ -421,6 +423,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
   const [opBancoPagamento, setOpBancoPagamento] = useState('');
   const [opTipoChavePix, setOpTipoChavePix] = useState<string>('CPF/CNPJ');
   const [opChavePix, setOpChavePix] = useState('');
+  const [opChapaPixChave, setOpChapaPixChave] = useState('');
+  const [opChapaFavorecido, setOpChapaFavorecido] = useState('');
   const [opCondicoesOperacionais, setOpCondicoesOperacionais] = useState('');
   const [opObservacoes, setOpObservacoes] = useState('');
   const [opMonitoramentoResponsavelId, setOpMonitoramentoResponsavelId] = useState('');
@@ -436,6 +440,9 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
   const [opEspecieCarga, setOpEspecieCarga] = useState('');
   const [opEmbalagemCarga, setOpEmbalagemCarga] = useState('');
   const [opValorMercadoriaReais, setOpValorMercadoriaReais] = useState('');
+  // Celular: filtros secundários ficam atrás de "Mais filtros" (a fila aparece antes)
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const moreFilterCls = showMoreFilters ? '' : 'hidden sm:inline-flex';
   const [opQuantidadeEntregas, setOpQuantidadeEntregas] = useState('1');
   const [opRemetenteNome, setOpRemetenteNome] = useState('');
   const [opRemetenteCnpjCpf, setOpRemetenteCnpjCpf] = useState('');
@@ -720,6 +727,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
     setOpBancoPagamento(f.bancoPagamento || '');
     setOpTipoChavePix(f.tipoChavePix || 'CPF/CNPJ');
     setOpChavePix(f.chavePix || f.motoristaCpf || '');
+    setOpChapaPixChave(f.equipeApoio?.chapaPixChave || '');
+    setOpChapaFavorecido(f.equipeApoio?.chapaNomeFavorecido || '');
     setOpCondicoesOperacionais(f.condicoesOperacionais || f.instrucoesColetaEntrega || '');
     setOpObservacoes(f.observacoes || '');
     setOpMonitoramentoResponsavelId(f.monitoramentoResponsavelId || '');
@@ -871,8 +880,13 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
     window.addEventListener(FREIGHTS_UPDATED_EVENT, onFreightsUpdated);
     window.addEventListener('focus', runVersionCheck);
     document.addEventListener('visibilitychange', runVersionCheck);
+    // Tempo real: qualquer frete criado, alterado ou excluído (por qualquer pessoa) atualiza números e quadro na hora
+    const offFlow = subscribeRealtime('fluxo', runVersionCheck);
+    const offReady = subscribeRealtime('pronto', runVersionCheck);
     const interval = setInterval(runVersionCheck, 15_000);
     return () => {
+      offFlow();
+      offReady();
       window.removeEventListener(FREIGHTS_UPDATED_EVENT, onFreightsUpdated);
       window.removeEventListener('focus', runVersionCheck);
       document.removeEventListener('visibilitychange', runVersionCheck);
@@ -893,20 +907,12 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
     onClearSelectedNotificationFreight,
   ]);
 
-  // Filtered freights
-  const filteredFreights = useMemo(() => {
+  // Lista com todos os filtros MENOS a etapa: base única dos números e do quadro
+  const boardBaseFreights = useMemo(() => {
     const now = new Date();
     const todayIso = now.toISOString().slice(0, 10);
 
     return freights.filter((f) => {
-      if (f.situacaoOperacional === 'CANCELADO' && !includeCanceled && statusFilter !== 'CANCELADO') {
-        return false;
-      }
-
-      if (statusFilter !== 'TODOS' && f.situacaoOperacional !== statusFilter) {
-        return false;
-      }
-
       if (periodFilter !== 'TODOS') {
         const refDate = f.dataColetaIso || f.createdAtIso.slice(0, 10);
         if (periodFilter === 'HOJE' && refDate !== todayIso) return false;
@@ -956,48 +962,34 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
 
       return true;
     });
-  }, [freights, statusFilter, periodFilter, searchQuery, origemFilter, modalidadeFilter, cteFilter]);
+  }, [freights, periodFilter, searchQuery, origemFilter, modalidadeFilter, cteFilter]);
 
-  // Summary counters (prefer authoritative server counters across scopes)
+  // Filtered freights (etapa escolhida + cancelados só quando pedidos)
+  const filteredFreights = useMemo(
+    () =>
+      boardBaseFreights.filter((f) => {
+        if (f.situacaoOperacional === 'CANCELADO' && !includeCanceled && statusFilter !== 'CANCELADO') return false;
+        if (statusFilter === 'TODOS') return true;
+        // As etapas agrupadas seguem a mesma coluna do quadro (ex.: "Liberados" inclui em viagem e concluídos)
+        if (statusFilter === 'RECEBIDO' || statusFilter === 'EM_PREPARACAO' || statusFilter === 'LIBERADO_MONITORAMENTO') return expedicaoColumnOf(f) === statusFilter;
+        return f.situacaoOperacional === statusFilter;
+      }),
+    [boardBaseFreights, statusFilter, includeCanceled]
+  );
+
+  // Números do topo = contagem das MESMAS colunas do quadro, sobre a mesma lista (nunca divergem).
+  // A fila geral (fretes sem dono) tem contador próprio e não entra na soma de "Minha fila".
   const summaryStats = useMemo(() => {
-    if (serverExpCounters) {
-      return {
-        disponiveisFila: serverExpCounters.DISPONIVEIS_FILA ?? 0,
-        recebidos: serverExpCounters.RECEBIDO ?? 0,
-        emPreparacao:
-          (serverExpCounters.EM_PREPARACAO ?? 0) + (serverExpCounters.AGUARDANDO_FECHAMENTO ?? 0),
-        liberadosMonitoramento:
-          (serverExpCounters.LIBERADO_MONITORAMENTO ?? 0) +
-          (serverExpCounters.FECHADO ?? 0) +
-          (serverExpCounters.AGUARDANDO_COLETA ?? 0) +
-          (serverExpCounters.EM_TRANSPORTE ?? 0) +
-          (serverExpCounters.CONCLUIDO ?? 0),
-        comPendencia: serverExpCounters.PENDENCIAS ?? 0,
-        cancelados: serverExpCounters.CANCELADO ?? 0,
-      };
-    }
-    const base = freights.filter((f) => f.situacaoOperacional !== 'CANCELADO');
+    const st = computeExpedicaoStats(boardBaseFreights);
     return {
-      disponiveisFila: base.filter((f) => f.situacaoOperacional === 'DISPONIVEL_FILA').length,
-      recebidos: base.filter((f) => f.situacaoOperacional === 'RECEBIDO').length,
-      emPreparacao: base.filter(
-        (f) =>
-          f.situacaoOperacional === 'EM_PREPARACAO' ||
-          f.situacaoOperacional === 'AGUARDANDO_FECHAMENTO'
-      ).length,
-      liberadosMonitoramento: base.filter(
-        (f) =>
-          f.situacaoOperacional === 'LIBERADO_MONITORAMENTO' ||
-          f.situacaoOperacional === 'FECHADO' ||
-          f.situacaoOperacional === 'AGUARDANDO_COLETA' ||
-          f.situacaoOperacional === 'EM_TRANSPORTE' ||
-          f.situacaoOperacional === 'CONCLUIDO'
-      ).length,
-      comPendencia: base.filter((f) => f.ocorrenciasAbertasCount > 0 || f.devolvidoParaCorrecao)
-        .length,
-      cancelados: freights.filter((f) => f.situacaoOperacional === 'CANCELADO').length,
+      recebidos: st.RECEBIDO,
+      emPreparacao: st.EM_PREPARACAO,
+      liberadosMonitoramento: st.LIBERADO_MONITORAMENTO,
+      comPendencia: st.PENDENCIAS,
+      cancelados: st.CANCELADO,
+      filaGeral: serverExpCounters?.DISPONIVEIS_FILA ?? 0,
     };
-  }, [serverExpCounters, freights]);
+  }, [boardBaseFreights, serverExpCounters]);
 
   const handleSelectFreight = (f: UnifiedFreightRecord) => {
     setSelectedFreight(f);
@@ -1130,6 +1122,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
         bancoPagamento: opBancoPagamento,
         tipoChavePix: opTipoChavePix,
         chavePix: opChavePix,
+        equipeApoioChapaPixChave: opChapaPixChave,
+        equipeApoioChapaFavorecido: opChapaFavorecido,
         observacoes: opObservacoes,
         motoristaRg: opMotoristaRg,
         motoristaCnh: opMotoristaCnh,
@@ -1927,7 +1921,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
 
       {/* 1. HEADER BANNER */}
       <div
-        className="relative overflow-hidden rounded-2xl p-5 mb-5 text-white shadow-md border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        className="rv-hero relative overflow-hidden rounded-2xl p-5 mb-5 text-white shadow-md border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
         style={{
           background: "linear-gradient(90deg, #061019 0%, rgba(6,16,25,0.92) 38%, rgba(6,16,25,0.48) 72%, rgba(6,16,25,0.12) 100%), url('/assets/banner-rodovar-conecta-highway.png') center right / cover no-repeat #101a24"
         }}
@@ -1948,12 +1942,12 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
               </button>
             )}
           </div>
-          <p className="text-xs text-gray-200 font-medium mt-1">
+          <p className="rv-hero-desc text-xs text-gray-200 font-medium mt-1">
             Preparação operacional, conferência dos 5 itens, videochamada com motorista, emissão da Ordem de Coleta e liberação para o Monitoramento
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+        <div className="rv-hero-user relative z-10 flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-2 bg-black/40 backdrop-blur-sm border border-white/15 rounded-full pl-1.5 pr-3.5 py-1 shadow-2xs">
             <div className="w-7 h-7 rounded-full bg-[#FFD400] text-[#080B0D] font-black text-xs flex items-center justify-center">
               {getInitials(currentUser.name)}
@@ -2006,10 +2000,19 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
             <FileText className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-gray-500">Recebidos / Na fila</p>
+            <p className="text-[11px] font-semibold text-gray-500">{viewScope === 'QUEUE' ? 'Na fila geral' : 'Recebidos'}</p>
             <p className="text-xl font-black text-amber-800 tabular-nums leading-tight">
-              {summaryStats.recebidos + summaryStats.disponiveisFila}
+              {summaryStats.recebidos}
             </p>
+            {viewScope !== 'QUEUE' && summaryStats.filaGeral > 0 && (
+              <button
+                type="button"
+                onClick={() => setViewScope('QUEUE')}
+                className="text-[10px] font-bold text-amber-700 hover:text-amber-900 underline underline-offset-2"
+              >
+                +{summaryStats.filaGeral} na fila geral · ver
+              </button>
+            )}
           </div>
         </div>
 
@@ -2114,7 +2117,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                   : `Minha fila (${currentUser.name.split(' ')[0]})`}
               </option>
               <option value="QUEUE">
-                Disponíveis na fila ({summaryStats.disponiveisFila})
+                Disponíveis na fila ({summaryStats.filaGeral})
               </option>
               {canViewTeam && <option value="TEAM">Equipe: Todos da Expedição</option>}
               {canViewTeam &&
@@ -2152,7 +2155,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
             </select>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+          <div className={`${moreFilterCls} inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs`}>
             <select
               value={origemFilter}
               onChange={(e) => setOrigemFilter(e.target.value)}
@@ -2166,7 +2169,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
             </select>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs">
+          <div className={`${moreFilterCls} inline-flex items-center gap-1.5 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs`}>
             <select
               value={modalidadeFilter}
               onChange={(e) => setModalidadeFilter(e.target.value)}
@@ -2185,10 +2188,18 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
             value={cteFilter}
             onChange={(e) => setCteFilter(e.target.value)}
             placeholder="CT-e / Chave"
-            className="w-28 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#15191D] focus:outline-none focus:border-[#FFD400]"
+            className={`${showMoreFilters ? '' : 'hidden sm:block'} w-28 bg-[#F3F5F7] border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#15191D] focus:outline-none focus:border-[#FFD400]`}
           />
 
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer select-none">
+          <button
+            type="button"
+            onClick={() => setShowMoreFilters((v) => !v)}
+            className="sm:hidden inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700"
+            aria-expanded={showMoreFilters}
+          >
+            {showMoreFilters ? 'Menos filtros' : 'Mais filtros'}
+          </button>
+          <label className={`${moreFilterCls} inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer select-none`}>
             <input
               type="checkbox"
               checked={includeCanceled}
@@ -2453,28 +2464,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
         /* 4B. KANBAN BOARD VIEW FOR EXPEDIÇÃO (Recebidos → Em preparação → Liberados ao Monitoramento) */
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
           {EXPEDICAO_BOARD_COLUMNS.map((col) => {
-            const items = filteredFreights.filter((f) => {
-              if (col.id === 'RECEBIDO') {
-                return (
-                  f.situacaoOperacional === 'RECEBIDO' ||
-                  f.situacaoOperacional === 'DISPONIVEL_FILA'
-                );
-              }
-              if (col.id === 'EM_PREPARACAO') {
-                return (
-                  f.situacaoOperacional === 'EM_PREPARACAO' ||
-                  f.situacaoOperacional === 'AGUARDANDO_FECHAMENTO' ||
-                  f.situacaoOperacional === 'DEVOLVIDO_CORRECAO'
-                );
-              }
-              return (
-                f.situacaoOperacional === 'LIBERADO_MONITORAMENTO' ||
-                f.situacaoOperacional === 'FECHADO' ||
-                f.situacaoOperacional === 'AGUARDANDO_COLETA' ||
-                f.situacaoOperacional === 'EM_TRANSPORTE' ||
-                f.situacaoOperacional === 'CONCLUIDO'
-              );
-            });
+            // Mesma regra dos números do topo (src/lib/freightBoardStages.ts)
+            const items = filteredFreights.filter((f) => expedicaoColumnOf(f) === col.id);
 
             return (
               <div
@@ -2631,18 +2622,34 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                 Campos marcados com <span className="text-[#E5252A] font-bold">*</span> são obrigatórios para liberação ao Monitoramento.
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteFreight(selectedFreight)}
-                  className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Excluir Frete</span>
-                </button>
+                {canDeleteFreights ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteFreight(selectedFreight)}
+                    className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Excluir Frete</span>
+                  </button>
+                ) : null}
+                {/* A Expedição não exclui: devolve o frete ao Comercial, que é o responsável por ele */}
+                {selectedFreight.situacaoOperacional !== 'LIBERADO_MONITORAMENTO' &&
+                  selectedFreight.situacaoOperacional !== 'CONCLUIDO' &&
+                  selectedFreight.situacaoOperacional !== 'CANCELADO' &&
+                  selectedFreight.situacaoOperacional !== 'DEVOLVIDO_CORRECAO' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowReturnModal(true)}
+                      className="min-h-[44px] whitespace-nowrap px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[#E5252A] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>Devolver ao Comercial</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   onClick={() => setSelectedFreight(null)}
-                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl border border-gray-300 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer text-center"
+                  className="flex-1 sm:flex-none min-h-[44px] whitespace-nowrap px-3.5 py-2 rounded-xl border border-gray-300 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer text-center"
                 >
                   Cancelar
                 </button>
@@ -2650,7 +2657,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                   type="button"
                   disabled={savingOp}
                   onClick={() => void persistPreparationData()}
-                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl border border-gray-900 bg-white hover:bg-gray-100 text-[#080B0D] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[44px] min-w-[170px] whitespace-nowrap px-3.5 py-2 rounded-xl border border-gray-900 bg-white hover:bg-gray-100 text-[#080B0D] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5 shrink-0" />
                   <span>{savingOp ? 'Salvando...' : 'Salvar Dados de Preparação'}</span>
@@ -2782,6 +2789,9 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                 </div>
               );
             })()}
+
+            <DivergenciaMercadoriaAlert divergencia={selectedFreight.divergenciaMercadoria} />
+            <PixPendenciaAlert pendencia={selectedFreight.pixPendencia} freightId={selectedFreight.id} protocol={selectedFreight.protocol} userId={currentUser.id} mode="operacao" motoristaNome={selectedFreight.motoristaNome} motoristaTelefone={selectedFreight.motoristaTelefone} />
 
             {/* Modal Sub-navigation Tabs */}
             <div className="flex flex-wrap gap-1.5 bg-[#F3F5F7] p-1.5 rounded-xl border border-gray-200">
@@ -3078,6 +3088,8 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                           'A confirmar e registrar pelo operador de Monitoramento.'}
                       </span>
                     </div>
+
+                    <RouteStopsSummary f={selectedFreight} />
 
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3501,7 +3513,14 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Valor da Mercadoria (R$)</label>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Valor da Mercadoria (R$)
+                              {selectedFreight?.propostaValorMercadoriaCentavos ? (
+                                <span className="ml-1 font-semibold text-gray-500">
+                                  · proposta {selectedFreight.propostaNumero}: {(selectedFreight.propostaValorMercadoriaCentavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                                </span>
+                              ) : null}
+                            </label>
                             <input
                               type="text"
                               value={opValorMercadoriaReais}
@@ -4001,6 +4020,39 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                       />
                     </div>
 
+                    {Boolean(selectedFreight?.equipeApoio?.chapas || selectedFreight?.equipeApoio?.ajudantes) && (
+                      <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                        <p className="text-[11px] font-black text-amber-900 mb-2">
+                          PIX do chapa/ajudante combinado no frete (opcional, confirme quando souber o dado)
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Nome do chapa/ajudante</label>
+                            <input
+                              type="text"
+                              value={opChapaFavorecido}
+                              onChange={(e) => setOpChapaFavorecido(e.target.value)}
+                              placeholder="Quem vai receber"
+                              className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Chave PIX do chapa/ajudante</label>
+                            <input
+                              type="text"
+                              value={opChapaPixChave}
+                              onChange={(e) => setOpChapaPixChave(e.target.value)}
+                              placeholder="Ainda não sei: deixe em branco"
+                              className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400]"
+                            />
+                          </div>
+                        </div>
+                        <p className="text-[10.5px] text-amber-800 mt-1.5">
+                          Chapa de última hora, arrumado na obra e fora do contrato? Registre uma Ocorrência (aba Ocorrências) para avisar o Monitoramento e a Gerência, e peça o pagamento em Minhas Solicitações.
+                        </p>
+                      </div>
+                    )}
+
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="exp-operational-conditions"
@@ -4053,32 +4105,23 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                     </h3>
                   </div>
 
-                  <div className="p-3.5 bg-white border border-gray-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                    <div>
-                      <label className="block text-[11px] font-extrabold text-[#080B0D] mb-1">
-                        Operador de Monitoramento Responsável <span className="text-[#E5252A]">*</span>
-                      </label>
-                      <select
-                        value={opMonitoramentoResponsavelId}
-                        onChange={(e) => setOpMonitoramentoResponsavelId(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#F8FAFC] border border-gray-300 rounded-lg text-xs font-bold text-[#080B0D]"
-                      >
-                        <option value="">Selecione o Operador de Monitoramento...</option>
-                        {monitoramentoOperators.map((op) => (
-                          <option key={op.id} value={op.id}>
-                            {op.name} ({op.roleTitle} • {op.department})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="flex flex-col gap-2">
+                  <div className="p-3.5 bg-white border border-gray-200 rounded-xl space-y-3">
+                    <OperatorPicker
+                      label="Operador de Monitoramento Responsável"
+                      required
+                      people={monitoramentoOperators}
+                      value={opMonitoramentoResponsavelId}
+                      onChange={setOpMonitoramentoResponsavelId}
+                      emptyText="Nenhuma pessoa do Monitoramento / Operacional logístico cadastrada e ativa."
+                    />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-gray-100">
                       <p className="text-[11px] font-extrabold text-[#080B0D]">
                         Status das 5 Verificações Obrigatórias: ({countCompletedVerifications(selectedFreight)}/5)
                       </p>
                       <button
                         type="button"
                         onClick={() => setActiveDetailTab('VERIFICACOES')}
-                        className="bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-extrabold py-2 px-3 rounded-xl transition cursor-pointer text-xs text-center"
+                        className="sm:ml-auto min-h-[44px] bg-[#080B0D] hover:bg-gray-800 text-[#FFD400] font-extrabold py-2 px-3 rounded-xl transition cursor-pointer text-xs text-center"
                       >
                         Abrir Aba 2: Verificações e Ordem de Coleta →
                       </button>
@@ -4371,7 +4414,7 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                               <div className="space-y-0.5">
                                 <p className="font-extrabold flex items-center gap-1.5 text-amber-900">
                                   <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                                  <span>Status: Ignorado com Justificativa (Dispensa Interna Auditada)</span>
+                                  <span>Situação: Ignorado com Justificativa (Dispensa Interna Auditada)</span>
                                 </p>
                                 <p className="text-[11px] text-amber-900">
                                   <strong>Justificativa:</strong>{' '}
@@ -4556,23 +4599,14 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                     </p>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-extrabold text-[#15191D] mb-1">
-                      Operador de Monitoramento Responsável *
-                    </label>
-                    <select
-                      value={opMonitoramentoResponsavelId}
-                      onChange={(e) => setOpMonitoramentoResponsavelId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-[#15191D]"
-                    >
-                      <option value="">Selecione o Operador de Monitoramento...</option>
-                      {monitoramentoOperators.map((op) => (
-                        <option key={op.id} value={op.id}>
-                          {op.name} ({op.roleTitle} • {op.department})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <OperatorPicker
+                    label="Operador de Monitoramento Responsável"
+                    required
+                    people={monitoramentoOperators}
+                    value={opMonitoramentoResponsavelId}
+                    onChange={setOpMonitoramentoResponsavelId}
+                    emptyText="Nenhuma pessoa do Monitoramento / Operacional logístico cadastrada e ativa."
+                  />
 
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -4684,7 +4718,22 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                   onSubmit={handleCreateOccurrence}
                   className="bg-[#F8FAFC] p-4 rounded-2xl border border-gray-200 space-y-2.5"
                 >
-                  <p className="font-extrabold text-[#15191D]">Registrar Ocorrência</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-extrabold text-[#15191D]">Registrar Ocorrência</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOccTitulo('Chapa de última hora — confirmar com Monitoramento');
+                        setOccSeveridade('MEDIA');
+                        setOccDescricao(
+                          `Chegou na obra e precisou arrumar chapa na hora, fora do que estava combinado no frete ${selectedFreight?.protocol || ''}. Avisar a Gerência (Genivaldo/Luciano) e o Monitoramento para confirmar o valor combinado com o chapa. Depois de confirmado, peça o pagamento em Minhas Solicitações (tipo Chapa), com o PIX dele.`
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[11px]"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5" /> Chapa de última hora
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <input
                       type="text"

@@ -20,7 +20,7 @@ export function OfflineStatusBar() {
     <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-[60] space-y-2" aria-live="polite">
       {!s.online && (
         <div role="status" className="rounded-2xl bg-[#080B0D] border-2 border-[#FFD400] px-4 py-3 text-white shadow-2xl">
-          <p className="flex items-center gap-2 text-sm font-black text-[#FFD400]"><CloudOff className="w-4 h-4 text-red-400 animate-pulse" /> Modo offline</p>
+          <p className="flex items-center gap-2 text-sm font-black text-[#FFD400]"><CloudOff className="w-4 h-4 text-red-400 animate-pulse" /> Sem internet</p>
           <p className="mt-0.5 text-xs text-slate-300">Sem contato com o servidor. Você continua vendo os dados salvos neste aparelho; o que salvar fica guardado e é enviado sozinho quando voltar.</p>
           {s.queued > 0 && <p className="mt-1.5 text-xs font-bold text-white">{s.queued} {s.queued === 1 ? 'ação aguardando envio' : 'ações aguardando envio'}</p>}
         </div>

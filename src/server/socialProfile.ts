@@ -343,7 +343,7 @@ export function registerSocialProfileRoutes(app: Express, guard: any, dbState: a
   const notifyMentioned = (ids: string[], author: any, subtitle: string, key: string) => {
     for (const id of ids) {
       if (id === RODOVINHO.id || id === author.id) continue;
-      pushPortalNotification({ recipientId: id, title: `${author.name} mencionou você no timeline`, subtitle: subtitle.slice(0, 170), targetSection: 'perfil', dedupeKey: `mention:${key}:${id}`, dotColor: 'yellow', type: 'mensagem' });
+      pushPortalNotification({ recipientId: id, title: `${author.name} mencionou você na linha do tempo`, subtitle: subtitle.slice(0, 170), targetSection: 'perfil', dedupeKey: `mention:${key}:${id}`, dotColor: 'yellow', type: 'mensagem' });
     }
   };
 

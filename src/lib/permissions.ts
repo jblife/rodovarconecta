@@ -34,6 +34,12 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
     badgeCategory: 'Comercial',
   },
   {
+    id: 'propostas_frete',
+    label: 'Propostas de Frete',
+    description: 'Proposta comercial em PDF com a logo da empresa (RODOVAR, VL, RCK), filial, rotas e valores.',
+    badgeCategory: 'Comercial',
+  },
+  {
     id: 'fretes_expedicao',
     label: 'Meus Fretes — Expedição',
     description: 'Fila operacional individual, disponível para assumir, fechamento, coleta e conclusão.',
@@ -60,7 +66,7 @@ export const AVAILABLE_MODULES: ModulePermissionOption[] = [
   {
     id: 'fretes_ativos',
     label: 'Fretes Ativos (Visão Geral)',
-    description: 'Painel geral de acompanhamento de rotas e status da operação.',
+    description: 'Painel geral de acompanhamento de rotas e situação da operação.',
     badgeCategory: 'Operação',
   },
   {
@@ -262,12 +268,12 @@ export function isOfficialManager(u?: Employee | null): boolean {
   const first = String(u.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().split(/\s+/)[0] || '';
   return OFFICIAL_MANAGER_FIRST_NAMES.includes(first);
 }
-/** Gerente de Logística (opera o Monitoramento): gerência oficial lotada na Logística. */
+/**
+ * Gerente que acompanha fretes (opera o Monitoramento): a gerência oficial, Luciano e Genivaldo,
+ * em qualquer setor (regra de 12/12/2026: os dois gerentes são habilitados para acompanhar fretes).
+ */
 export function isLogisticsManager(u?:Employee|null):boolean {
-  if(!isOfficialManager(u))return false;
-  const normalize=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  const role=normalize(u!.roleTitle||'');
-  return /logistic/.test(normalize(u!.department||''))||/logistic/.test(role);
+  return isOfficialManager(u);
 }
 /**
  * Página Estatísticas: somente Gerente, Diretoria, Financeiro e Monitoramento
@@ -295,6 +301,8 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   if (moduleId === 'perfil' || moduleId === 'ajuda' || moduleId === 'mensagens') return true;
   // Sala de Reunião: todos entram (só veem as reuniões para as quais foram chamados)
   if (moduleId === 'sala_reuniao') return true;
+  // Propostas de Frete: quem trabalha no Comercial, a Diretoria, Gerentes, o Administrador ou liberação manual
+  if (moduleId === 'propostas_frete') return canManageFreightProposals(employee);
   // Página inicial e Mural de avisos são padrão para todos os usuários
   if (moduleId === 'inicio' || moduleId === 'comunicados') return true;
   // RH · Gestão de Pessoas (dados pessoais e salário, LGPD): perfil RH, Diretoria, Administrador ou liberação manual
@@ -314,8 +322,9 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
   if (moduleId === 'painel_tv') return manualGrant(employee, moduleId);
   // Motoristas bloqueados: quem trabalha com frete e a gestão
   if (moduleId === 'motoristas_bloqueados') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['COMERCIAL', 'EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA', 'FINANCEIRO'].includes(prof));
-  // Centro Logístico: Expedição e Monitoramento (quem opera o galpão), Diretoria, Gerentes ou liberação manual
-  if (moduleId === 'centro_logistico') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['EXPEDICAO', 'MONITORAMENTO', 'DIRETORIA'].includes(prof));
+  // Centro Logístico: Monitoramento opera o galpão; Expedição e Comercial entram só para consultar
+  // (ver canOperateLogisticsCenter); Diretoria, Gerentes ou liberação manual
+  if (moduleId === 'centro_logistico') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['EXPEDICAO', 'COMERCIAL', 'MONITORAMENTO', 'DIRETORIA'].includes(prof));
   // MONITORA 2XR: Monitoramento, Gerentes e Diretoria
   if (moduleId === 'monitora_2xr') return employee.accessLevel === 'DIRETORIA' || isManagerRole(employee) || hasMonitoringGrant(employee) || manualGrant(employee, moduleId) || (!!prof && ['MONITORAMENTO', 'DIRETORIA'].includes(prof));
   // Escritório do Gerente: Gerentes e Diretoria
@@ -328,6 +337,7 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
     if (p && ['COMERCIAL', 'EXPEDICAO', 'MONITORAMENTO', 'FINANCEIRO', 'DIRETORIA'].includes(p)) return true;
     return isOfficialManager(employee);
   }
+  if (moduleId === 'acompanhamento_cte') return canViewCtePaymentTracking(employee);
   if (moduleId === 'administracao' || moduleId === 'fluxo_notificacoes') return false;
   if (moduleId === 'fretes_ativos' && isLogisticsManager(employee)) return true;
   if (moduleId === 'fretes_ativos' && hasMonitoringGrant(employee)) return true;
@@ -377,6 +387,12 @@ export function hasPagePermission(employee: Employee | null | undefined, moduleI
 }
 export const canAccessComercialFreights = (u?: Employee | null) => hasPagePermission(u, 'fretes_comercial');
 export const canAccessExpedicaoFreights = (u?: Employee | null) => hasPagePermission(u, 'fretes_expedicao');
+
+/** Acompanhamento de CT-e e pagamentos (só consulta, sem nenhuma liberação): Administrador, Diretoria ou liberação manual. */
+export function canViewCtePaymentTracking(u?: Employee | null): boolean {
+  if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
+  return u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA' || manualGrant(u, 'acompanhamento_cte');
+}
 export const canAccessMonitoramentoFreights = (u?: Employee | null) => hasPagePermission(u, 'fretes_ativos');
 export const canAccessFinanceiroFreights = (u?: Employee | null) => hasPagePermission(u, 'financeiro');
 export const canAccessRoteirizacao = (u?: Employee | null) => hasPagePermission(u, 'roteirizacao');
@@ -409,8 +425,57 @@ export function canPublishCorporateDocuments(u?: Partial<Employee> | null): bool
 }
 
 /** Gerência oficial (Luciano e Genivaldo). */
+/**
+ * Centro Logístico: quem pode REGISTRAR (entrada, saída, transferência, endereço, avaria, conferência).
+ * Expedição e Comercial só visualizam e pesquisam (CT-e, NF-e, cliente, protocolo),
+ * a menos que sejam Administrador, Diretoria ou Gerente.
+ */
+export function canOperateLogisticsCenter(u?: Employee | null): boolean {
+  if (!u || !hasPagePermission(u, 'centro_logistico')) return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA' || isManagerRole(u)) return true;
+  const prof = profileOf(u);
+  return !(prof === 'EXPEDICAO' || prof === 'COMERCIAL');
+}
+/**
+ * Excluir frete: somente o Comercial responsável pelo frete (ou quem o criou), os gerentes
+ * e o Administrador. Expedição e Monitoramento não excluem: devolvem o frete ao Comercial.
+ */
+export function canDeleteFreight(u?: Employee | null, f?: { comercialResponsavelId?: string | null; autorId?: string | null } | null): boolean {
+  if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || isManagerRole(u)) return true;
+  if (profileOf(u) !== 'COMERCIAL' || !f) return false;
+  return (!!f.comercialResponsavelId && f.comercialResponsavelId === u.id) || (!!f.autorId && f.autorId === u.id);
+}
+/**
+ * Requisições de pagamento (chapa, descarga, Munk, diária...): o Comercial e a Expedição não registram.
+ * Administrador, Diretoria e gerentes sempre podem; os demais setores operacionais (Monitoramento, Financeiro...) também.
+ */
+export function canCreatePaymentRequisition(u?: Employee | null): boolean {
+  if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA' || isManagerRole(u)) return true;
+  const prof = profileOf(u);
+  return prof !== 'COMERCIAL' && prof !== 'EXPEDICAO' && prof !== 'PAINEL_TV';
+}
+
 export function isManagerRole(u?: Employee | null): boolean {
   return isOfficialManager(u);
+}
+
+/** Propostas de Frete: Comercial (quem tem Fretes Comercial), Diretoria, Gerentes, Administrador ou liberação manual. */
+export function canManageFreightProposals(u?: Employee | null): boolean {
+  if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA') return true;
+  if (manualGrant(u, 'propostas_frete')) return true;
+  const prof = profileOf(u);
+  if (prof === 'PAINEL_TV') return false;
+  return prof === 'DIRETORIA' || prof === 'COMERCIAL' || isManagerRole(u) || hasPagePermission(u, 'fretes_comercial');
+}
+
+/** Vê as propostas de todos os vendedores (não só as próprias). */
+export function canSeeAllFreightProposals(u?: Employee | null): boolean {
+  if (!u) return false;
+  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA') return true;
+  return profileOf(u) === 'DIRETORIA' || isManagerRole(u) || manualGrant(u, 'fretes_equipe');
 }
 
 /**
@@ -434,7 +499,9 @@ export const canApproveAutorizacaoColeta = (u?: Employee | null): boolean => {
 
 export const canConfirmFreightPayment = (u?: Employee | null): boolean => {
   if (!u || u.active !== true || u.approvalStatus !== 'APROVADO') return false;
-  if (u.accessLevel === 'ADMINISTRADOR' || u.accessLevel === 'DIRETORIA') return false;
+  // Regra (12/12/2026): só pagam o Administrador e o Financeiro.
+  if (u.accessLevel === 'ADMINISTRADOR') return true;
+  if (u.accessLevel === 'DIRETORIA') return false;
   const profile =
     u.accessProfile ||
     resolveAccessProfileFromSector(u.department, u.accessLevel, u.accessProfile, u.roleTitle);

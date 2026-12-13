@@ -1,0 +1,17 @@
+/* Vitrine da página Início: fotos da estrada trocando com fade e movimento lento de câmera */
+.wbc-vitrine{position:absolute;inset:0;overflow:hidden;background:#080B0D}
+/* Telas largas: a foto fica à direita do título, o caminhão aparece inteiro e o texto continua limpo */
+@media (min-width:1024px){.wbc-vitrine{left:30%}.wbc-vitrine::before{content:'';position:absolute;inset:0 auto 0 0;width:28%;z-index:2;background:linear-gradient(90deg,#080B0D,rgba(8,11,13,0))}}
+.wbc-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.04);transition:opacity 1.6s ease;will-change:transform,opacity}
+.wbc-slide.is-active{opacity:1}
+.wbc-slide.is-failed{display:none}
+.wbc-slide.is-active.wbc-pan-right{animation:wbc-pan-right 9s ease-out forwards}
+.wbc-slide.is-active.wbc-pan-left{animation:wbc-pan-left 9s ease-out forwards}
+@keyframes wbc-pan-right{from{transform:scale(1.03) translateX(-1.5%)}to{transform:scale(1.11) translateX(1.5%)}}
+@keyframes wbc-pan-left{from{transform:scale(1.03) translateX(1.5%)}to{transform:scale(1.11) translateX(-1.5%)}}
+/* Faixas de luz passando, sensação de velocidade na estrada */
+.wbc-speed{position:absolute;inset:auto 0 0 0;height:46%;pointer-events:none;background:repeating-linear-gradient(100deg,transparent 0 160px,rgba(255,212,0,.07) 160px 164px,transparent 164px 340px);background-size:340px 100%;animation:wbc-speed 1.6s linear infinite;mix-blend-mode:screen;mask-image:linear-gradient(90deg,transparent 35%,#000 70%)}
+@keyframes wbc-speed{to{background-position:-340px 0}}
+/* Texto sempre legível por cima das fotos */
+.wbc-text h1,.wbc-text p{text-shadow:0 2px 14px rgba(0,0,0,.75),0 1px 2px rgba(0,0,0,.6)}
+@media (prefers-reduced-motion:reduce){.wbc-slide.is-active{animation:none;transform:none}.wbc-speed{animation:none;display:none}}

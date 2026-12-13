@@ -1,4 +1,5 @@
 import { PixHint } from './ui/SmartFields';
+import { PixErradoButton, PixPendenciaAlert, pixBloqueiaPagamento } from './financeiro/PixPendencia';
 import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { ViagemBadge } from './viagens/ViagemBadge';
 import { FinancePanelHeader, FinancePaymentInsights } from './FinancePanelExtras';
@@ -57,7 +58,7 @@ import {
   getFileDataFromIndexedDB,
   readFileAsDataUrl,
 } from '../lib/freightDatabase';
-import {
+import { canDeleteFreight,
   canConfirmFreightPayment,
   canAccessFinanceiroFreights,
   canOperateFinanceiroPayments,
@@ -115,6 +116,8 @@ interface FinanceiroFretesViewProps {
   onUpdateFreight: (updatedFreight: FreightRecord, auditDescription: string) => void;
   initialSharedDraft?: SharedReceiptDraft | null;
   onClearInitialSharedDraft?: () => void;
+  /** Lista de funcionários (para mostrar a foto de quem monitora o frete) */
+  employees?: Employee[];
 }
 
 type FilterTab =
@@ -132,6 +135,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   onUpdateFreight,
   initialSharedDraft,
   onClearInitialSharedDraft,
+  employees,
 }) => {
   const { isInstallable, isIOS, isAndroid, installApp } = usePWAInstall();
   const canUserConfirmSettlement = canConfirmFreightPayment(currentUser);
@@ -851,6 +855,9 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
   }
 
   const [paymentModalFreight, setPaymentModalFreight] = useState<FreightRecord | null>(null);
+  // PIX ou conta errado: quem opera pagamentos avisa e confere; os outros setores só corrigem
+  const canReportPixClient =
+    currentUser.accessLevel === 'ADMINISTRADOR' || currentUser.accessLevel === 'DIRETORIA' || canOperateFinanceiroPayments(currentUser);
   const [paymentStepMode, setPaymentStepMode] = useState<PaymentInstallmentType>('ADIANTAMENTO');
   const [draftByInstallment, setDraftByInstallment] = useState<{
     ADIANTAMENTO: InstallmentLocalDraft | null;
@@ -2089,7 +2096,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
         <div className="rounded-2xl bg-slate-100 border border-slate-300 px-4 py-2.5 flex items-center gap-2.5 text-xs text-slate-800">
           <Lock className="w-4 h-4 text-slate-600 shrink-0" />
           <span>
-            <strong>Modo Consulta / Auditoria:</strong> Apenas usuários do setor <strong>Financeiro</strong> podem executar, confirmar ou finalizar pagamentos.
+            <strong>Modo Consulta / Auditoria:</strong> Apenas o <strong>Administrador</strong> e o setor <strong>Financeiro</strong> podem executar, confirmar ou finalizar pagamentos.
           </span>
         </div>
       )}
@@ -2329,7 +2336,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                 <th className="py-3.5 px-3">Docs</th>
                 <th className="py-3.5 px-3">Regra</th>
                 <th className="py-3.5 px-3">Valores</th>
-                <th className="py-3.5 px-4 text-center">Status / Ações</th>
+                <th className="py-3.5 px-4 text-center">Situação / Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200/80 text-[13px]">
@@ -2376,7 +2383,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                         </div>
                         <UnitUnavailableBadge unit={frete.unidadeOperacional} compact className="mb-1" />
                         <p className="font-extrabold text-[#15191D]">
-                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} •{' '}
+                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{pixBloqueiaPagamento(frete.pixPendencia) && <span title={frete.pixPendencia?.status === 'ABERTA' ? 'PIX ou conta errado: aguardando o Monitoramento corrigir' : 'PIX corrigido: aguardando a sua conferência'} className={`ml-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black align-middle ${frete.pixPendencia?.status === 'ABERTA' ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`}>{frete.pixPendencia?.status === 'ABERTA' ? 'PIX errado' : 'PIX corrigido · conferir'}</span>}{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
                             {formatIsoDateBr(frete.dataCarregamento || frete.createdAtDate)}
                           </span>
@@ -2547,7 +2554,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                         )}
                       </td>
 
-                      {/* Col 8: Status / Ações */}
+                      {/* Col 8: Situação / Ações */}
                       <td className="py-4 px-4">
                         <div className="flex flex-col items-center justify-center gap-2">
                           {/* Status Pill */}
@@ -2701,7 +2708,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                             <span>📄 Ver Detalhes</span>
                           </button>
 
-                          <button
+                          {canDeleteFreight(currentUser, null) && (<button
                             type="button"
                             onClick={() => setConfirmDeleteFreight(frete)}
                             className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] p-1.5 rounded-lg inline-flex items-center justify-center transition cursor-pointer"
@@ -2709,7 +2716,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                             aria-label={`Excluir frete ${frete.code}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>)}
                         </div>
                       </td>
                     </tr>
@@ -2749,7 +2756,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     <UnitUnavailableBadge unit={frete.unidadeOperacional} compact />
                   </div>
                   <span className="text-[11px] font-black text-gray-500 tabular-nums">
-                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} • {frete.dataCarregamento || frete.createdAtDate}
+                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{pixBloqueiaPagamento(frete.pixPendencia) && <span title={frete.pixPendencia?.status === 'ABERTA' ? 'PIX ou conta errado: aguardando o Monitoramento corrigir' : 'PIX corrigido: aguardando a sua conferência'} className={`ml-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black align-middle ${frete.pixPendencia?.status === 'ABERTA' ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`}>{frete.pixPendencia?.status === 'ABERTA' ? 'PIX errado' : 'PIX corrigido · conferir'}</span>}{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} • {frete.dataCarregamento || frete.createdAtDate}
                   </span>
                 </div>
 
@@ -2985,7 +2992,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     <FileText className="w-3.5 h-3.5 shrink-0" />
                     <span>Ver Detalhes</span>
                   </button>
-                  <button
+                  {canDeleteFreight(currentUser, null) && (<button
                     type="button"
                     onClick={() => setConfirmDeleteFreight(frete)}
                     className="min-w-[44px] min-h-[44px] bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold text-xs py-2 px-3 rounded-xl shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -2994,7 +3001,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Excluir</span>
-                  </button>
+                  </button>)}
                 </div>
               </div>
             );
@@ -3775,13 +3782,21 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                     </div>
                   </div>
 
+                  {/* PIX ou conta errado: aviso, correção pelo Monitoramento e conferência */}
+                  <div className="space-y-2">
+                    <PixPendenciaAlert pendencia={paymentModalFreight.pixPendencia} freightId={paymentModalFreight.id} protocol={paymentModalFreight.code} userId={currentUser.id} mode={canReportPixClient ? 'financeiro' : 'operacao'} />
+                    {canReportPixClient && !pixBloqueiaPagamento(paymentModalFreight.pixPendencia) && (
+                      <PixErradoButton freightId={paymentModalFreight.id} protocol={paymentModalFreight.code} userId={currentUser.id} parcela={paymentStepMode === 'SALDO' ? 'SALDO' : 'ADIANTAMENTO'} />
+                    )}
+                  </div>
                   {/* Botões de Ação Rápida PIX & Preparar Pagamento */}
                   <div className="space-y-2 pt-1">
                     <button
                       type="button"
-                      disabled={isPreparingIntent}
+                      disabled={isPreparingIntent || pixBloqueiaPagamento(paymentModalFreight.pixPendencia)}
+                      title={pixBloqueiaPagamento(paymentModalFreight.pixPendencia) ? 'PIX em correção: aguarde o Monitoramento e a sua conferência.' : undefined}
                       onClick={() => void handlePreparePaymentIntent()}
-                      className="w-full py-2.5 px-3 rounded-xl font-black text-xs bg-[#080B0D] hover:bg-slate-800 text-[#FFD400] border border-[#FFD400]/50 flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                      className="w-full py-2.5 px-3 rounded-xl font-black text-xs bg-[#080B0D] hover:bg-slate-800 text-[#FFD400] border border-[#FFD400]/50 flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {isPreparingIntent ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -3821,8 +3836,9 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
 
                     <button
                       type="button"
+                      disabled={pixBloqueiaPagamento(paymentModalFreight.pixPendencia)}
                       onClick={() => handleCopyPixKey(paymentModalFreight.chavePix)}
-                      className={`w-full py-2.5 px-4 rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer ${
+                      className={`w-full py-2.5 px-4 rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         copiedPixKey
                           ? 'bg-[#16A34A] text-white'
                           : 'bg-[#FACC15] hover:bg-[#FFD400] text-[#080B0D]'
@@ -4261,11 +4277,19 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
               </p>
             </div>
 
+            {/* PIX ou conta errado: aviso, correção pelo Monitoramento e conferência */}
+            <div className="space-y-2">
+              <PixPendenciaAlert pendencia={paymentModalFreight.pixPendencia} freightId={paymentModalFreight.id} protocol={paymentModalFreight.code} userId={currentUser.id} mode={canReportPixClient ? 'financeiro' : 'operacao'} />
+              {canReportPixClient && !pixBloqueiaPagamento(paymentModalFreight.pixPendencia) && (
+                <PixErradoButton freightId={paymentModalFreight.id} protocol={paymentModalFreight.code} userId={currentUser.id} parcela={paymentStepMode === 'SALDO' ? 'SALDO' : 'ADIANTAMENTO'} />
+              )}
+            </div>
             {/* Botões PIX 1-Toque Sincronizados com a Parcela Selecionada */}
             <button
               type="button"
-              onClick={() => handleCopyPixKey(paymentModalFreight.chavePix)}
-              className={`w-full min-h-[44px] py-3 px-4 rounded-full font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition cursor-pointer ${
+              disabled={pixBloqueiaPagamento(paymentModalFreight.pixPendencia)}
+                      onClick={() => handleCopyPixKey(paymentModalFreight.chavePix)}
+              className={`w-full min-h-[44px] py-3 px-4 rounded-full font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 copiedPixKey
                   ? 'bg-[#16A34A] text-white'
                   : 'bg-[#FACC15] hover:bg-[#FFD400] text-[#080B0D]'
@@ -4642,13 +4666,13 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
       ===================================================================== */}
       {selectedOrderDetails && !showFullOrder && <div className="rv-notice-backdrop" onClick={()=>setSelectedOrderDetails(null)}><section className="rv-finance-panel" role="dialog" aria-modal="true" aria-label={'Detalhes do frete '+selectedOrderDetails.code} onClick={e=>e.stopPropagation()}>
         <button className="rv-panel-close" aria-label="Fechar detalhes" onClick={()=>setSelectedOrderDetails(null)}>Fechar ×</button>
-        <FinancePanelHeader order={selectedOrderDetails} />
+        <FinancePanelHeader order={selectedOrderDetails} employees={employees} />
         <div className="rv-layout-toggle">{['Resumo','Documentos','Histórico','Observações'].map(tab=><button key={tab} aria-pressed={detailTab===tab} onClick={()=>setDetailTab(tab)}>{tab}</button>)}</div>
         {detailTab==='Resumo' && <><div className="rv-detail-amount"><span>Valor do frete</span><strong>{formatProtectedCurrency(selectedOrderDetails.valorTotal)}</strong><span>Regra: {selectedOrderDetails.regraLabel}</span></div><div className="rv-detail-split"><div>Adiantamento<strong>{formatProtectedCurrency(selectedOrderDetails.valorAdiantamento)}</strong><small>{selectedOrderDetails.adiantamentoPago ? 'Confirmado' : 'Pendente'}</small></div><div>Saldo<strong>{formatProtectedCurrency(selectedOrderDetails.valorSaldo)}</strong><small>{selectedOrderDetails.saldoPago ? 'Confirmado' : 'Pendente'}</small></div></div><FinancePaymentInsights order={selectedOrderDetails} /><p>Motorista: {selectedOrderDetails.motoristaNome || selectedOrderDetails.favorecido}</p><p>Status: {selectedOrderDetails.status}</p></>}
         {detailTab==='Documentos' && <div className="rv-detail-docs"><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="!bg-emerald-50 !border-emerald-300 !text-emerald-950 font-bold justify-center min-h-[44px] cursor-pointer"><Upload size={18}/>{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega (Foto / PDF)')}</button>{Object.values(selectedOrderDetails.docs).filter(Boolean).map(doc=><div key={doc!.id} className="flex items-stretch gap-1.5"><button className="flex-1 min-w-0" onClick={()=>handleOpenDocPreview(selectedOrderDetails,doc!)}><FileText size={18}/><span className="truncate">{doc!.label} · {doc!.fileName}</span><Download size={16}/></button>{doc!.type==='COMPROVANTE_ENTREGA' && !selectedOrderDetails.saldoPago && <button type="button" title="Remover canhoto (arquivo errado)" aria-label={`Remover canhoto ${doc!.fileName}`} disabled={removingCanhotoId===selectedOrderDetails.id} onClick={()=>void handleRemoveCanhoto(selectedOrderDetails)} className="!w-12 !min-w-12 !px-0 justify-center !border-red-200 !bg-red-50 !text-red-600 hover:!bg-red-100 disabled:opacity-50"><X size={18}/></button>}</div>)}{selectedOrderDetails.comprovantesList?.map(receipt=><button key={receipt.id} onClick={()=>void handleOpenHistoricalReceipt(selectedOrderDetails,receipt)}><FileText size={18}/><span>{receipt.title} · {receipt.originalFileName}<small className="block">{receipt.serverCreatedAtFormatted} · {receipt.verificationStatus}</small></span><Download size={16}/></button>)}{!Object.values(selectedOrderDetails.docs).some(Boolean) && !selectedOrderDetails.comprovantesList?.length && <p>Nenhum documento vinculado.</p>}</div>}
         {detailTab==='Histórico' && <div>{selectedOrderDetails.historicoPagamentos?.length ? selectedOrderDetails.historicoPagamentos.map((entry,index)=><article className="rv-history-entry" key={entry.id || index}><strong>{entry.summary}</strong><p>{entry.timestampFormatted} · {entry.actorName}</p><p>{entry.installmentType === 'ADIANTAMENTO' ? 'Adiantamento' : 'Saldo'}{entry.amountBRL !== undefined ? ' · ' + formatProtectedCurrency(entry.amountBRL) : ''}</p></article>) : <p>Nenhum evento de pagamento registrado.</p>}</div>}
         {detailTab==='Observações' && <p className="whitespace-pre-wrap">{selectedOrderDetails.observacoes || 'Sem observações registradas.'}</p>}
-        <div className="rv-detail-actions"><button type="button" className="rv-button-dark" onClick={()=>setShowFullOrder(true)}>Ordem completa e impressão</button><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[12px] font-extrabold cursor-pointer disabled:opacity-60">{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega')}</button>{canExecutePayment && !selectedOrderDetails.adiantamentoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'ADIANTAMENTO')}>Abrir pagamento do adiantamento</button>}{canExecutePayment && selectedOrderDetails.adiantamentoPago && !selectedOrderDetails.saldoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'SALDO')}>Abrir pagamento do saldo</button>}<button type="button" onClick={()=>openDeleteModal(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[12px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"><Trash2 size={14}/>Excluir frete</button></div>
+        <div className="rv-detail-actions"><button type="button" className="rv-button-dark" onClick={()=>setShowFullOrder(true)}>Ordem completa e impressão</button><button type="button" disabled={uploadingCanhotoFreightId===selectedOrderDetails.id} onClick={()=>triggerCanhotoUpload(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[12px] font-extrabold cursor-pointer disabled:opacity-60">{uploadingCanhotoFreightId===selectedOrderDetails.id ? 'Enviando canhoto...' : (selectedOrderDetails.docs.comprovanteEntrega ? 'Atualizar Canhoto de Entrega' : 'Anexar Canhoto de Entrega')}</button>{canExecutePayment && !selectedOrderDetails.adiantamentoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'ADIANTAMENTO')}>Abrir pagamento do adiantamento</button>}{canExecutePayment && selectedOrderDetails.adiantamentoPago && !selectedOrderDetails.saldoPago && <button type="button" className="rv-button-dark" onClick={()=>openPaymentModal(selectedOrderDetails,'SALDO')}>Abrir pagamento do saldo</button>}{canDeleteFreight(currentUser, null) && (<button type="button" onClick={()=>openDeleteModal(selectedOrderDetails)} className="min-h-[44px] rounded-[9px] px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[12px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"><Trash2 size={14}/>Excluir frete</button>)}</div>
       </section></div>}
       {selectedOrderDetails && showFullOrder && (
         <FreightOrderDetailsModal

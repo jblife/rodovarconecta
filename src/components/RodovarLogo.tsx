@@ -7,12 +7,12 @@ interface RodovarLogoProps {
   onClick?: () => void;
 }
 
-const OFFICIAL_RODOVAR_LOGO_URL =
-  '/assets/aistudio/Captura_de_tela_2026-08-17_210433_a79ccd2b.png';
+// Logo oficial com fundo transparente (gerada a partir da arte sobre fundo preto)
+const OFFICIAL_RODOVAR_LOGO_URL = '/assets/aistudio/rodovar-logo-transparente.png';
 
 /**
  * Official RODOVAR Logo:
- * - On dark headers (#000000), uses the official bitmap logo seamlessly on pure black background
+ * - On dark headers, uses the official bitmap logo with a transparent background
  *   with an automatic SVG fallback if image loading fails.
  * - On light surfaces, renders crisp vector geometry with dark "VAR" lettering.
  */
@@ -59,7 +59,7 @@ export const RodovarLogo: React.FC<RodovarLogoProps> = ({
     return (
       <div
         onClick={onClick}
-        className={`inline-flex flex-col items-start select-none bg-black ${
+        className={`inline-flex flex-col items-start select-none bg-transparent ${
           onClick ? 'cursor-pointer' : ''
         }`}
       >
@@ -67,7 +67,7 @@ export const RodovarLogo: React.FC<RodovarLogoProps> = ({
           src={OFFICIAL_RODOVAR_LOGO_URL}
           alt="RODOVAR — Sua carga em primeiro lugar!"
           onError={() => setImgFailed(true)}
-          className={`block bg-black object-contain select-none border-0 outline-none ${dimensions.imgClass}`}
+          className={`block bg-transparent object-contain select-none border-0 outline-none ${dimensions.imgClass}`}
         />
         {showConecta && size !== 'sm' && (
           <div

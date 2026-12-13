@@ -1,4 +1,5 @@
 // Rotas de fretes extraídas do unifiedFreightEngine.ts (divisão em módulos, nov/2026). Mesma lógica.
+import { applyMerchandiseCheck } from '../merchandiseCheck.ts';
 import { firstInvalidDoc } from '../../lib/brDocs.ts';
 import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
@@ -192,7 +193,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
             fleetVehicle.statusOperacional === 'INDISPONIVEL'
           ) {
             res.status(409).json({
-              error: `O veículo ${fleetVehicle.codigoInterno} (${fleetVehicle.placa}) está com status "${fleetVehicle.statusOperacional}" e não pode ser vinculado a este frete.`,
+              error: `O veículo ${fleetVehicle.codigoInterno} (${fleetVehicle.placa}) está com a situação "${fleetVehicle.statusOperacional}" e não pode ser vinculado a este frete.`,
               code: 'FLEET_VEHICLE_UNAVAILABLE',
             });
             return;
@@ -358,6 +359,20 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
       if (body.chavePix !== undefined) {
         freight.chavePix = String(body.chavePix).trim().slice(0, 140) || undefined;
       }
+      // PIX do chapa/ajudante combinado no frete: opcional, confirmado pela Expedição quando souber o dado.
+      if ((body.equipeApoioChapaPixChave !== undefined || body.equipeApoioChapaFavorecido !== undefined) && freight.equipeApoio) {
+        freight.equipeApoio = {
+          ...freight.equipeApoio,
+          chapaPixChave:
+            body.equipeApoioChapaPixChave !== undefined
+              ? String(body.equipeApoioChapaPixChave).trim().slice(0, 140) || undefined
+              : freight.equipeApoio.chapaPixChave,
+          chapaNomeFavorecido:
+            body.equipeApoioChapaFavorecido !== undefined
+              ? String(body.equipeApoioChapaFavorecido).trim().slice(0, 140) || undefined
+              : freight.equipeApoio.chapaNomeFavorecido,
+        };
+      }
       if (body.observacoes !== undefined) {
         freight.observacoes = String(body.observacoes).trim().slice(0, 1000) || undefined;
       }
@@ -386,9 +401,11 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
       if (body.embalagemCarga !== undefined) {
         freight.embalagemCarga = String(body.embalagemCarga).trim().slice(0, 80) || undefined;
       }
+      let divergenciaResumo: string | null = null;
       if (body.valorMercadoriaCentavos !== undefined) {
         const valMerc = Math.round(Number(body.valorMercadoriaCentavos) || 0);
         freight.valorMercadoriaCentavos = valMerc > 0 ? valMerc : undefined;
+        divergenciaResumo = applyMerchandiseCheck(freight, valMerc, 'EXPEDICAO', user, { pushFreightNotification, getAllServerUsers });
       }
       if (body.quantidadeEntregas !== undefined) {
         const qtd = Math.round(Number(body.quantidadeEntregas) || 0);
@@ -461,6 +478,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
       }
 
       const sub = getOrCreateSubDoc(freight.id);
+      if (divergenciaResumo) appendHistoryEntry(sub, { actorId: user.id, actorName: user.name, actorSector: 'Expedição', eventType: 'DIVERGENCIA_MERCADORIA', summary: divergenciaResumo });
 
       // Auditoria obrigatória de alterações de valores, percentuais e vencimentos de pagamento
       const nextCfg = freight.configuracaoPagamento;
@@ -689,7 +707,10 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
       const requestedAction = String(req.body?.action || '').trim();
       const isAssignedOrManager =
-        freight.expedicaoResponsavelId === user.id || canViewFreightTeam(user);
+        freight.expedicaoResponsavelId === user.id ||
+        canViewFreightTeam(user) ||
+        // Frete ainda sem dono na fila: qualquer pessoa da Expedição pode devolvê-lo ao Comercial
+        (requestedAction === 'DEVOLVER_COMERCIAL' && !freight.expedicaoResponsavelId);
       const canEditClientFromOtherStage =
         requestedAction === 'ATUALIZAR_CLIENTE' &&
         (user.accessLevel === 'ADMINISTRADOR' ||
@@ -1713,7 +1734,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
 
         persistFreightAndSubDoc(freight, sub);
         pushFreightNotification({
-          recipientId: freight.comercialResponsavelId,
+          recipientId: freight.comercialResponsavelId || freight.autorId,
           title: `Frete ${freight.protocol} devolvido pela Expedição`,
           subtitle: `Motivo: ${freight.motivoDevolucao}`,
           dotColor: 'red',
@@ -1855,10 +1876,17 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           res.json({ ok: true, freight: sanitizeFreightForUser(freight, user), historico: sub.historico });
           return;
         }
-        const allowDirectFinalizeFromDeliverySite =
-          freight.situacaoMonitoramento === 'NO_LOCAL_ENTREGA' && targetStage === 'FINALIZADO';
-        if (nextIndex !== currentIndex + 1 && !allowDirectFinalizeFromDeliverySite) {
-          res.status(409).json({ error: 'Transição fora da sequência operacional.' });
+        // REGRA: o frete nunca pula etapa. Só avança para a etapa seguinte, uma de cada vez
+        // (para voltar, usa-se reabrir/devolver, que ficam registrados no histórico).
+        if (nextIndex !== currentIndex + 1) {
+          const proxima = currentIndex >= 0 && currentIndex + 1 < validStages.length ? validStages[currentIndex + 1] : null;
+          res.status(409).json({
+            error: proxima
+              ? `Não é permitido pular etapa. A próxima etapa deste frete é "${stageLabels[proxima]}".`
+              : 'Não é permitido pular etapa: transição fora da sequência operacional.',
+            code: 'STAGE_SKIP_BLOCKED',
+            proximaEtapa: proxima,
+          });
           return;
         }
         if (nextIndex >= 3 && (!freight.enderecoEntrega || freight.enderecoEntrega.trim().length < 10)) {
@@ -2060,7 +2088,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           freight.ultimaLocalizacaoInformada = loc || undefined;
           freight.ultimaLocalizacaoAtualizadaEm = sp.formatted;
           freight.ultimaLocalizacaoAtualizadaPor = user.name;
-          if (loc) changes.push(`Localização informada: "${loc}"`);
+          if (loc) changes.push(`Localização registrada manualmente: "${loc}"`);
         }
         if (orientacoesMotorista !== undefined) {
           const ori = String(orientacoesMotorista).trim().slice(0, 1000);
@@ -2152,6 +2180,68 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
             targetSection: 'fretes_expedicao',
             targetId: freight.id,
             dedupeKey: `mon-ret-exp:${freight.id}:${freight.revision}`,
+          });
+        }
+
+        const payload = {
+          ok: true,
+          freight: sanitizeFreightForUser(freight, user),
+          historico: sub.historico,
+        };
+        storeIdempotentResponse(idemKey, 200, payload);
+        res.json(payload);
+        return;
+      }
+
+      // ACTION C2: DEVOLVER_COMERCIAL — o Monitoramento devolve o frete ao Comercial (dono do frete).
+      // Só antes de a carga sair para viagem; depois disso o caminho é registrar ocorrência.
+      if (action === 'DEVOLVER_COMERCIAL') {
+        if (cleanObs.length < 5) {
+          res.status(400).json({
+            error: 'Informe o motivo da devolução ao Comercial (mínimo 5 caracteres).',
+            code: 'MISSING_RETURN_REASON',
+          });
+          return;
+        }
+        const emViagem = ['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO'].includes(String(freight.situacaoMonitoramento || ''));
+        if (emViagem || freight.situacaoOperacional === 'CONCLUIDO' || freight.situacaoOperacional === 'CANCELADO') {
+          res.status(400).json({
+            error: 'A carga já saiu para viagem (ou o frete foi encerrado): não dá para devolver ao Comercial. Registre uma ocorrência.',
+            code: 'RETURN_NOT_ALLOWED',
+          });
+          return;
+        }
+
+        freight.devolvidoParaCorrecao = true;
+        freight.motivoDevolucao = cleanObs;
+        freight.situacaoOperacional = 'DEVOLVIDO_CORRECAO';
+        freight.situacaoMonitoramento = 'NAO_LIBERADO';
+        freight.situacaoComercial = 'EM_NEGOCIACAO';
+        freight.updatedAtIso = sp.iso;
+        freight.updatedAtFormatted = sp.formatted;
+        freight.revision += 1;
+
+        appendHistoryEntry(sub, {
+          actorId: user.id,
+          actorName: user.name,
+          actorSector: 'Monitoramento',
+          eventType: 'DEVOLUCAO_COMERCIAL',
+          summary: `Frete devolvido ao Comercial pelo Monitoramento (${user.name}) para correção.`,
+          reason: cleanObs,
+        });
+
+        persistFreightAndSubDoc(freight, sub);
+
+        const comercialId = freight.comercialResponsavelId || freight.autorId;
+        for (const recipientId of new Set([comercialId, freight.expedicaoResponsavelId].filter(Boolean) as string[])) {
+          pushFreightNotification({
+            recipientId,
+            title: `Frete ${freight.protocol} devolvido pelo Monitoramento`,
+            subtitle: `Devolvido ao Comercial por ${user.name}. Motivo: ${cleanObs}`,
+            dotColor: 'red',
+            targetSection: recipientId === comercialId ? 'fretes_comercial' : 'fretes_expedicao',
+            targetId: freight.id,
+            dedupeKey: `mon-ret-com:${freight.id}:${freight.revision}:${recipientId}`,
           });
         }
 

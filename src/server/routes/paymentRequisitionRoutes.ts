@@ -8,7 +8,8 @@ import path from 'node:path';
 import type { RouteContext } from './routeContext.ts';
 import type { AuthenticatedRequest } from '../serverTypes.ts';
 import type { Employee } from '../../types/index.ts';
-import { canConfirmFreightPayment } from '../../lib/permissions.ts';
+import { canConfirmFreightPayment, canCreatePaymentRequisition } from '../../lib/permissions.ts';
+import { carrierGroupCanonical } from './carrierGroupsRoutes.ts';
 import { resolveDataRoot } from '../dataRoot.ts';
 import { pushPortalNotification } from '../unifiedFreightEngine.ts';
 import {
@@ -82,6 +83,8 @@ export interface PaymentRequisition {
     codigoAutenticacao: string;
   };
   motivo?: string;
+  /** Empresa do grupo que paga (RODOVAR, VL, RCK ou filial cadastrada na Administração) */
+  empresa?: string;
   historico: { atIso: string; byName: string; acao: string; nota?: string }[];
 }
 
@@ -265,6 +268,15 @@ export function registerPaymentRequisitionRoutes(app: Express, ctx: RouteContext
   app.post('/api/requisicoes-pagamento', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
     const user = req.sessionUser!;
     const body = req.body || {};
+    if (!canCreatePaymentRequisition(user)) {
+      res.status(403).json({ error: 'O Comercial e a Expedição não registram requisições de pagamento. Peça ao Monitoramento ou ao Financeiro.', code: 'REQUISITION_NOT_ALLOWED' });
+      return;
+    }
+    const empresa = carrierGroupCanonical(body.empresa);
+    if (!empresa) {
+      res.status(400).json({ error: 'Escolha a empresa (RODOVAR, VL, RCK ou outra filial cadastrada).' });
+      return;
+    }
     const tipo = String(body.tipo || '').toUpperCase() as PaymentRequisitionType;
     if (!PAYMENT_REQUISITION_TYPES.includes(tipo)) {
       res.status(400).json({ error: 'Escolha o tipo de pagamento.' });
@@ -312,6 +324,7 @@ export function registerPaymentRequisitionRoutes(app: Express, ctx: RouteContext
     const item: PaymentRequisition = {
       id: `preq-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       numero: nextNumber(),
+      empresa,
       tipo,
       titulo: cleanText(body.titulo, 120) || tipo,
       descricao,
@@ -479,7 +492,7 @@ export function registerPaymentRequisitionRoutes(app: Express, ctx: RouteContext
       const subtitle =
         item.status === 'PAGA'
           ? `${formatBrl(item.pagamento!.valorPagoCentavos)} pago a ${item.beneficiario.nome}. Comprovante disponível.`
-          : item.motivo || `Status: ${STATUS_LABEL[item.status]}`;
+          : item.motivo || `Situação: ${STATUS_LABEL[item.status]}`;
       notifyRequester(item, `Requisição ${item.numero}: ${STATUS_LABEL[item.status]}`, subtitle, item.status === 'PAGA' ? 'blue' : item.status === 'EM_ANALISE' ? 'yellow' : 'red');
     } else if (acao === 'reenviar') {
       for (const p of processors()) {

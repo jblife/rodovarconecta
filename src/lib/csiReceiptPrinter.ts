@@ -328,7 +328,7 @@ export function printRequestCsiReceipt(req: InternalRequest, currentUser?: Emplo
         <div class="info-value">${escapeHtml(req.subject)}</div>
       </div>
       <div class="info-card">
-        <div class="info-label">Status Atual da Solicitação</div>
+        <div class="info-label">Situação Atual da Solicitação</div>
         <div>
           <span class="badge" style="background: ${statusStyle.bg}; color: ${statusStyle.text}; border-color: ${statusStyle.border};">
             ● ${escapeHtml(req.status)}

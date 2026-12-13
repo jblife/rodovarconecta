@@ -135,7 +135,7 @@ export function DriverPhoto({
               onClick={() => void remove()}
               title="Remover foto"
               aria-label="Remover foto do motorista"
-              className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-red-600 flex items-center justify-center shadow border border-slate-200 opacity-0 group-hover:opacity-100 focus:opacity-100 transition cursor-pointer"
+              className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-white text-red-600 flex items-center justify-center shadow border border-slate-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>

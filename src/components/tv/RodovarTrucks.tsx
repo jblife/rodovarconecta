@@ -1,13 +1,13 @@
 import React from 'react';
+import { carrierLogoForArt, type ArtLogo } from '../../lib/carrierLogos';
 
 /**
- * Caminhões RODOVAR em vista lateral (SVG), com a logo oficial (o "O" cortado) no baú.
+ * Caminhões em vista lateral (SVG), com a logo da transportadora do frete no baú (RODOVAR, VL, RCK ou grupo cadastrado).
  * Tipos: baú, sider (cortina), tanque, graneleiro, refrigerado e truck (toco).
  */
 export type TruckKind = 'bau' | 'sider' | 'tanque' | 'graneleiro' | 'frigorifico' | 'toco';
 export const TRUCK_KINDS: TruckKind[] = ['bau', 'sider', 'tanque', 'graneleiro', 'frigorifico', 'toco'];
 
-const LOGO = '/assets/aistudio/RODOVAR-LOGO-recortado.png';
 const CAB_COLORS = [
   { body: '#f5b800', dark: '#c48f00', light: '#ffd84d' }, // amarelo RODOVAR
   { body: '#1f2937', dark: '#0b1220', light: '#374151' }, // grafite
@@ -67,13 +67,37 @@ function Cab({ x, color, night }: { x: number; color: (typeof CAB_COLORS)[number
 }
 
 const FlipCtx = React.createContext(false);
+const BrandCtx = React.createContext<ArtLogo>(carrierLogoForArt('RODOVAR'));
 function LogoPanel({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
   const flipped = React.useContext(FlipCtx);
-  const lw = Math.min(w * 0.78, h * 6.2);
-  const lh = lw / 6.9;
+  const brand = React.useContext(BrandCtx);
   const cx = x + w / 2;
   // Caminhão virado para a esquerda: a logo é desvirada para continuar legível
-  return <image href={LOGO} x={x + (w - lw) / 2} y={y + (h - lh) / 2} width={lw} height={lh} preserveAspectRatio="xMidYMid meet" transform={flipped ? `translate(${cx * 2} 0) scale(-1 1)` : undefined} />;
+  const unflip = flipped ? `translate(${cx * 2} 0) scale(-1 1)` : undefined;
+  if (!brand.url) {
+    return (
+      <text x={cx} y={y + h / 2} transform={unflip} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(h * 0.62, (w * 0.8) / Math.max(3, brand.sigla.length * 0.62))} fontWeight={900} fill="#10151c" fontFamily="Inter, Arial, sans-serif">
+        {brand.sigla}
+      </text>
+    );
+  }
+  // Logo mais "quadrada" (RCK, VL) ganha mais altura para ficar do mesmo peso visual da RODOVAR
+  const ratio = brand.crop ? brand.crop.cw / brand.crop.ch : 3;
+  const lw = w * 0.8;
+  const lh = h * (ratio < 4 ? 1.35 : 0.86);
+  const lx = x + (w - lw) / 2;
+  const ly = y + (h - lh) / 2;
+  if (brand.crop) {
+    const c = brand.crop;
+    return (
+      <g transform={unflip}>
+        <svg x={lx} y={ly} width={lw} height={lh} viewBox={`${c.x} ${c.y} ${c.cw} ${c.ch}`} preserveAspectRatio="xMidYMid meet">
+          <image href={brand.url} x={0} y={0} width={c.w} height={c.h} />
+        </svg>
+      </g>
+    );
+  }
+  return <image href={brand.url} x={lx} y={ly} width={lw} height={lh} preserveAspectRatio="xMidYMid meet" transform={unflip} />;
 }
 
 function Trailer({ kind, night }: { kind: TruckKind; night: boolean }) {
@@ -134,7 +158,8 @@ function Trailer({ kind, night }: { kind: TruckKind; night: boolean }) {
   return box;
 }
 
-export function RodovarTruck({ kind, colorIndex = 0, night = false, facing = 'right' }: { kind: TruckKind; colorIndex?: number; night?: boolean; facing?: 'left' | 'right' }) {
+export function RodovarTruck({ kind, colorIndex = 0, night = false, facing = 'right', brand }: { kind: TruckKind; colorIndex?: number; night?: boolean; facing?: 'left' | 'right'; brand?: string }) {
+  const logo = React.useMemo(() => carrierLogoForArt(brand), [brand]);
   const color = CAB_COLORS[colorIndex % CAB_COLORS.length];
   const isToco = kind === 'toco';
   const width = isToco ? 250 : 340;
@@ -168,6 +193,7 @@ export function RodovarTruck({ kind, colorIndex = 0, night = false, facing = 'ri
         </linearGradient>
       </defs>
       <ellipse cx={width / 2} cy="106" rx={width / 2 - 8} ry="5" fill="#000" opacity=".35" />
+      <BrandCtx.Provider value={logo}>
       <FlipCtx.Provider value={facing === 'left'}>
       <g transform={facing === 'left' ? `translate(${width} 0) scale(-1 1)` : undefined}>
       {isToco ? (
@@ -195,6 +221,7 @@ export function RodovarTruck({ kind, colorIndex = 0, night = false, facing = 'ri
       )}
       </g>
       </FlipCtx.Provider>
+      </BrandCtx.Provider>
     </svg>
   );
 }

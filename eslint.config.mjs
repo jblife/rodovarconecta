@@ -14,6 +14,7 @@ export default [
         URL: 'readonly',
         URLSearchParams: 'readonly',
         fetch: 'readonly',
+        AbortController: 'readonly',
         Response: 'readonly',
         Request: 'readonly',
         FormData: 'readonly',

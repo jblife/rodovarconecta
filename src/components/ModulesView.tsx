@@ -1135,7 +1135,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
     const BOM = '\uFEFF';
     let csv =
       BOM +
-      'Codigo POP;Titulo do Documento;Categoria;Versao Homologada;Formato;Tamanho;Ultima Atualizacao;Status Ciencia Colaborador;Data Hora Assinatura\n';
+      'Codigo POP;Titulo do Documento;Categoria;Versao Homologada;Formato;Tamanho;Ultima Atualizacao;Situacao Ciencia Colaborador;Data Hora Assinatura\n';
 
     documents.forEach((docItem) => {
       const signedAt = acknowledgedDocIds[docItem.id];
@@ -1160,7 +1160,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
     const BOM = '\uFEFF';
     let csv =
       BOM +
-      'Matricula;Nome Completo;Cargo;Departamento;Unidade / Base;Telefone Corporativo;E-mail Corporativo;Nivel de Acesso;Status\n';
+      'Matricula;Nome Completo;Cargo;Departamento;Unidade / Base;Telefone Corporativo;E-mail Corporativo;Nivel de Acesso;Situacao\n';
 
     listToExport.forEach((emp) => {
       csv += `RDV-${emp.id.toUpperCase()};"${emp.name}";"${emp.roleTitle}";"${emp.department}";"${emp.location}";"${emp.phoneExt || emp.phone || '71 9 9920-2476'}";${emp.email};${emp.role};${
@@ -1184,7 +1184,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
     const BOM = '\uFEFF';
     let csv =
       BOM +
-      'Codigo Comunicado;Titulo do Comunicado;Matricula;Colaborador;Cargo;Departamento;Status de Ciencia;Data Hora Confirmacao;Hash Recibo Oficial\n';
+      'Codigo Comunicado;Titulo do Comunicado;Matricula;Colaborador;Cargo;Departamento;Situacao de Ciencia;Data Hora Confirmacao;Hash Recibo Oficial\n';
 
     employees.forEach((emp) => {
       const receipt = ann.readReceipts.find((r) => r.userId === emp.id);
@@ -2606,7 +2606,7 @@ const ModulesViewContent: React.FC<ModulesViewProps> = ({
                     <th className="py-2 px-3">Colaboradores</th>
                     <th className="py-2 px-3">Leitura Confirmada</th>
                     <th className="py-2 px-3">Chamados (Prazo 48h)</th>
-                    <th className="py-2 pl-3 text-right">Status Operacional</th>
+                    <th className="py-2 pl-3 text-right">Situação Operacional</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">

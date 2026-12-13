@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  CloudUpload, Download, ShieldCheck, RotateCcw, Trash2, RefreshCw, Loader2, CheckCircle2, AlertTriangle, Clock, HardDrive, Upload, X,
+  CloudUpload, Download, ShieldCheck, RotateCcw, Zap, Layers, Replace, Trash2, RefreshCw, Loader2, CheckCircle2, AlertTriangle, Clock, HardDrive, Upload, X,
 } from 'lucide-react';
 import { getAuthHeaders } from '../lib/serverApi';
 import './AdminBackupsPanel.css';
@@ -25,8 +25,10 @@ interface BackupsResponse {
   lastAutoIso: string | null;
   lastDownloadIso?: string | null;
   lastAutoError?: { atIso: string; message: string } | null;
+  offsite?: { configured: boolean; lastIso: string | null; lastError: { atIso: string; message: string } | null };
   schedule: { enabled: boolean; hour: number; keep: number; lockedByEnv?: boolean };
-  pendingRestore: { backupId: string; fileName: string; requestedAtIso: string; requestedBy: string; safetyBackupId: string } | null;
+  pendingRestore: { backupId: string; fileName: string; requestedAtIso: string; requestedBy: string; safetyBackupId: string; modo?: 'mesclar' | 'substituir' } | null;
+  restaurarAgoraDisponivel?: boolean;
   lastRestore: { fileName: string; ok: boolean; message: string; appliedAtIso: string } | null;
   folder: string;
   current: { fileCount: number; dataBytes: number; counts: Record<string, number> };
@@ -54,17 +56,30 @@ function fmtDate(iso?: string | null): string {
 
 /** Avalia se os dados estão protegidos: backup recente, verificado e com cópia fora do servidor. */
 export function assessBackupHealth(
-  s: Pick<BackupsResponse, 'entries' | 'lastDownloadIso' | 'lastAutoError' | 'schedule'>,
+  s: Pick<BackupsResponse, 'entries' | 'lastDownloadIso' | 'lastAutoError' | 'schedule'> & Partial<Pick<BackupsResponse, 'offsite'>>,
   now = Date.now()
 ): { level: 'ok' | 'atencao' | 'risco'; items: { ok: boolean; text: string }[] } {
   const latest = s.entries[0];
   const hours = latest ? (now - Date.parse(latest.createdAtIso)) / 3_600_000 : Infinity;
   const lastDl = s.lastDownloadIso ? (now - Date.parse(s.lastDownloadIso)) / 86_400_000 : Infinity;
+  const lastOff = s.offsite?.lastIso ? (now - Date.parse(s.offsite.lastIso)) / 86_400_000 : Infinity;
+  // Fora do servidor: vale a cópia automática na pasta de segurança OU a cópia baixada por um administrador
+  const foraOk = lastOff <= 2 || lastDl <= 7;
   const items = [
     { ok: hours <= 26, text: latest ? `Último backup há ${hours < 1 ? 'menos de 1 hora' : `${Math.floor(hours)} h`}` : 'Nenhum backup criado ainda' },
     { ok: Boolean(latest?.verifiedOk), text: latest?.verifiedAtIso ? (latest.verifiedOk ? 'Último backup conferido (íntegro)' : 'Último backup com problemas na conferência') : 'Último backup ainda não conferido' },
     { ok: s.schedule.enabled, text: s.schedule.enabled ? `Automático ligado (todo dia às ${String(s.schedule.hour).padStart(2, '0')}:00)` : 'Backup automático desligado' },
-    { ok: lastDl <= 7, text: Number.isFinite(lastDl) ? `Cópia baixada para fora do servidor há ${Math.floor(lastDl)} dia(s)` : 'Nenhuma cópia baixada para fora do servidor' },
+    {
+      ok: foraOk,
+      text: s.offsite?.configured
+        ? Number.isFinite(lastOff)
+          ? `Cópia automática na pasta de segurança há ${Math.floor(lastOff)} dia(s)`
+          : 'Pasta de segurança configurada, aguardando a primeira cópia'
+        : Number.isFinite(lastDl)
+          ? `Cópia baixada para fora do servidor há ${Math.floor(lastDl)} dia(s)`
+          : 'Nenhuma cópia fora do servidor (configure RODOVAR_BACKUP_COPY_DIR ou baixe um backup)',
+    },
+    ...(s.offsite?.lastError ? [{ ok: false, text: s.offsite.lastError.message }] : []),
     ...(s.lastAutoError ? [{ ok: false, text: `Falha no automático em ${fmtDate(s.lastAutoError.atIso)}: ${s.lastAutoError.message}` }] : []),
   ];
   const fails = items.filter((i) => !i.ok).length;
@@ -87,6 +102,7 @@ export function AdminBackupsPanel() {
   const [message, setMessage] = useState<{ tone: 'ok' | 'erro'; text: string } | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
   const [confirmText, setConfirmText] = useState('');
+  const [restoreMode, setRestoreMode] = useState<'mesclar' | 'substituir'>('mesclar');
   const [deleteTarget, setDeleteTarget] = useState<BackupEntry | null>(null);
   const [note, setNote] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -176,14 +192,34 @@ export function AdminBackupsPanel() {
       return `Arquivo importado e verificado (${data.entry.fileCount} arquivos). Agora você pode restaurá-lo.`;
     });
 
-  const confirmRestore = () => {
+  const waitForServer = async () => {
+    // O servidor fecha, aplica a restauração antes de carregar os dados e volta sozinho
+    await new Promise((r) => setTimeout(r, 4000));
+    for (let i = 0; i < 60; i++) {
+      try {
+        const r = await fetch('/api/health', { cache: 'no-store' });
+        if (r.ok) return true;
+      } catch {
+        /* ainda reiniciando */
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return false;
+  };
+
+  const confirmRestore = (agora: boolean) => {
     if (!restoreTarget) return;
     const target = restoreTarget;
+    const modo = restoreMode;
     void run(`restore-${target.id}`, async () => {
-      await api(`/api/admin/backups/${target.id}/restaurar`, { method: 'POST', body: JSON.stringify({ confirmacao: confirmText }) });
+      await api(`/api/admin/backups/${target.id}/restaurar`, { method: 'POST', body: JSON.stringify({ confirmacao: confirmText, modo, agora }) });
       setRestoreTarget(null);
       setConfirmText('');
-      return 'Restauração agendada. Reinicie o servidor para aplicar (um backup de segurança do estado atual já foi criado).';
+      if (!agora) return 'Restauração agendada. Ela será aplicada no próximo início do servidor (um backup de segurança do estado atual já foi criado).';
+      setMessage({ tone: 'ok', text: 'Restaurando agora… o servidor está reiniciando. Aguarde, leva poucos segundos.' });
+      const voltou = await waitForServer();
+      if (!voltou) throw new Error('O servidor ainda não voltou. Aguarde um pouco e atualize a página (F5).');
+      return 'Restauração concluída e servidor de volta. Veja o resultado no aviso "Última restauração".';
     });
   };
 
@@ -225,7 +261,7 @@ export function AdminBackupsPanel() {
         <div className="abk-pending" role="alert">
           <RotateCcw size={20} />
           <div>
-            <strong>Restauração agendada: {state.pendingRestore.fileName}</strong>
+            <strong>Restauração agendada ({state.pendingRestore.modo === 'substituir' ? 'substituir tudo' : 'só o que falta'}): {state.pendingRestore.fileName}</strong>
             <p>
               Será aplicada no próximo início do servidor. No computador local, feche a janela do servidor e abra o
               <b> iniciar-local</b> de novo. Pedido por {state.pendingRestore.requestedBy} em {fmtDate(state.pendingRestore.requestedAtIso)}.
@@ -326,7 +362,7 @@ export function AdminBackupsPanel() {
           <div>
             <small>Dados atuais</small>
             <strong>{fmtBytes(state.current.dataBytes)} · {state.current.fileCount} arquivos</strong>
-            <p>{c.usuarios ?? 0} usuários · {c.fretes ?? 0} fretes · {c.pagamentos ?? 0} pagamentos · {c.requisicoes ?? 0} requisições · {c.anexos ?? 0} anexos</p>
+            <p>{c.usuarios ?? 0} usuários · {c.fretes ?? 0} fretes · {c.pagamentos ?? 0} pagamentos · {c.requisicoes ?? 0} requisições · {c.anexos ?? 0} anexos · {c.imagensDocumentos ?? 0} imagens e documentos</p>
           </div>
         </article>
         <article>
@@ -397,7 +433,7 @@ export function AdminBackupsPanel() {
                     <button type="button" title="Baixar" aria-label="Baixar" disabled={!!busy} onClick={() => void download(e)}>
                       {busy === `dl-${e.id}` ? <Loader2 className="abk-spin" size={15} /> : <Download size={15} />}
                     </button>
-                    <button type="button" title="Restaurar" aria-label="Restaurar" disabled={!!busy || !!state.pendingRestore} onClick={() => { setRestoreTarget(e); setConfirmText(''); }}>
+                    <button type="button" title="Restaurar" aria-label="Restaurar" disabled={!!busy || !!state.pendingRestore} onClick={() => { setRestoreTarget(e); setConfirmText(''); setRestoreMode('mesclar'); }}>
                       <RotateCcw size={15} />
                     </button>
                     <button type="button" title="Excluir" aria-label="Excluir" className="abk-danger" disabled={!!busy} onClick={() => setDeleteTarget(e)}>
@@ -412,7 +448,7 @@ export function AdminBackupsPanel() {
       </div>
 
       <p className="abk-note">
-        O backup inclui todos os dados do portal (usuários, fretes, pagamentos, comprovantes, anexos, mural, agenda, solicitações,
+        O backup inclui todos os dados do portal e as imagens e documentos enviados — compactados (.tar.gz) e conferidos arquivo por arquivo (usuários, fretes, pagamentos, comprovantes, anexos, fotos de motoristas e de perfil, PDFs, mural, agenda, solicitações,
         frota, mensagens e RH). Não inclui o segredo de sessão nem a chave de criptografia do RH: guarde a chave
         <code> data/rh-external/encryption.key </code> (ou a variável RODOVAR_RH_ENCRYPTION_KEY) em local seguro, separada do backup.
         Para proteger contra perda do servidor, baixe um backup periodicamente e guarde fora dele.
@@ -424,13 +460,30 @@ export function AdminBackupsPanel() {
           <div className="abk-modal">
             <h3><RotateCcw size={18} /> Restaurar backup</h3>
             <p>
-              Os dados atuais serão substituídos pelos do backup de <b>{fmtDate(restoreTarget.createdAtIso)}</b>
-              {' '}({restoreTarget.counts?.usuarios ?? 0} usuários, {restoreTarget.counts?.fretes ?? 0} fretes).
+              Backup de <b>{fmtDate(restoreTarget.createdAtIso)}</b> ({restoreTarget.counts?.usuarios ?? 0} usuários,{' '}
+              {restoreTarget.counts?.fretes ?? 0} fretes). Como restaurar?
             </p>
+            <div className="abk-mode" role="radiogroup" aria-label="Modo de restauração">
+              <label className={`abk-mode-opt ${restoreMode === 'mesclar' ? 'is-on' : ''}`}>
+                <input type="radio" name="abk-modo" checked={restoreMode === 'mesclar'} onChange={() => setRestoreMode('mesclar')} />
+                <span className="abk-mode-ico"><Layers size={18} /></span>
+                <span>
+                  <b>Só o que falta (recomendado)</b>
+                  <small>Traz do backup apenas arquivos e registros que não existem hoje. O que for igual é ignorado e nada é sobrescrito: não cria duplicidade.</small>
+                </span>
+              </label>
+              <label className={`abk-mode-opt is-danger ${restoreMode === 'substituir' ? 'is-on' : ''}`}>
+                <input type="radio" name="abk-modo" checked={restoreMode === 'substituir'} onChange={() => setRestoreMode('substituir')} />
+                <span className="abk-mode-ico"><Replace size={18} /></span>
+                <span>
+                  <b>Substituir tudo</b>
+                  <small>Os dados atuais são trocados pelos do backup. O que foi lançado depois dele fica só no backup de segurança.</small>
+                </span>
+              </label>
+            </div>
             <ul>
               <li>Antes, o sistema cria um backup de segurança do estado atual.</li>
-              <li>A troca acontece no próximo início do servidor; até lá nada muda.</li>
-              <li>Tudo que for lançado entre agora e o reinício ficará só no backup de segurança.</li>
+              <li><b>Restaurar agora</b>: o servidor reinicia sozinho em poucos segundos e quem estiver usando pode ver uma breve queda de conexão.</li>
             </ul>
             <label>
               Digite <b>RESTAURAR</b> para confirmar
@@ -438,9 +491,14 @@ export function AdminBackupsPanel() {
             </label>
             <div className="abk-modal-actions">
               <button type="button" className="abk-btn" onClick={() => setRestoreTarget(null)}>Cancelar</button>
-              <button type="button" className="abk-btn abk-btn--danger" disabled={confirmText.trim().toUpperCase() !== 'RESTAURAR' || !!busy} onClick={confirmRestore}>
-                {busy?.startsWith('restore') ? <Loader2 className="abk-spin" size={16} /> : <RotateCcw size={16} />} Agendar restauração
+              <button type="button" className="abk-btn" disabled={confirmText.trim().toUpperCase() !== 'RESTAURAR' || !!busy} onClick={() => confirmRestore(false)}>
+                <Clock size={16} /> Agendar
               </button>
+              {state.restaurarAgoraDisponivel && (
+                <button type="button" className="abk-btn abk-btn--primary" disabled={confirmText.trim().toUpperCase() !== 'RESTAURAR' || !!busy} onClick={() => confirmRestore(true)}>
+                  {busy?.startsWith('restore') ? <Loader2 className="abk-spin" size={16} /> : <Zap size={16} />} Restaurar agora
+                </button>
+              )}
             </div>
           </div>
         </div>

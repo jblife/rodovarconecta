@@ -8,7 +8,9 @@ import { CarrierBrandLogo } from '../lib/carrierLogos';
 import { RodovarLogo } from './RodovarLogo';
 import './TvBoardView.css';
 import { boardStatus, type Tone } from '../lib/tvBoardStatus';
-import { FLEET_PER_LANE, RoadScene, useSceneClock, type SceneFleetTruck, type SceneYardVehicle } from './tv/RoadScene';
+import { FLEET_PER_LANE, RoadScene, useSceneClock, type SceneArrival, type SceneDockVehicle, type SceneFleetTruck, type SceneYardVehicle } from './tv/RoadScene';
+import { ARRIVAL_MS, DOCK_LEAVE_MS, stageTransitions, vehicleStage, type VehicleStage } from '../lib/tvVehicleStage';
+import { subscribeRealtime } from '../lib/realtimeEvents';
 import { skyAt } from '../lib/tvScene';
 import { normalizePlate, type WorkshopItem, type WorkshopStatus } from '../lib/tvWorkshop';
 
@@ -133,6 +135,7 @@ export function TvBoardView() {
   const [selectedId, setSelectedId] = useState('');
   const [oficina, setOficina] = useState<WorkshopItem[]>([]);
   const [patio, setPatio] = useState<SceneYardVehicle[]>([]);
+  const [frotaNaRua, setFrotaNaRua] = useState(0);
   const [vehBusy, setVehBusy] = useState(false);
   const [vehError, setVehError] = useState('');
   const closeTimer = useRef<number | null>(null);
@@ -181,6 +184,7 @@ export function TvBoardView() {
       setRows(list);
       setOficina(Array.isArray(j.oficina) ? j.oficina : []);
       setPatio(Array.isArray(j.patio) ? j.patio : []);
+      setFrotaNaRua(Number(j.frotaNaRua) || 0);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao atualizar.');
     }
@@ -208,9 +212,12 @@ export function TvBoardView() {
     const clock = window.setInterval(() => setNow(new Date()), 1000);
     const onChange = () => void load();
     window.addEventListener(FREIGHTS_UPDATED_EVENT, onChange);
+    // Tempo real: o Monitoramento mudou um status (ou criou/excluiu um frete) → a cena muda na hora
+    const offFlow = subscribeRealtime('fluxo', onChange);
     const onFs = () => setFullscreen(document.fullscreenElement === rootRef.current);
     document.addEventListener('fullscreenchange', onFs);
     return () => {
+      offFlow();
       window.clearInterval(poll);
       window.clearInterval(clock);
       window.removeEventListener(FREIGHTS_UPDATED_EVENT, onChange);
@@ -314,14 +321,61 @@ export function TvBoardView() {
 
   // Um caminhão na estrada para cada frete ativo (entra quando o frete é criado, sai quando é excluído,
   // entregue ou vai para a oficina). Faixa da frente: em viagem; faixa do fundo: coleta e preparação.
+  // Faixa do fundo: indo coletar / preparação. Ponto de coleta: carregando ou esperando o CT-e.
+  // Faixa da frente: em viagem. Entregue: para na estrada e some.
+  const stages = useMemo(() => new Map<string, VehicleStage>(decorated.map((r) => [r.id, vehicleStage(r, r.st.tone)])), [decorated]);
+  const prevStages = useRef<Map<string, VehicleStage>>(new Map());
+  const [leaving, setLeaving] = useState<Map<string, SceneDockVehicle>>(new Map());
+  const [arrivals, setArrivals] = useState<SceneArrival[]>([]);
+  useEffect(() => {
+    const { leftDock, arrived } = stageTransitions(prevStages.current, stages);
+    const before = prevStages.current;
+    prevStages.current = stages;
+    const byId = new Map(decorated.map((r) => [r.id, r]));
+    if (leftDock.length) {
+      setLeaving((m) => {
+        const next = new Map(m);
+        for (const id of leftDock) {
+          const r = byId.get(id);
+          if (r) next.set(id, { key: id, protocol: r.protocol, cliente: r.cliente, stage: before.get(id) === 'carregado' ? 'carregado' : 'coletando', leaving: true, kindIndex: hashIndex(id), brand: r.empresaMarca || 'RODOVAR' });
+        }
+        return next;
+      });
+      window.setTimeout(() => setLeaving((m) => {
+        const next = new Map(m);
+        leftDock.forEach((id) => next.delete(id));
+        return next;
+      }), DOCK_LEAVE_MS);
+    }
+    if (arrived.length) {
+      const items = arrived.map((id) => byId.get(id)).filter(Boolean).map((r) => ({ key: r!.id, protocol: r!.protocol, kindIndex: hashIndex(r!.id), brand: r!.empresaMarca || 'RODOVAR' }));
+      setArrivals((a) => [...a.filter((x) => !arrived.includes(x.key)), ...items].slice(-3));
+      window.setTimeout(() => setArrivals((a) => a.filter((x) => !arrived.includes(x.key))), ARRIVAL_MS);
+    }
+  }, [stages, decorated]);
+  const dock = useMemo<SceneDockVehicle[]>(() => {
+    const here = decorated
+      .filter((r) => !leaving.has(r.id))
+      .filter((r) => stages.get(r.id) === 'coletando' || stages.get(r.id) === 'carregado')
+      .map((r) => ({ key: r.id, protocol: r.protocol, cliente: r.cliente, stage: stages.get(r.id) as 'coletando' | 'carregado', kindIndex: hashIndex(r.id), brand: r.empresaMarca || 'RODOVAR', alert: r.st.tone === 'alert' }));
+    // Ordem na vaga: saindo (animação de saída), carregando (equipe trabalhando), carregado esperando CT-e
+    here.sort((a, b) => Number(b.stage === 'coletando') - Number(a.stage === 'coletando'));
+    return [...leaving.values(), ...here];
+  }, [decorated, stages, leaving]);
   const fleetAll = useMemo<SceneFleetTruck[]>(
     () =>
       decorated
-        .filter((r) => r.st.tone !== 'done' && !r.veiculoStatus)
-        .map((r) => ({ id: r.id, protocol: r.protocol, tone: r.st.tone, lane: r.st.tone === 'route' || r.st.tone === 'alert' ? ('near' as const) : ('far' as const), kindIndex: hashIndex(r.id) })),
-    [decorated]
+        .filter((r) => (stages.get(r.id) === 'indo' || stages.get(r.id) === 'viagem') && !leaving.has(r.id))
+        .map((r) => ({ id: r.id, protocol: r.protocol, tone: r.st.tone, lane: stages.get(r.id) === 'viagem' ? ('near' as const) : ('far' as const), kindIndex: hashIndex(r.id), brand: r.empresaMarca || 'RODOVAR' })),
+    [decorated, stages, leaving]
   );
   const fleet = useMemo(() => fleetAll.filter((t) => t.id !== selectedId), [fleetAll, selectedId]);
+  const dockCount = dock.filter((d) => !d.leaving).length;
+  // Veículo na oficina leva a logo da transportadora do frete dele
+  const oficinaComMarca = useMemo(
+    () => oficina.map((o) => ({ ...o, brand: decorated.find((r) => r.protocol === o.protocol)?.empresaMarca || 'RODOVAR' })),
+    [oficina, decorated]
+  );
   const fleetHidden = Math.max(0, fleetAll.filter((t) => t.lane === 'near').length - FLEET_PER_LANE) + Math.max(0, fleetAll.filter((t) => t.lane === 'far').length - FLEET_PER_LANE);
 
   // Distância REAL pela estrada do frete escolhido (OpenStreetMap)
@@ -377,12 +431,16 @@ export function TvBoardView() {
         <RoadScene
           minutes={sceneMinutes}
           weather={null}
-          workshop={oficina}
+          workshop={oficinaComMarca}
           yard={patio}
+          yardOnRoad={frotaNaRua}
           fleet={fleet}
+          dock={dock}
+          arrivals={arrivals}
           highlight={
-            selectedRow
-              ? { protocol: selectedRow.protocol, label: selectedRow.st.label, tone: selectedRow.st.tone, kindIndex: hashIndex(selectedRow.id), workshopKey: selectedShop?.key }
+            // Veículo no ponto de coleta já aparece lá (não roda na estrada)
+            selectedRow && stages.get(selectedRow.id) !== 'coletando' && stages.get(selectedRow.id) !== 'carregado'
+              ? { protocol: selectedRow.protocol, label: selectedRow.st.label, tone: selectedRow.st.tone, kindIndex: hashIndex(selectedRow.id), workshopKey: selectedShop?.key, brand: selectedRow.empresaMarca || 'RODOVAR' }
               : null
           }
         />
@@ -392,7 +450,7 @@ export function TvBoardView() {
         </div>
         {!selectedId && <div className="tvb-scene-hint">Toque em um frete para ver a entrega e o motorista</div>}
         <div className="tvb-scene-count">
-          <TruckIcon size={13} /> {fleetAll.length} na estrada · {patio.length} no pátio · {oficina.length} na oficina{fleetHidden > 0 ? ` · +${fleetHidden} fora da tela` : ''}
+          <TruckIcon size={13} /> {fleetAll.length} na estrada · {dockCount} na coleta · {patio.length} no pátio · {oficina.length} na oficina{fleetHidden > 0 ? ` · +${fleetHidden} fora da tela` : ''}
         </div>
       </div>
 
@@ -478,7 +536,7 @@ export function TvBoardView() {
           <div className="tvb-c tvb-c--date">Coleta</div>
           <div className="tvb-c tvb-c--date">Entrega</div>
           <div className="tvb-c tvb-c--driver">Motorista</div>
-          <div className="tvb-c tvb-c--status">Status</div>
+          <div className="tvb-c tvb-c--status">Situação</div>
         </div>
         <div ref={viewportRef} className="tvb-viewport" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
           {visible.length === 0 ? (

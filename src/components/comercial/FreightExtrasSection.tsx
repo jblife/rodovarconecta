@@ -64,7 +64,7 @@ export function extrasPayload(x: FreightExtrasForm) {
 }
 
 /** Campo de dinheiro (R$): guarda o texto enquanto a pessoa digita e devolve centavos. */
-export function MoneyInput({ value, onChange, placeholder = '0,00', ariaLabel, className = '' }: { value: number; onChange: (c: number) => void; placeholder?: string; ariaLabel: string; className?: string }) {
+export function MoneyInput({ value, onChange, placeholder = '0,00', ariaLabel, className = '', disabled = false }: { value: number; onChange: (c: number) => void; placeholder?: string; ariaLabel: string; className?: string; disabled?: boolean }) {
   const fmt = (c: number) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
   const [text, setText] = useState(fmt(value));
   useEffect(() => {
@@ -80,12 +80,13 @@ export function MoneyInput({ value, onChange, placeholder = '0,00', ariaLabel, c
         aria-label={ariaLabel}
         value={text}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(e) => {
           setText(e.target.value);
           onChange(parseBrlInputToCentavos(e.target.value) || 0);
         }}
         onBlur={() => setText(fmt(value))}
-        className="w-full pl-8 pr-2.5 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#080B0D] focus:outline-none focus:border-[#080B0D] focus:ring-2 focus:ring-[#FFD400]/40"
+        className={`w-full pl-8 pr-2.5 py-2 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#080B0D] focus:outline-none focus:border-[#080B0D] focus:ring-2 focus:ring-[#FFD400]/40 ${disabled ? 'opacity-50 cursor-not-allowed bg-gray-100' : ''}`}
       />
     </div>
   );
@@ -111,12 +112,12 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
-function Qty({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+function Qty({ value, onChange, label, disabled = false }: { value: number; onChange: (n: number) => void; label: string; disabled?: boolean }) {
   return (
-    <div className="inline-flex items-center rounded-xl border border-gray-300 bg-white overflow-hidden" aria-label={label}>
-      <button type="button" aria-label={`Menos ${label}`} onClick={() => onChange(Math.max(0, value - 1))} className="w-8 h-9 font-black text-gray-600 hover:bg-gray-100">−</button>
+    <div className={`inline-flex items-center rounded-xl border border-gray-300 bg-white overflow-hidden ${disabled ? 'opacity-50' : ''}`} aria-label={label}>
+      <button type="button" disabled={disabled} aria-label={`Menos ${label}`} onClick={() => onChange(Math.max(0, value - 1))} className="w-8 h-9 font-black text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed">−</button>
       <span className="w-8 text-center text-sm font-black tabular-nums">{value}</span>
-      <button type="button" aria-label={`Mais ${label}`} onClick={() => onChange(Math.min(50, value + 1))} className="w-8 h-9 font-black text-gray-600 hover:bg-gray-100">+</button>
+      <button type="button" disabled={disabled} aria-label={`Mais ${label}`} onClick={() => onChange(Math.min(50, value + 1))} className="w-8 h-9 font-black text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed">+</button>
     </div>
   );
 }
@@ -131,6 +132,7 @@ export function FreightExtrasSection({
   setColetaValor,
   valorCobradoCentavos,
   onUseSumAsTotal,
+  valoresNaRota = false,
 }: {
   extras: FreightExtrasForm;
   setExtras: (fn: (x: FreightExtrasForm) => FreightExtrasForm) => void;
@@ -142,10 +144,20 @@ export function FreightExtrasSection({
   setColetaValor?: (id: string, field: 'valorClienteCentavos' | 'valorMotoristaCentavos', c: number) => void;
   valorCobradoCentavos: number;
   onUseSumAsTotal: (centavos: number) => void;
+  /** Os valores de cada parada já são preenchidos no bloco da rota: aqui fica só o resumo. */
+  valoresNaRota?: boolean;
 }) {
   const eq = extras.equipe;
   const setEq = (patch: Partial<EquipeApoio>) => setExtras((x) => ({ ...x, equipe: { ...x.equipe, ...patch } }));
   const totalEq = totalChapas(eq) + totalAjudantes(eq);
+
+  // Chapa e ajudante só valem com "descarga por nossa conta". Mudou para outra opção: zera o que tinha.
+  useEffect(() => {
+    if (extras.cargaLivreDescarga === 'NAO') return;
+    if (!eq.chapas && !eq.ajudantes && !eq.valorChapaCentavos && !eq.valorAjudanteCentavos) return;
+    setExtras((x) => ({ ...x, equipe: { ...x.equipe, chapas: 0, ajudantes: 0, valorChapaCentavos: 0, valorAjudanteCentavos: 0 } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extras.cargaLivreDescarga]);
   const multi = entregas.length > 0 || coletas.length > 0;
   const paradas = entregas.length + coletas.length + 1;
   const porEntrega = multi && extras.valoresEntregaModo === 'POR_ENTREGA';
@@ -178,28 +190,37 @@ export function FreightExtrasSection({
         />
       </div>
 
+      {/* Chapa e ajudante só fazem sentido quando a descarga é por nossa conta. */}
+      {extras.cargaLivreDescarga !== 'NAO' && (
+        <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-900">
+          {extras.cargaLivreDescarga === 'SIM'
+            ? 'Carga livre de descarga: o cliente descarrega, sem custo de chapa ou ajudante.'
+            : 'Escolha acima se a descarga é por nossa conta para liberar chapa e ajudante.'}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {([
           { k: 'chapas', v: 'valorChapaCentavos', t: 'Chapas', icon: HandCoins, total: totalChapas(eq) },
           { k: 'ajudantes', v: 'valorAjudanteCentavos', t: 'Ajudantes', icon: Users, total: totalAjudantes(eq) },
         ] as const).map((row) => {
           const Icon = row.icon;
+          const descargaPorConta = extras.cargaLivreDescarga === 'NAO';
           return (
-            <div key={row.k} className="rounded-xl border border-gray-200 bg-white p-3">
+            <div key={row.k} className={`rounded-xl border border-gray-200 bg-white p-3 ${descargaPorConta ? '' : 'opacity-60'}`}>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#080B0D]"><Icon className="w-4 h-4 text-amber-600" /> {row.t}</span>
                 <span className="text-[11px] font-bold text-gray-500">Total <b className="text-[#080B0D] tabular-nums">{brl(row.total)}</b></span>
               </div>
               <div className="flex items-center gap-2">
-                <Qty label={row.t} value={eq[row.k]} onChange={(n) => setEq({ [row.k]: n } as any)} />
+                <Qty label={row.t} value={eq[row.k]} onChange={(n) => setEq({ [row.k]: n } as any)} disabled={!descargaPorConta} />
                 <span className="text-[11px] text-gray-500 shrink-0">× valor de cada</span>
-                <MoneyInput className="flex-1" ariaLabel={`Valor de cada ${row.t.toLowerCase().slice(0, -1)}`} value={eq[row.v]} onChange={(c) => setEq({ [row.v]: c } as any)} />
+                <MoneyInput className="flex-1" ariaLabel={`Valor de cada ${row.t.toLowerCase().slice(0, -1)}`} value={eq[row.v]} onChange={(c) => setEq({ [row.v]: c } as any)} disabled={!descargaPorConta} />
               </div>
             </div>
           );
         })}
       </div>
-      {(eq.chapas > 0 || eq.ajudantes > 0) && (
+      {extras.cargaLivreDescarga === 'NAO' && (eq.chapas > 0 || eq.ajudantes > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-gray-200 px-3 py-2">
           <div className="flex items-center gap-2 text-[11px] font-bold text-gray-600">
             Quem paga a equipe?
@@ -217,12 +238,20 @@ export function FreightExtrasSection({
         </div>
       )}
 
-      {multi && (
+      {multi && !valoresNaRota && (
         <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-3">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-sky-700" />
             <b className="text-xs text-[#080B0D]">Valores com {paradas} paradas ({coletas.length ? `${coletas.length + 1} coletas` : '1 coleta'}, {entregas.length + 1} entregas)</b>
           </div>
+          {valoresNaRota ? (
+            <p className="rounded-lg bg-white border border-sky-200 px-3 py-2 text-[11px] font-semibold text-sky-900">
+              {porEntrega
+                ? `Valores por parada (preenchidos no bloco 2): cliente ${brl(somaCliente)} · motorista ${brl(somaMotorista)}.`
+                : 'Um valor para o frete todo. Para dar um valor próprio a cada parada, preencha os valores no bloco 2.'}
+            </p>
+          ) : (
+            <>
           <Seg
             label="Modelo de valores"
             value={extras.valoresEntregaModo}
@@ -275,6 +304,9 @@ export function FreightExtrasSection({
                 </button>
               )}
             </div>
+          )}
+
+            </>
           )}
 
           <div>

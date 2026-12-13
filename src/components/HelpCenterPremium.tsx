@@ -59,7 +59,7 @@ type FaqCategory =
   | 'Solicitações e RH'
   | 'Agenda e Privacidade'
   | 'Rastreamento e GPS'
-  | 'Reuniões e Chat';
+  | 'Reuniões e Conversas';
 
 interface FaqItem {
   id: string;
@@ -90,7 +90,7 @@ const FAQ_CATEGORIES: FaqCategory[] = [
   'Solicitações e RH',
   'Agenda e Privacidade',
   'Rastreamento e GPS',
-  'Reuniões e Chat',
+  'Reuniões e Conversas',
 ];
 
 const FAQ_ITEMS: FaqItem[] = [
@@ -103,20 +103,12 @@ const FAQ_ITEMS: FaqItem[] = [
       'Em Fretes Ativos (ou no MONITORA 2XR), toque em "GPS do motorista" no frete e envie o link pelo WhatsApp. O motorista abre o link, toca em "Permitir e ativar localização" e o caminhão aparece no mapa do frete, com velocidade e cidade, atualizando sozinho. O link precisa ser o endereço com cadeado (https): o portal já gera o certo. O cliente vê só o caminhão e a cidade no rastreio, nunca o telefone do motorista. Para parar, use "Desativar" no mesmo lugar.',
   },
   {
-    id: 'faq-gps-tela-desligada',
-    category: 'Rastreamento e GPS',
-    featured: true,
-    question: 'Como o frete continua rastreado com o celular bloqueado (como Uber, 99 e FreteBras)?',
-    answer:
-      'Pelo navegador, o celular para de enviar o GPS quando a tela apaga: é uma regra do Android e do iPhone para qualquer site. Para rastrear o tempo todo, o motorista instala o app gratuito "Traccar Client" (Android e iPhone). No "GPS do motorista" do frete há a seção "Rastrear com a tela desligada" com: os botões para instalar, o "Identificador do aparelho" e a "URL do servidor" para copiar, e o botão "Enviar estas instruções pelo WhatsApp". No app, o motorista cola os dois campos, coloca Frequência 30, liga "Serviço de rastreamento" e permite a localização "o tempo todo". Depois pode bloquear a tela e usar outros apps. Sem sinal, o app guarda as posições e envia quando o sinal volta. No painel aparece "via app" (verde) e a bateria do celular.',
-  },
-  {
     id: 'faq-gps-problemas',
     category: 'Rastreamento e GPS',
     featured: false,
     question: 'O caminhão parou de aparecer no mapa. O que conferir?',
     answer:
-      '1) Veja a hora da última posição no "GPS do motorista". 2) Pelo navegador: o motorista precisa manter a página aberta e a tela acesa; recomende o app Traccar Client. 3) Pelo app: confira se o "Serviço de rastreamento" está ligado, se a localização está como "o tempo todo" e se o app está fora da economia de bateria (Android: Configurações › Apps › Traccar Client › Bateria › Sem restrições). 4) Se o link foi desativado, gere um novo: o identificador antigo para de funcionar.',
+      '1) Veja a hora da última posição no "GPS do motorista". 2) O motorista precisa manter a página do link aberta e a tela acesa: se bloquear o celular, o envio pausa e volta quando ele abrir de novo. 3) Se o link foi desativado, gere um novo e envie de novo pelo WhatsApp.',
   },
   {
     id: 'faq-chapa-ajudantes',
@@ -140,19 +132,19 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: false,
     question: 'Como instalar o portal como aplicativo no celular?',
     answer:
-      'No celular, abra o portal pelo endereço com cadeado (https) e toque no botão "App" no topo. No Android (Chrome) confirme "Instalar"; no iPhone (Safari) toque em Compartilhar › "Adicionar à Tela de Início". O ícone RODOVAR fica na tela do celular e abre o portal em tela cheia. Para rastrear viagens com a tela desligada, o motorista usa o app Traccar Client (veja "Rastreamento e GPS").',
+      'No celular, abra o portal pelo endereço com cadeado (https) e toque no botão "App" no topo. No Android (Chrome) confirme "Instalar"; no iPhone (Safari) toque em Compartilhar › "Adicionar à Tela de Início". O ícone RODOVAR fica na tela do celular e abre o portal em tela cheia.',
   },
   {
     id: 'faq-sala-reuniao',
-    category: 'Reuniões e Chat',
+    category: 'Reuniões e Conversas',
     featured: true,
     question: 'Como fazer uma reunião por vídeo na Sala de Reunião?',
     answer:
-      'Abra "Sala de Reunião" no menu. A Diretoria e os gerentes tocam em "Nova reunião", escrevem o assunto e escolhem o tipo: Diretoria + Comercial, Diretoria + Expedição ou Geral (o portal já sugere as pessoas do setor). Marque os funcionários (até 10 pessoas com você), os fretes e os clientes que serão debatidos e toque em "Criar e chamar os participantes". Cada convidado recebe o aviso no sino e entra pelo botão "Entrar". Não há limite de tempo. Na chamada: microfone, câmera, compartilhar a tela, chat e a "Pauta" com os fretes e clientes em debate. Quem criou pode "Encerrar" para todos; "Chamar" toca o aviso de novo.',
+      'Abra "Sala de Reunião" no menu. A Diretoria e os gerentes tocam em "Nova reunião", escrevem o assunto e escolhem o tipo: Diretoria + Comercial, Diretoria + Expedição ou Geral (o portal já sugere as pessoas do setor). Marque os funcionários (até 10 pessoas com você), os fretes e os clientes que serão debatidos e toque em "Criar e chamar os participantes". Cada convidado recebe o aviso no sino e entra pelo botão "Entrar". Não há limite de tempo. Na chamada: microfone, câmera, compartilhar a tela, conversa e a "Pauta" com os fretes e clientes em debate. Quem criou pode "Encerrar" para todos; "Chamar" toca o aviso de novo.',
   },
   {
     id: 'faq-sala-reuniao-problemas',
-    category: 'Reuniões e Chat',
+    category: 'Reuniões e Conversas',
     featured: false,
     question: 'A câmera ou o microfone não funcionam na reunião. O que fazer?',
     answer:
@@ -160,9 +152,9 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: 'faq-figurinhas',
-    category: 'Reuniões e Chat',
+    category: 'Reuniões e Conversas',
     featured: false,
-    question: 'Como mandar figurinhas e emojis de transporte no chat?',
+    question: 'Como mandar figurinhas e emojis de transporte na conversa?',
     answer:
       'Em Mensagens, toque na carinha ao lado do campo de texto. Na aba "Figurinhas RODOVAR" estão as figurinhas animadas (Carga a caminho, Coletado, Entregue, Canhoto OK, Pagamento feito, Vai atrasar, Abastecendo, Chuva na estrada, Sem sinal, Fiscalização, Bom dia e o Rodovinho): um toque envia. Na aba "Emojis" ficam os emojis de estrada, carga, equipe e tempo para colocar no meio do texto.',
   },
@@ -300,7 +292,7 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: true,
     question: 'Onde acompanho fretes ativos, pagamentos e comprovantes?',
     answer:
-      'Os painéis de Comercial, Expedição, Fretes Ativos e Financeiro ficam disponíveis no menu lateral conforme o perfil do seu setor, concentrando status de viagem, documentos e comprovantes.',
+      'Os painéis de Comercial, Expedição, Fretes Ativos e Financeiro ficam disponíveis no menu lateral conforme o perfil do seu setor, concentrando a situação das viagens, documentos e comprovantes.',
   },
   {
     id: 'faq-alerta-adiantamento-6h',
@@ -348,7 +340,7 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: false,
     question: 'Como acompanhar as respostas do RH, TI ou Financeiro no meu chamado?',
     answer:
-      'Clique em "Meus chamados" aqui na Central de Ajuda para consultar o status, o prazo restante e o histórico de respostas de cada protocolo aberto por você.',
+      'Clique em "Meus chamados" aqui na Central de Ajuda para consultar a situação, o prazo restante e o histórico de respostas de cada protocolo aberto por você.',
   },
   {
     id: 'faq-manual-pops',
@@ -394,7 +386,7 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
     { q: 'Como divido o pagamento?', a: 'Somente por percentual: use os atalhos 70/30, 80/20, 50/50, 100% ou "Personalizado" e digite o % do adiantamento.' },
   ],
   fretes_ativos: [
-    { q: 'Como vejo o caminhão no mapa em tempo real?', a: 'Toque em "GPS do motorista" no frete e envie o link. Para não parar com a tela bloqueada, peça ao motorista para instalar o app Traccar Client pelo passo a passo da mesma janela.' },
+    { q: 'Como vejo o caminhão no mapa em tempo real?', a: 'Toque em "GPS do motorista" no frete e envie o link. O motorista deixa a página do link aberta durante a viagem.' },
     { q: 'Quem emite o CT-e, o MDF-e e o CIOT?', a: 'O setor Emissão de Documentos. O Monitoramento marca "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)" com as NF-e da carga; a Emissão registra os documentos e o Monitoramento é avisado para liberar a viagem.' },
     { q: 'Como acompanho uma viagem com vários fretes?', a: 'No topo de Fretes Ativos aparece o painel "Viagens consolidadas": cada viagem mostra o motorista, as paradas em ordem, quantas entregas faltam e a próxima parada. Use "Todos saíram para coleta" e "Liberar viagem · Em transporte" para avançar todos juntos; carregamento (NF-e), entrega e canhoto são feitos em cada frete, pelo botão "Abrir".' },
     { q: 'Por que não consigo marcar "Em transporte"?', a: 'A viagem só é liberada com CT-e, MDF-e e CIOT emitidos ou dispensados com motivo. Veja no frete o quadro "Emissão de documentos" com o que ainda falta.' },
@@ -402,6 +394,13 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
   ],
   roteirizacao: [
     { q: 'Como sinalizo uma operação com Munk?', a: 'No planejamento da rota, marque "Precisa de Munk" e informe data, horário, fornecedor, valor e se o pagamento é antecipado. O card da rota passa a mostrar a faixa amarela "Haverá operação Munk".' },
+  ],
+  propostas_frete: [
+    { q: 'Quem vê as minhas propostas?', a: 'Só você. A Diretoria, os gerentes e o Administrador veem as propostas de todos os vendedores.' },
+    { q: 'Para que serve o valor da mercadoria?', a: 'É a soma das notas fiscais que o cliente vai carregar. Sai no PDF como valor declarado e serve de base para o seguro. No carregamento, confira se as notas do motorista batem com esse valor.' },
+    { q: 'Posso alterar uma proposta aprovada?', a: 'Não. Use "Duplicar" para fazer uma nova versão com outro número. Rascunhos e propostas enviadas podem ser editados.' },
+    { q: 'Como transformo a proposta aprovada em frete?', a: 'Na proposta aprovada, toque em "Gerar frete". Cliente, rota, carga, veículo, valor e mercadoria já vêm preenchidos: informe só o endereço da coleta e a data. Sai um frete por veículo, direto na fila da Expedição, com o número da proposta.' },
+    { q: 'O que é o alerta vermelho de divergência da mercadoria?', a: 'Aparece quando o valor da carga informado pela Expedição ou no CT-e foge do valor da proposta (mais de 1% ou de R$ 100). O vendedor e a Expedição recebem aviso no sino. Confira com o cliente: o seguro é calculado sobre esse valor.' },
   ],
   sala_reuniao: [
     { q: 'Quem pode criar uma reunião?', a: 'Diretoria, gerentes e o Administrador (ou quem o Administrador liberar). Todos podem entrar nas reuniões para as quais foram chamados.' },
@@ -530,7 +529,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '4. Clique em "Confirmar leitura" no rodapé para gravar sua ciência com data/hora.',
           '5. Caso queira interagir, envie um comentário ou clique no ícone de curtida.',
         ],
-        expectedResult: 'Status atualizado para "Leitura registrada" e histórico de ciência salvo no servidor.',
+        expectedResult: 'Situação atualizada para "Leitura registrada" e histórico de ciência salvo no servidor.',
       },
       {
         id: 'com-2',
@@ -616,7 +615,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '2. Anexe o print da videochamada com o motorista ou registre dispensa auditada.',
           '3. Clique em "Gerar Ordem de Coleta", confira o PDF A4 oficial e marque como enviada ao motorista.',
           '4. Escolha o Operador de Monitoramento responsável e clique em "Confirmar e Liberar p/ Monitoramento".',
-          '5. Se o frete estiver incompleto para devolução, use "Devolver ao Comercial"; se for um teste, use "Excluir Frete" no rodapé do modal.',
+          '5. Se o frete estiver incompleto ou errado, use "Devolver ao Comercial" no rodapé: a Expedição não exclui fretes. O Comercial é o responsável pelo frete; só ele (ou um gerente) pode excluir.',
         ],
         expectedResult: 'Frete liberado com segurança para Monitoramento e projetado no Financeiro.',
       },
@@ -737,8 +736,8 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         level: 'Conferência & Exclusão',
         duration: '3 min',
         steps: [
-          '1. Utilize os filtros de busca e status (Disponível, Em Rota, Reservado, Manutenção).',
-          '2. Caso o veículo entre em oficina, atualize o status para "Manutenção".',
+          '1. Utilize os filtros de busca e situação (Disponível, Em Rota, Reservado, Manutenção).',
+          '2. Caso o veículo entre em oficina, atualize a situação para "Manutenção".',
           '3. Para remover um veículo criado para treinamento, clique no botão "Excluir" no rodapé do card ou no cabeçalho do modal e confirme.',
         ],
         expectedResult: 'Cadastro de frota atualizado em tempo real com a Roteirização e Expedição.',
@@ -772,7 +771,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         level: 'Conferência & Exclusão',
         duration: '3 min',
         steps: [
-          '1. Filtre os cards por status (Solicitada, Em Análise, Autorizada, Concluída, Recusada).',
+          '1. Filtre os cartões por situação (Solicitada, Em Análise, Autorizada, Concluída, Recusada).',
           '2. Para cancelar ou excluir um registro criado para treinamento, clique em "Excluir" na barra de ações do card.',
           '3. Leia o resumo no modal de confirmação e clique em "Confirmar Exclusão".',
         ],
@@ -952,7 +951,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '2. Clique em "Pagar Adiantamento" ou "Pagar Saldo" no frete desejado.',
           '3. Copie a Chave PIX e o valor exato com os botões de cópia rápida.',
           '4. Anexe o comprovante PDF ou imagem do banco (também compatível com câmera e compartilhamento 100% mobile) e clique em "Conferir e salvar".',
-          '5. Finalize a conferência para mudar o status para Pago e encerrar os alertas.',
+          '5. Finalize a conferência para mudar a situação para Pago e encerrar os alertas.',
         ],
         expectedResult: 'Comprovante salvo no servidor, notificação disparada e alerta encerrado.',
       },
@@ -987,7 +986,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '1. Acesse "Solicitações" no menu lateral e clique em "Nova Solicitação".',
           '2. Escolha o setor de destino (Administrativo/TI, Recursos Humanos ou Financeiro), prioridade, assunto e descrição.',
           '3. Envie para gerar o protocolo e acompanhar o prazo de 48h.',
-          '4. Gestores do setor podem abrir os detalhes do chamado para mudar status ("Em análise", "Concluída") e registrar tratativa.',
+          '4. Gestores do setor podem abrir os detalhes do chamado para mudar a situação ("Em análise", "Concluída") e registrar tratativa.',
         ],
         expectedResult: 'Chamado formal rastreável de ponta a ponta sem perda de informações em conversas paralelas.',
       },
@@ -997,7 +996,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         level: 'Conferência & Exclusão',
         duration: '2 min',
         steps: [
-          '1. Filtre por status ("Aberta", "Em andamento", "Concluída") ou pesquise pelo número de protocolo.',
+          '1. Filtre por situação ("Aberta", "Em andamento", "Concluída") ou pesquise pelo número de protocolo.',
           '2. Clique em "Excluir" no card da solicitação ou no rodapé do modal de detalhes.',
           '3. Confirme a exclusão no modal para remover o registro do histórico.',
         ],
@@ -1052,7 +1051,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         duration: '3 min',
         steps: [
           '1. Acesse "Documentos" e utilize a barra de busca ou filtro por categoria.',
-          '2. Clique no arquivo desejado para visualizar detalhes e fazer o download seguro.',
+          '2. Clique no arquivo desejado para visualizar detalhes e baixar com segurança.',
         ],
         expectedResult: 'Acesso rápido à documentação oficial mais recente da empresa.',
       },
@@ -1063,7 +1062,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         duration: '4 min',
         steps: [
           '1. Administradores podem clicar em "Novo Documento", informar título, setor e selecionar o arquivo PDF/DOCX.',
-          '2. Salve o upload no acervo oficial.',
+          '2. Salve o arquivo enviado no acervo oficial.',
           '3. Caso um arquivo tenha sido substituído ou enviado por engano, utilize a opção de exclusão no cartão do documento para removê-lo.',
         ],
         expectedResult: 'Acervo documental atualizado mantendo apenas versões válidas.',
@@ -1182,6 +1181,43 @@ const TRAINING_MODULES: TrainingPageModule[] = [
     ],
   },
   {
+    section: 'propostas_frete',
+    title: 'Propostas de Frete',
+    category: 'Fretes & Logística',
+    sectorBadge: 'Comercial / Diretoria / Gerência',
+    objective:
+      'Montar a proposta comercial com a logo da empresa (RODOVAR, VL ou RCK), a filial, as rotas, os valores e o valor da mercadoria, e baixar o PDF para o cliente aprovar.',
+    scenarios: [
+      {
+        id: 'pf-1',
+        title: 'Fazer e enviar uma proposta',
+        level: 'Essencial',
+        duration: '4 min',
+        steps: [
+          '1. No menu, abra "Propostas de Frete" e toque em "Nova proposta".',
+          '2. Escolha a empresa pela logo e a filial que vai atender.',
+          '3. Busque o cliente na carteira (nome ou CNPJ): os dados e a última rota são preenchidos sozinhos.',
+          '4. Em cada rota, informe origem, destino, carga, veículo, quantidade de viagens, valor do frete e o valor da mercadoria (soma das notas).',
+          '5. Confira as condições (validade, pagamento, seguro, pedágio, ICMS) e veja a prévia ao lado.',
+          '6. Toque em "Salvar e baixar PDF", envie ao cliente e marque a proposta como "Enviada".',
+        ],
+        expectedResult: 'PDF com a logo e a filial certas, número da proposta, rotas, total do frete e valor da mercadoria declarado.',
+      },
+      {
+        id: 'pf-2',
+        title: 'Registrar a resposta do cliente',
+        level: 'Operacional',
+        duration: '1 min',
+        steps: [
+          '1. Na proposta enviada, toque em "Aprovada" ou "Recusada" (na recusa, anote o motivo: preço, prazo...).',
+          '2. Para mudar valores depois da resposta, use "Duplicar" e faça uma nova versão.',
+          '3. Acompanhe no topo da página quantas estão em aberto, aprovadas e o valor aprovado.',
+        ],
+        expectedResult: 'Histórico de cada proposta com a situação e o motivo da recusa.',
+      },
+    ],
+  },
+  {
     section: 'sala_reuniao',
     title: 'Sala de Reunião (vídeo)',
     category: 'Pessoas & Gestão',
@@ -1210,7 +1246,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
         duration: '2 min',
         steps: [
           '1. Toque no aviso do sino ou abra "Sala de Reunião" e toque em "Entrar".',
-          '2. Permita a câmera e o microfone. Use os botões de baixo para ligar/desligar, compartilhar a tela, abrir o chat e a pauta.',
+          '2. Permita a câmera e o microfone. Use os botões de baixo para ligar/desligar, compartilhar a tela, abrir a conversa e a pauta.',
           '3. Para sair, toque em "Sair" (a reunião continua para os outros).',
           '4. Quem criou toca em "Encerrar" na lista para fechar a reunião para todos. Ela fica em "Reuniões encerradas".',
         ],
@@ -1753,7 +1789,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
             titleClass: 'text-emerald-950',
             title: 'Pagamento confirmado e alerta encerrado',
             detail:
-              'Assim que o Financeiro anexa e confirma o comprovante do adiantamento/saldo, o status muda para Pago e todos os alertas de atraso daquela parcela são encerrados automaticamente.',
+              'Assim que o Financeiro anexa e confirma o comprovante do adiantamento/saldo, a situação muda para Pago e todos os alertas de atraso daquela parcela são encerrados automaticamente.',
           },
         ],
         steps: [
@@ -1808,7 +1844,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
           '1. Frota Rodovar: acompanhe disponibilidade dos veículos próprios, vencimentos de CRLV/ANTT/Seguro, histórico de manutenções e a Data do Último Frete calculada automaticamente a partir dos registros reais.',
           '2. Custos de Frota Própria: fretes executados pela Frota Própria registram combustível, pedágio, despesas operacionais e quilometragem separados dos pagamentos a terceiros.',
           '3. Roteirização Inteligente: selecione veículo e motorista, organize coletas e entregas no mapa interativo, verifique capacidade (peso/volume) e conflitos de agenda, otimize a sequência e gere link de navegação.',
-          '4. Autorizações de Coleta: solicite coletas com nível de urgência, encaminhe para análise/aprovação da gestão e acompanhe o status até a conclusão com histórico auditável.',
+          '4. Autorizações de Coleta: solicite coletas com nível de urgência, encaminhe para análise/aprovação da gestão e acompanhe a situação até a conclusão com histórico auditável.',
         ],
       },
       {
@@ -1961,8 +1997,8 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
       topic('rh', ClipboardList, 'Solicitações e RH', 'Chamados, prazos de atendimento e protocolos.'),
       topic('comunicados', Megaphone, 'Comunicados', 'Mural, avisos oficiais e confirmação de leitura.'),
       topic('agenda', Calendar, 'Agenda e Privacidade', 'Reuniões, eventos e proteção de dados (LGPD).'),
-      topic('gps', MapPinned, 'Rastreamento e GPS', 'Motorista ao vivo no mapa, mesmo com a tela desligada.'),
-      topic('reunioes', Video, 'Reuniões e Chat', 'Sala de Reunião por vídeo, figurinhas e emojis.'),
+      topic('gps', MapPinned, 'Rastreamento e GPS', 'Motorista ao vivo no mapa, registrado no frete e na página do cliente.'),
+      topic('reunioes', Video, 'Reuniões e Conversas', 'Sala de Reunião por vídeo, figurinhas e emojis.'),
       {
         id: 'manual',
         icon: BookOpen,
@@ -2492,7 +2528,7 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
                 <p>
                   <span className="font-semibold text-slate-500">Prioridade:</span>{' '}
                   {createdTicket.priority} ·{' '}
-                  <span className="font-semibold text-slate-500">Status:</span>{' '}
+                  <span className="font-semibold text-slate-500">Situação:</span>{' '}
                   {createdTicket.status}
                 </p>
               </div>

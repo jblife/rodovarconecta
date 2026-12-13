@@ -9,6 +9,7 @@ import {
   ArrowUpFromLine,
   Boxes,
   CheckCircle2,
+  Eye,
   Clock,
   Gauge,
   Loader2,
@@ -21,9 +22,11 @@ import {
   Weight,
 } from 'lucide-react';
 import type { Employee } from '../../types';
+import { canOperateLogisticsCenter } from '../../lib/permissions';
 import { LC_STATUS_LABEL, LC_UNITS, lcUnit, otherUnit, type LcUnitId } from '../../lib/logisticsCenter';
 import { emitPortalToast } from '../ui/GlobalToastViewport';
-import { RADAR_STYLE, horas, kg, lcReq, type LcDashboard, type LcTransferRow, type LcVolumeRow } from './lcApi';
+import { RADAR_STYLE, horas, kg, lcReq, type LcDashboard, type LcTransferRow, type LcFreteCteRow, type LcVolumeRow } from './lcApi';
+import { FreteCteCard } from './FreteCteCard';
 import { EntradaModal, LcPhoto, ReceberModal, SaidaModal, TransferModal, VolumeDrawer } from './LcModals';
 import { RotasMap } from './RotasMap';
 import './CentroLogistico.css';
@@ -43,6 +46,9 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
   const [sel, setSel] = useState<string[]>([]);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<LcVolumeRow[] | null>(null);
+  const [fretes, setFretes] = useState<LcFreteCteRow[]>([]);
+  // Expedição e Comercial: só visualizam e pesquisam (sem registrar entrada, saída, transferência…)
+  const canOperate = canOperateLogisticsCenter(currentUser);
   const [statusFilter, setStatusFilter] = useState('');
 
   const load = useCallback(async () => {
@@ -67,10 +73,13 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
   useEffect(() => {
     if (q.trim().length < 2) {
       setResults(null);
+      setFretes([]);
       return;
     }
     const t = window.setTimeout(() => {
-      lcReq<{ rows: LcVolumeRow[] }>(`/api/centro-logistico/busca?q=${encodeURIComponent(q.trim())}`).then((j) => setResults(j.rows)).catch(() => setResults([]));
+      const enc = encodeURIComponent(q.trim());
+      lcReq<{ rows: LcVolumeRow[] }>(`/api/centro-logistico/busca?q=${enc}`).then((j) => setResults(j.rows)).catch(() => setResults([]));
+      lcReq<{ rows: LcFreteCteRow[] }>(`/api/centro-logistico/frete-cte?q=${enc}`).then((j) => setFretes(j.rows)).catch(() => setFretes([]));
     }, 300);
     return () => window.clearTimeout(t);
   }, [q]);
@@ -83,6 +92,12 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
     void load();
   };
 
+  // Volumes que já aparecem na ficha do frete não se repetem na lista de etiquetas
+  const looseResults = useMemo(() => {
+    if (!results) return null;
+    const shown = new Set(fretes.flatMap((r) => r.volumes.map((v) => v.id)));
+    return results.filter((v) => !shown.has(v.id));
+  }, [results, fretes]);
   const posVolumes = useMemo(() => (dash && selPos ? dash.volumes.filter((v) => v.endereco === selPos) : []), [dash, selPos]);
   const stock = useMemo(() => (dash ? dash.volumes.filter((v) => !statusFilter || v.status === statusFilter || v.radar === statusFilter) : []), [dash, statusFilter]);
 
@@ -123,12 +138,12 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
       <header className="lc-hero relative overflow-hidden rounded-3xl text-white shadow-[0_24px_50px_-24px_rgba(5,10,20,.85)]">
         <div className="absolute -right-12 -top-16 w-28 h-80 bg-[#FFD400] rotate-[24deg] opacity-90" aria-hidden="true" />
         {/* Espaço à direita para os botões das unidades não ficarem em cima da faixa amarela */}
-        <div className="relative p-5 sm:p-7 pr-16 sm:pr-40 xl:pr-52">
+        <div className="relative p-4 sm:p-7 pr-12 sm:pr-40 xl:pr-52">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD400]/15 text-[#FFD400] text-[11px] font-black uppercase tracking-wider"><Warehouse size={13} /> Centro Logístico RODOVAR</span>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-2">{u.nome}</h1>
-              <p className="text-sm text-slate-300 mt-1">Tudo que entra, fica e sai do galpão · Mapa Vivo com endereçamento por rota</p>
+              <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD400]/15 text-[#FFD400] text-[11px] font-black uppercase tracking-wider"><Warehouse size={13} /> Centro Logístico RODOVAR</span>
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight sm:mt-2">{u.nome}</h1>
+              <p className="hidden sm:block text-sm text-slate-300 mt-1">Tudo que entra, fica e sai do galpão · Mapa Vivo com endereçamento por rota</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {dash.unidades.map((x) => (
@@ -140,26 +155,42 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
               ))}
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setModal('entrada')} className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black inline-flex items-center gap-1.5"><ArrowDownToLine className="w-4 h-4" /> Registrar entrada</button>
-            <button type="button" onClick={() => setModal('saida')} className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-black inline-flex items-center gap-1.5"><ArrowUpFromLine className="w-4 h-4" /> Registrar saída</button>
-            <button type="button" onClick={() => setModal('transferencia')} className="px-4 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-sm font-black inline-flex items-center gap-1.5"><ArrowRightLeft className="w-4 h-4" /> Transferir para {otherUnit(unit).cidadeUf}</button>
-            <button type="button" onClick={() => void load()} className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" /> Atualizar</button>
+          <div className="mt-4 sm:mt-5 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
+            {canOperate ? (
+              <>
+                <button type="button" onClick={() => setModal('entrada')} className="min-h-[56px] sm:min-h-0 px-2 sm:px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5"><ArrowDownToLine className="w-5 h-5 sm:w-4 sm:h-4" /> <span className="sm:hidden">Entrada</span><span className="hidden sm:inline">Registrar entrada</span></button>
+                <button type="button" onClick={() => setModal('saida')} className="min-h-[56px] sm:min-h-0 px-2 sm:px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-black inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5"><ArrowUpFromLine className="w-5 h-5 sm:w-4 sm:h-4" /> <span className="sm:hidden">Saída</span><span className="hidden sm:inline">Registrar saída</span></button>
+                <button type="button" onClick={() => setModal('transferencia')} className="min-h-[56px] sm:min-h-0 px-2 sm:px-4 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white text-sm font-black inline-flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5"><ArrowRightLeft className="w-5 h-5 sm:w-4 sm:h-4" /> <span className="sm:hidden">Transferir</span><span className="hidden sm:inline">Transferir para {otherUnit(unit).cidadeUf}</span></button>
+              </>
+            ) : (
+              <span className="col-span-3 sm:col-span-1 px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold inline-flex items-center gap-1.5"><Eye className="w-4 h-4 text-[#FFD400]" /> Modo consulta: pesquise pelo CT-e para ver onde está a mercadoria</span>
+            )}
+            <button type="button" onClick={() => void load()} className="hidden sm:inline-flex px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1"><RefreshCw className="w-3.5 h-3.5" /> Atualizar</button>
           </div>
-          <div className="mt-4 relative max-w-2xl">
+          <div className="mt-3 sm:mt-4 relative max-w-2xl">
             <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Encontre qualquer mercadoria: etiqueta, CT-e, NF-e, cliente, protocolo, placa, destino…" className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white text-slate-900 text-sm font-semibold shadow-lg focus:outline-none focus:ring-4 focus:ring-[#FFD400]/50" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={canOperate ? 'Encontre qualquer mercadoria: etiqueta, CT-e, NF-e, cliente, protocolo, placa, destino…' : 'Digite o número do CT-e (ou NF-e, cliente, protocolo)…'} className="w-full pl-10 pr-3 py-3 rounded-2xl bg-white text-slate-900 text-sm font-semibold shadow-lg focus:outline-none focus:ring-4 focus:ring-[#FFD400]/50" />
           </div>
         </div>
         <div className="lc-belt" aria-hidden="true" />
       </header>
 
+      {/* Fretes encontrados pelo CT-e */}
+      {results && fretes.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-black text-slate-900 flex items-center gap-2"><PackageSearch className="w-4 h-4 text-[#c49a00]" /> {fretes.length} frete(s) para “{q}”</h2>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {fretes.map((r) => <FreteCteCard key={r.id} r={r} query={q} onVolume={setVolumeId} />)}
+          </div>
+        </section>
+      )}
+
       {/* Resultado da busca */}
-      {results && (
+      {looseResults && (looseResults.length > 0 || fretes.length === 0) && (
         <section className="rounded-3xl bg-white border border-slate-200 p-4 lc-rise">
-          <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 mb-2"><PackageSearch className="w-4 h-4 text-[#c49a00]" /> {results.length} resultado(s) para “{q}”</h2>
+          <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 mb-2"><PackageSearch className="w-4 h-4 text-[#c49a00]" /> {looseResults.length} {fretes.length ? 'outra(s) etiqueta(s)' : 'resultado(s)'} para “{q}”</h2>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {results.map((v) => (
+            {looseResults.map((v) => (
               <button key={v.id} type="button" onClick={() => setVolumeId(v.id)} className="text-left rounded-2xl border border-slate-200 p-3 hover:border-[#e9be00] hover:bg-[#fffbea] transition">
                 <div className="flex items-center gap-2"><b className="font-mono text-sm">{v.codigo}</b><span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-900 text-[#FFD400]">{v.unidade}</span>{v.endereco && <span className="font-mono text-xs font-black border border-slate-900 rounded px-1">{v.endereco}</span>}</div>
                 <p className="text-xs text-slate-700 mt-1"><b>{v.cliente}</b> → {v.destino}</p>
@@ -216,7 +247,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                   <Truck className={`w-5 h-5 ${inbound ? 'text-[#FFD400]' : 'text-violet-600'}`} />
                   <b className="text-sm font-black">{inbound ? `Chegando de ${lcUnit(t.origem).cidadeUf}` : `A caminho de ${lcUnit(t.destino).cidadeUf}`} · {t.codigo}</b>
                   {late && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700">Atrasada</span>}
-                  {inbound && <button type="button" onClick={() => setReceber(t)} className="ml-auto px-3 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Conferir chegada e guardar</button>}
+                  {inbound && canOperate && <button type="button" onClick={() => setReceber(t)} className="ml-auto px-3 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Conferir chegada e guardar</button>}
                 </div>
                 <p className={`text-xs mt-1 ${inbound ? 'text-violet-100' : 'text-slate-600'}`}>{t.volumes.length} volume(s) · {kg(t.volumes.reduce((n, v) => n + v.pesoKg, 0))} · {t.placa} · {t.motorista} · previsão {new Date(t.previsaoChegadaIso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -349,7 +380,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
               <option value="AVARIADO">Avariados</option>
               <option value="critico">Parados +72h</option>
             </select>
-            {sel.length > 0 && (
+            {canOperate && sel.length > 0 && (
               <>
                 <button type="button" onClick={() => setModal('saida')} className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-black">Saída ({sel.length})</button>
                 <button type="button" onClick={() => setModal('transferencia')} className="px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-black">Transferir ({sel.length})</button>
@@ -360,7 +391,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
             <table className="w-full text-xs">
               <thead className="text-[10px] uppercase text-slate-500 bg-slate-50">
                 <tr>
-                  <th className="p-2 w-8" />
+                  {canOperate && <th className="p-2 w-8" />}
                   <th className="p-2 text-left">Etiqueta</th>
                   <th className="p-2 text-left">Cliente</th>
                   <th className="p-2 text-left">Destino</th>
@@ -372,10 +403,10 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                 </tr>
               </thead>
               <tbody>
-                {stock.length === 0 && <tr><td colSpan={9} className="p-6 text-center text-slate-500">Nenhuma mercadoria com este filtro.</td></tr>}
+                {stock.length === 0 && <tr><td colSpan={canOperate ? 9 : 8} className="p-6 text-center text-slate-500">Nenhuma mercadoria com este filtro.</td></tr>}
                 {stock.map((v) => (
                   <tr key={v.id} className="border-t border-slate-100 hover:bg-[#fffbea] cursor-pointer" onClick={() => setVolumeId(v.id)}>
-                    <td className="p-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(v.id)} onChange={() => setSel((s) => (s.includes(v.id) ? s.filter((x) => x !== v.id) : [...s, v.id]))} className="accent-[#c49a00]" /></td>
+                    {canOperate && <td className="p-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(v.id)} onChange={() => setSel((s) => (s.includes(v.id) ? s.filter((x) => x !== v.id) : [...s, v.id]))} className="accent-[#c49a00]" /></td>}
                     <td className="p-2 font-mono font-black">{v.codigo}{v.protocolo && <span className="block text-[10px] text-[#B8860B]">{v.protocolo}</span>}</td>
                     <td className="p-2"><b>{v.cliente}</b><span className="block text-[10px] text-slate-500">{v.descricao} · {v.quantidade} vol</span></td>
                     <td className="p-2">{v.destino}</td>
@@ -438,7 +469,7 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                     <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${t.status === 'EM_TRANSITO' ? (late ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-violet-800') : t.status === 'RECEBIDA' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
                       {t.status === 'EM_TRANSITO' ? (late ? 'Atrasada' : 'Em trânsito') : t.status === 'RECEBIDA' ? 'Recebida' : 'Recebida com divergência'}
                     </span>
-                    {t.status === 'EM_TRANSITO' && t.destino === unit && <button type="button" onClick={() => setReceber(t)} className="ml-auto px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Conferir chegada</button>}
+                    {t.status === 'EM_TRANSITO' && t.destino === unit && canOperate && <button type="button" onClick={() => setReceber(t)} className="ml-auto px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Conferir chegada</button>}
                   </div>
                   <p className="text-xs text-slate-600 mt-1"><Truck className="inline w-3.5 h-3.5" /> {t.placa} · {t.motorista} · saiu {t.saidaEmFormatado} · previsão {new Date(t.previsaoChegadaIso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{t.chegadaEmFormatado ? ` · chegou ${t.chegadaEmFormatado} (${t.recebidaPor})` : ''}</p>
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden my-2"><div className={`h-full ${late ? 'bg-red-500' : 'bg-violet-500'} transition-all`} style={{ width: `${pct}%` }} /></div>
@@ -475,11 +506,11 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
         </section>
       )}
 
-      {modal === 'entrada' && <EntradaModal unit={unit} dash={dash} onClose={() => setModal('')} onDone={done} />}
-      {modal === 'saida' && <SaidaModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
-      {modal === 'transferencia' && <TransferModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
-      {receber && <ReceberModal t={receber} onClose={() => setReceber(null)} onDone={done} />}
-      {volumeId && <VolumeDrawer id={volumeId} layout={dash?.layout} onClose={() => setVolumeId('')} onChanged={() => void load()} />}
+      {canOperate && modal === 'entrada' && <EntradaModal unit={unit} dash={dash} onClose={() => setModal('')} onDone={done} />}
+      {canOperate && modal === 'saida' && <SaidaModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
+      {canOperate && modal === 'transferencia' && <TransferModal unit={unit} dash={dash} preselected={sel} onClose={() => setModal('')} onDone={done} />}
+      {canOperate && receber && <ReceberModal t={receber} onClose={() => setReceber(null)} onDone={done} />}
+      {volumeId && <VolumeDrawer id={volumeId} layout={dash?.layout} readOnly={!canOperate} onClose={() => setVolumeId('')} onChanged={() => void load()} />}
     </div>
   );
 }

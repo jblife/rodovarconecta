@@ -134,3 +134,27 @@
   .rv-login-footer { padding: 20px; align-items: center; justify-content: center; text-align: center; font-size: 10px; }
   .rv-login-footer > div { justify-content: center; }
 }
+
+/* ===== Celular: tela limpa, só o login ===== */
+@media (max-width: 640px) {
+  .rv-login-shell { min-height: 100dvh; display: flex; flex-direction: column; }
+  .rv-login-scene { position: fixed; inset: 0; top: 0; width: 100%; height: 100%; }
+  .rv-login-scene img { object-position: 60% 50%; }
+  .rv-login-scene::after { background: linear-gradient(180deg,#03090ccc 0%,#03090c66 30%,#03090cee 62%,#03090c 100%); }
+  .rv-login-topbar { min-height: 64px; padding: 12px 18px; }
+  .rv-login-install { min-height: 38px; }
+  .rv-login-main { flex: 1; justify-content: flex-end; gap: 16px; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .rv-login-copy { min-height: 0; padding: 0 4px; }
+  .rv-login-official, .rv-login-intro, .rv-login-benefits, .rv-login-trust, .rv-login-panel-heading p, .rv-login-mode, .rv-login-lock-mark { display: none; }
+  .rv-login-headline { font-size: 30px; line-height: 1.05; max-width: 300px; }
+  .rv-login-card { margin-top: 0; padding: 22px 18px; border-radius: 20px; }
+  .rv-login-panel-heading { margin-bottom: 16px; }
+  .rv-login-panel-heading h2 { font-size: 20px; }
+  .rv-login-form { gap: 16px; }
+  /* 16px evita o zoom automático do iPhone ao tocar no campo */
+  .rv-login-form input[type="text"], .rv-login-form input[type="password"] { font-size: 16px; min-height: 50px; }
+  .rv-login-submit { min-height: 50px; font-size: 13px; }
+  .rv-login-restricted { font-size: 11px; }
+  .rv-login-footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); font-size: 10px; }
+  .rv-login-footer > div:first-child { display: none; }
+}

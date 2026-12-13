@@ -1,6 +1,7 @@
 // Cliente das Requisições de pagamento (Chapa, descarga, Munk…) + comprovante profissional.
 import { getAuthHeaders } from './serverApi';
 import { getCarrierLogoPngDataUrl } from './carrierLogos';
+import { findCarrierGroup } from './carrierGroups';
 
 export type PaymentRequisitionType =
   | 'CHAPA'
@@ -51,6 +52,8 @@ export interface PaymentRequisition {
     codigoAutenticacao: string;
   };
   motivo?: string;
+  /** Empresa do grupo que paga (RODOVAR, VL, RCK ou filial cadastrada) */
+  empresa?: string;
   historico: { atIso: string; byName: string; acao: string; nota?: string }[];
 }
 
@@ -195,7 +198,8 @@ export async function openProfessionalReceipt(item: PaymentRequisition): Promise
   if (!win) throw new Error('O navegador bloqueou a nova janela. Permita pop-ups para gerar o comprovante.');
   win.document.write('<p style="font-family:Arial;padding:24px">Gerando comprovante…</p>');
   const p = item.pagamento;
-  const logo = await getCarrierLogoPngDataUrl('RODOVAR').catch(() => '');
+  const empresa = item.empresa || 'RODOVAR';
+  const logo = findCarrierGroup(empresa)?.logoDataUrl || (await getCarrierLogoPngDataUrl(empresa as any).catch(() => ''));
   let bankImage: { src: string; label: string } | null = null;
   const images: { src: string; label: string }[] = [];
   const pdfs: string[] = [];
@@ -255,7 +259,7 @@ header .doc small{display:block;color:#64748b;font-size:11px;margin-top:2px}
 </style></head><body>
 <div class="toolbar"><button onclick="imprimirComprovante()">Imprimir / Salvar PDF</button><button onclick="window.close()">Fechar</button></div>
 <div class="page"><div class="band"></div>
-<header>${logo ? `<img src="${logo}" alt="RODOVAR">` : '<strong>RODOVAR</strong>'}
+<header>${logo ? `<img src="${logo}" alt="${esc(empresa)}">` : `<strong>${esc(empresa)}</strong>`}
 <div class="doc"><h1>COMPROVANTE DE PAGAMENTO</h1><small>Requisição ${esc(item.numero)} · Emitido em ${esc(formatDateBr(new Date().toISOString()))}</small></div></header>
 <section class="hero"><div><div class="lbl">Valor ${paid ? 'pago' : 'solicitado'}</div>
 <div class="val">${esc(formatCents(paid ? p!.valorPagoCentavos : item.valorCentavos))}</div>

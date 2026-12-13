@@ -38,7 +38,7 @@ let restarts = 0;
 function start() {
   startedAt = Date.now();
   fails = 0;
-  child = spawn(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'start-lan.mjs')], { cwd: root, env: process.env, stdio: 'inherit', windowsHide: true });
+  child = spawn(process.execPath, [path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(root, 'scripts', 'start-lan.mjs')], { cwd: root, env: { ...process.env, RODOVAR_SUPERVISOR: '1' }, stdio: 'inherit', windowsHide: true });
   log(`servidor iniciado (pid ${child.pid}, porta ${port}${restarts ? `, reinício nº ${restarts}` : ''})`);
   child.on('exit', (code, signal) => {
     const upFor = Date.now() - startedAt;
@@ -49,6 +49,24 @@ function start() {
     }
     if (upFor > 60_000) backoff = 2000;
     log(`servidor fechou (código ${code ?? '—'}${signal ? `, sinal ${signal}` : ''}) após ${Math.round(upFor / 1000)} s. Reiniciando em ${backoff / 1000} s…`);
+    // Reinício pedido pelo próprio sistema (ex.: restauração de backup): sobe de novo logo, sem registrar queda
+    const planned = path.join(logDir, 'reinicio-planejado.json');
+    if (fs.existsSync(planned)) {
+      try { fs.rmSync(planned, { force: true }); } catch { /* segue */ }
+      log('reinício planejado (restauração de backup). Subindo de novo…');
+      restarts++;
+      setTimeout(start, 1000);
+      return;
+    }
+    // O servidor lê este arquivo ao subir e avisa os administradores no sino
+    try {
+      const f = path.join(logDir, 'quedas-pendentes.json');
+      const lista = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : [];
+      lista.push({ em: new Date().toISOString(), codigo: code ?? null, sinal: signal || null, ligadoPorSegundos: Math.round(upFor / 1000) });
+      fs.writeFileSync(f, JSON.stringify(lista.slice(-20)));
+    } catch {
+      /* aviso é opcional */
+    }
     restarts++;
     setTimeout(start, backoff);
     backoff = Math.min(30_000, backoff * 2);

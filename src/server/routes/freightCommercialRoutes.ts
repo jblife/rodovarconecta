@@ -218,6 +218,12 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         String(body.instrucoesColetaEntrega || '').trim().slice(0, 1000) || undefined,
       tipoCarga,
       ...applyFreightExtras({}, body),
+      // Vínculo com a Proposta de Frete (botão "Gerar frete")
+      propostaId: String(body.propostaId || '').trim().slice(0, 60) || undefined,
+      propostaNumero: String(body.propostaNumero || '').trim().slice(0, 30) || undefined,
+      numeroOrcamento: String(body.propostaNumero || body.numeroOrcamento || '').trim().slice(0, 60) || undefined,
+      propostaValorMercadoriaCentavos: Math.max(0, Math.round(Number(body.propostaValorMercadoriaCentavos) || 0)) || undefined,
+      valorMercadoriaCentavos: Math.max(0, Math.round(Number(body.propostaValorMercadoriaCentavos || body.valorMercadoriaCentavos) || 0)) || undefined,
       pesoKg: Math.max(0, Number(body.pesoKg) || 0),
       volumes: Math.max(0, Math.round(Number(body.volumes) || 0)),
       veiculoNecessario: String(body.veiculoNecessario || '').trim().slice(0, 100),

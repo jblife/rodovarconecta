@@ -596,7 +596,13 @@ export function registerCustomersRoutes(app: Express, ctx: RouteContext): void {
           monitora: f.monitora || null,
         };
       });
-    res.json({ ok: true, version, rows, oficina, patio, geradoEmIso: new Date().toISOString() });
+    // Frota própria rodando em frete ativo (na rua)
+    const placasAtivas = new Set(
+      freights.filter((f) => f.situacaoOperacional !== 'CANCELADO' && f.situacaoOperacional !== 'CONCLUIDO').map((f) => normalizePlate(f.placaVeiculo)).filter(Boolean)
+    );
+    const naOficina = new Set(oficina.map((o) => o.key));
+    const frotaNaRua = getOrLoadLogisticsHubState().fleetVehicles.filter((v) => !v.exemplo && placasAtivas.has(normalizePlate(v.placa)) && !naOficina.has(normalizePlate(v.placa))).length;
+    res.json({ ok: true, version: `${version}|rua:${frotaNaRua}`, rows, oficina, patio, frotaNaRua, geradoEmIso: new Date().toISOString() });
   });
 
   // Painel TV: marca o veículo do frete como quebrado, em manutenção, parado (vai para a oficina) ou rodando

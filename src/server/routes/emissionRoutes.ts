@@ -16,6 +16,7 @@ import {
   validateEmissionInput,
 } from '../../lib/documentEmission.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
+import { applyMerchandiseCheck } from '../merchandiseCheck.ts';
 
 function emissionRow(f: UnifiedFreightRecord) {
   const e = f.emissaoDocumentos!;
@@ -46,6 +47,10 @@ function emissionRow(f: UnifiedFreightRecord) {
     esperaMin: emissionWaitMinutes(e),
     baixaPendente: needsBaixa(e, f.situacaoMonitoramento),
     viagemProtocolo: f.viagemProtocolo || '',
+    propostaNumero: f.propostaNumero || '',
+    propostaValorMercadoriaCentavos: f.propostaValorMercadoriaCentavos || 0,
+    valorNotaFiscalCentavos: f.valorNotaFiscalCentavos || 0,
+    divergenciaMercadoria: f.divergenciaMercadoria || null,
   };
 }
 
@@ -267,6 +272,13 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         };
       }
       summary = `${label} nº ${numero}${serie ? ` série ${serie}` : ''} emitido por ${user.name}.`;
+      // Valor da carga do CT-e (soma das notas): confere com o valor da mercadoria da proposta
+      const valorCarga = Math.round(Number(req.body?.valorCargaCentavos) || 0);
+      if (doc === 'CTE' && valorCarga > 0) {
+        freight.valorNotaFiscalCentavos = valorCarga;
+        const div = applyMerchandiseCheck(freight, valorCarga, 'EMISSAO', user, { pushFreightNotification, getAllServerUsers });
+        if (div) summary += ` ${div}`;
+      }
     } else if (acao === 'DISPENSAR') {
       const motivo = String(req.body?.motivo || '').trim().slice(0, 300);
       if (motivo.length < 5) {

@@ -1,7 +1,7 @@
 // Consultar Motorista (Comercial): lista os motoristas já usados (memória do Comercial + fretes
 // carregados + cadastro oficial de motoristas). Escolher um abre o "Novo frete" com os dados
 // do motorista preenchidos; o Comercial só completa o restante.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Award, Clock, MapPin, Phone, Search, ShieldAlert, Trash2, Truck, UserPlus, X } from 'lucide-react';
 import { getAuthHeaders } from '../../lib/serverApi';
@@ -9,7 +9,11 @@ import { forgetDriver, loadDriverMemory, normalizeClientKey, type CommercialDriv
 
 export type PickedDriver = CommercialDriverMemory;
 
-type Entry = CommercialDriverMemory & { fonte: Set<'memoria' | 'frete' | 'cadastro'>; status?: string; destaque?: boolean; ultimaData?: string };
+type Entry = CommercialDriverMemory & { key?: string; hay?: string; fonte: Set<'memoria' | 'frete' | 'cadastro'>; status?: string; destaque?: boolean; ultimaData?: string };
+
+// Lista do servidor guardada entre aberturas: reabrir a busca é instantâneo e atualiza em segundo plano.
+let serverCache: { at: number; list: any[] } | null = null;
+const SERVER_TTL_MS = 60_000;
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 const onlyDigits = (s = '') => s.replace(/\D/g, '');
@@ -44,17 +48,26 @@ export function DriverPickerModal({
   const [q, setQ] = useState('');
   const [memVersion, setMemVersion] = useState(0);
   const [registry, setRegistry] = useState<any[]>([]);
-  const [serverDrivers, setServerDrivers] = useState<any[]>([]);
+  const [serverDrivers, setServerDrivers] = useState<any[]>(() => serverCache?.list || []);
   const [loading, setLoading] = useState(false);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const dq = useDeferredValue(q);
 
-  // Motoristas de todos os fretes já salvos (servidor).
+  // Motoristas de todos os fretes já salvos (servidor), com cache de 1 minuto entre aberturas.
   useEffect(() => {
     if (!open) return;
+    if (serverCache) setServerDrivers(serverCache.list);
+    if (serverCache && Date.now() - serverCache.at < SERVER_TTL_MS) return;
     const ctl = new AbortController();
-    setLoading(true);
+    setLoading(!serverCache);
     fetch('/api/comercial/motoristas', { headers: getAuthHeaders(), signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : { motoristas: [] }))
-      .then((d) => setServerDrivers(Array.isArray(d.motoristas) ? d.motoristas : []))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        const list = Array.isArray(d.motoristas) ? d.motoristas : [];
+        serverCache = { at: Date.now(), list };
+        setServerDrivers(list);
+      })
       .catch(() => undefined)
       .finally(() => setLoading(false));
     return () => ctl.abort();
@@ -74,21 +87,31 @@ export function DriverPickerModal({
 
   // Cadastro oficial (bloqueados/destaques): consulta a partir de 3 letras.
   useEffect(() => {
-    if (!open || q.trim().length < 3) return setRegistry([]);
+    if (!open || q.trim().length < 3) {
+      setRegistry([]);
+      setRegistryLoading(false);
+      return;
+    }
     const ctl = new AbortController();
+    setRegistryLoading(true);
     const t = window.setTimeout(() => {
       fetch('/api/drivers?q=' + encodeURIComponent(q.trim()), { headers: getAuthHeaders(), signal: ctl.signal })
         .then((r) => (r.ok ? r.json() : { drivers: [] }))
         .then((d) => setRegistry(Array.isArray(d.drivers) ? d.drivers : []))
-        .catch(() => undefined);
-    }, 300);
+        .catch(() => undefined)
+        .finally(() => {
+          if (!ctl.signal.aborted) setRegistryLoading(false);
+        });
+    }, 350);
     return () => {
       ctl.abort();
       window.clearTimeout(t);
     };
   }, [open, q]);
 
-  const list = useMemo(() => {
+  // Base montada uma vez (memória + fretes + servidor); a digitação só filtra, sem reconstruir tudo.
+  const base = useMemo(() => {
+    if (!open) return [] as Entry[];
     const map = new Map<string, Entry>();
     for (const m of loadDriverMemory(userId)) mergeInto(map, m as any, 'memoria');
     const sorted = [...(freights || [])].sort((a, b) => String(b.dataColetaIso || '').localeCompare(String(a.dataColetaIso || '')));
@@ -117,24 +140,53 @@ export function DriverPickerModal({
       );
     }
     for (const d of serverDrivers) {
+      if (!d || !String(d.nome || '').trim()) continue;
       mergeInto(map, d, 'frete');
       const key = normalizeClientKey(d.nome || '');
       counts.set(key, Math.max(counts.get(key) || 0, Number(d.usos) || 0));
     }
-    for (const r of registry) mergeInto(map, { nome: r.name, telefone: r.phone, placa: r.plates || undefined, status: r.status, destaque: !!r.highlight }, 'cadastro');
-    const term = normalizeClientKey(q);
-    const termDigits = onlyDigits(q);
-    return [...map.values()]
-      .map((e) => ({ ...e, usos: Math.max(e.usos || 0, counts.get(normalizeClientKey(e.nome)) || 0) }))
-      .filter((e) => {
-        if (!term) return true;
-        const hay = normalizeClientKey([e.nome, e.placa, e.ultimaRota, e.favorecidoPagamento].filter(Boolean).join(' '));
-        return hay.includes(term) || (termDigits.length >= 4 && onlyDigits(e.telefone).includes(termDigits));
-      })
-      .sort((a, b) => (b.usos || 0) - (a.usos || 0) || a.nome.localeCompare(b.nome, 'pt-BR'))
-      .slice(0, 60);
+    return [...map.entries()]
+      .map(([key, e]) => ({
+        ...e,
+        key,
+        usos: Math.max(e.usos || 0, counts.get(key) || 0),
+        hay: normalizeClientKey([e.nome, e.placa, String(e.placa || '').replace(/[^a-z0-9]/gi, ''), e.ultimaRota, e.favorecidoPagamento].filter(Boolean).join(' ')),
+      }))
+      .sort((a, b) => (b.usos || 0) - (a.usos || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, freights, registry, serverDrivers, q, memVersion]);
+  }, [open, userId, freights, serverDrivers, memVersion]);
+
+  const { list, total } = useMemo(() => {
+    const term = normalizeClientKey(dq);
+    const termDigits = onlyDigits(dq);
+    const termPlate = dq.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const match = (e: Entry) =>
+      !term ||
+      (e.hay || '').includes(term) ||
+      (termPlate.length >= 3 && (e.hay || '').includes(termPlate)) ||
+      (termDigits.length >= 4 && onlyDigits(e.telefone).includes(termDigits));
+    const found = base.filter(match);
+    // Cadastro oficial: completa status (bloqueado/destaque) dos que já estão e acrescenta os novos no fim, sem embaralhar a lista
+    if (registry.length) {
+      const byKey = new Map(found.map((e) => [e.key, e]));
+      for (const r of registry) {
+        const nome = String(r.name || '').trim();
+        if (!nome) continue;
+        const key = normalizeClientKey(nome);
+        const cur = byKey.get(key);
+        if (cur) {
+          cur.status = r.status || cur.status;
+          cur.destaque = cur.destaque || !!r.highlight;
+          if (!cur.telefone && r.phone) cur.telefone = r.phone;
+        } else {
+          const e: Entry = { nome, key, telefone: r.phone, placa: r.plates || undefined, status: r.status, destaque: !!r.highlight, fonte: new Set(['cadastro']) } as Entry;
+          found.push(e);
+          byKey.set(key, e);
+        }
+      }
+    }
+    return { list: found.slice(0, 60), total: found.length };
+  }, [base, registry, dq]);
 
   if (!open) return null;
 
@@ -159,9 +211,16 @@ export function DriverPickerModal({
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+          {(list.length > 0 || registryLoading) && (
+            <p className="mb-2 px-1 flex items-center gap-2 text-[11.5px] font-semibold text-slate-500" aria-live="polite">
+              {total} motorista{total === 1 ? '' : 's'}{q.trim() ? ' encontrado' + (total === 1 ? '' : 's') : ''}
+              {total > list.length && <span>· mostrando {list.length}, refine a busca</span>}
+              {registryLoading && <span className="inline-flex items-center gap-1 text-slate-400"><span className="w-3 h-3 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" /> consultando cadastro…</span>}
+            </p>
+          )}
           {loading && list.length === 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 rounded-2xl bg-white border border-slate-200 animate-pulse" />)}</div>
-          ) : list.length === 0 ? (
+          ) : list.length === 0 && !registryLoading ? (
             <div className="grid place-items-center text-center py-14 px-6">
               <span className="grid place-items-center w-14 h-14 rounded-2xl bg-white shadow text-slate-400 mb-3"><UserPlus className="w-6 h-6" /></span>
               <p className="font-black text-slate-800">Nenhum motorista encontrado</p>
@@ -175,7 +234,7 @@ export function DriverPickerModal({
               {list.map((d) => {
                 const blocked = d.status === 'BLOQUEADO';
                 return (
-                  <article key={d.nome} className={`group relative rounded-2xl bg-white border p-3 shadow-[0_1px_2px_rgba(16,21,28,.05)] transition ${blocked ? 'border-red-200' : 'border-slate-200 hover:border-[#FFD400] hover:shadow-md'}`}>
+                  <article key={d.key || d.nome} className={`group relative rounded-2xl bg-white border p-3 shadow-[0_1px_2px_rgba(16,21,28,.05)] transition ${blocked ? 'border-red-200' : 'border-slate-200 hover:border-[#FFD400] hover:shadow-md'}`}>
                     <div className="flex items-start gap-3">
                       <span className={`grid place-items-center w-11 h-11 shrink-0 rounded-full font-black text-sm ${blocked ? 'bg-red-100 text-red-700' : 'bg-slate-900 text-[#FFD400]'}`}>{initials(d.nome)}</span>
                       <div className="min-w-0 flex-1">

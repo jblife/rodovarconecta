@@ -112,7 +112,7 @@ function Chamada({ sala, user, onSair }: { sala: Sala; user: Employee; onSair: (
           <aside className="w-full max-w-sm border-l border-white/10 flex flex-col bg-slate-900 absolute inset-y-0 right-0 sm:static z-10">
             <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10">
               <button type="button" onClick={() => setPainel('pauta')} className={`px-3 py-1 rounded-lg text-xs font-bold ${painel === 'pauta' ? 'bg-white/15' : 'text-slate-400'}`}>Pauta</button>
-              <button type="button" onClick={() => setPainel('chat')} className={`px-3 py-1 rounded-lg text-xs font-bold ${painel === 'chat' ? 'bg-white/15' : 'text-slate-400'}`}>Chat</button>
+              <button type="button" onClick={() => setPainel('chat')} className={`px-3 py-1 rounded-lg text-xs font-bold ${painel === 'chat' ? 'bg-white/15' : 'text-slate-400'}`}>Conversa</button>
               <button type="button" onClick={() => setPainel(null)} className="ml-auto p-1 text-slate-400" aria-label="Fechar painel"><X size={16} /></button>
             </div>
             {painel === 'pauta' ? (
@@ -144,7 +144,7 @@ function Chamada({ sala, user, onSair }: { sala: Sala; user: Employee; onSair: (
             ) : (
               <>
                 <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                  {call.chat.length === 0 && <p className="text-[12px] text-slate-500">As mensagens do chat valem só durante a chamada.</p>}
+                  {call.chat.length === 0 && <p className="text-[12px] text-slate-500">As mensagens da conversa valem só durante a chamada.</p>}
                   {call.chat.map((m) => (
                     <div key={m.id} className={`text-[13px] ${m.de === call.eu ? 'text-right' : ''}`}>
                       <p className="text-[10px] text-slate-500">{m.de === call.eu ? 'Você' : m.nome} · {new Date(m.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
@@ -168,7 +168,7 @@ function Chamada({ sala, user, onSair }: { sala: Sala; user: Employee; onSair: (
         {typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia && (
           <button type="button" onClick={() => void call.toggleTela()} className={`w-12 h-12 rounded-full grid place-items-center ${call.tela ? 'bg-sky-500' : 'bg-white/15 hover:bg-white/25'}`} aria-label="Compartilhar tela" title="Compartilhar tela"><MonitorUp size={20} /></button>
         )}
-        <button type="button" onClick={() => setPainel(painel === 'chat' ? null : 'chat')} className="relative w-12 h-12 rounded-full grid place-items-center bg-white/15 hover:bg-white/25" aria-label="Chat" title="Chat">
+        <button type="button" onClick={() => setPainel(painel === 'chat' ? null : 'chat')} className="relative w-12 h-12 rounded-full grid place-items-center bg-white/15 hover:bg-white/25" aria-label="Conversa" title="Conversa">
           <MessageSquare size={20} />
           {naoLidas > 0 && painel !== 'chat' && <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black grid place-items-center">{naoLidas}</span>}
         </button>

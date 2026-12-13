@@ -3,7 +3,7 @@ import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import { deleteDocumentRowFromNeon, deleteFreightFromNeon, getSystemAssetFromNeon, persistSystemAssetToNeon } from '../../../neon.ts';
 import { classifyMandatoryDocumentByFileName } from '../../lib/expeditionValidation.ts';
-import { isManagerRole, canAccessComercialFreights, canAccessExpedicaoFreights, canAccessFinanceiroFreights, canAccessMonitoramentoFreights, canOperateMonitoring, canViewFreightTeam, hasPagePermission, isLogisticsManager } from '../../lib/permissions.ts';
+import { canDeleteFreight as canDeleteFreightRule, isManagerRole, canAccessComercialFreights, canAccessExpedicaoFreights, canAccessFinanceiroFreights, canAccessMonitoramentoFreights, canOperateMonitoring, canViewFreightTeam, hasPagePermission, isLogisticsManager } from '../../lib/permissions.ts';
 import type { Employee, FreightAttachmentCategory, MonitoringFreightStatus, OperationalFreightStatus, UnifiedFreightAttachment, UnifiedFreightComment, UnifiedFreightOccurrence } from '../../types/index.ts';
 import { unlinkFreightFromLogisticsHub } from '../logisticsHubEngine.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
@@ -1095,35 +1095,19 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
         return;
       }
 
-      // A Expedição não exclui fretes: devolve ao Comercial (salvo Administrador, Diretoria ou gerente)
-      const isPureExpedicao =
-        user.accessProfile === 'EXPEDICAO' &&
-        user.accessLevel !== 'ADMINISTRADOR' &&
-        user.accessLevel !== 'DIRETORIA' &&
-        !isLogisticsManager(user);
-      if (isPureExpedicao) {
+      // Só o Comercial responsável pelo frete, os gerentes e o Administrador excluem.
+      // Expedição e Monitoramento devolvem o frete ao Comercial (ele é o dono do frete).
+      const canDeleteFreight = canDeleteFreightRule(user, freight) && (user.accessLevel === 'ADMINISTRADOR' || isManagerRole(user) || canUserAccessFreightRecord(freight, user));
+      if (!canDeleteFreight && (canAccessExpedicaoFreights(user) || canOperateMonitoring(user)) && user.accessProfile !== 'COMERCIAL') {
         res.status(403).json({
-          error: 'A Expedição não exclui fretes. Devolva o frete ao Comercial para que ele exclua.',
+          error: 'A Expedição e o Monitoramento não excluem fretes. Use "Devolver ao Comercial": o Comercial é o responsável pelo frete.',
           code: 'EXPEDICAO_CANNOT_DELETE',
         });
         return;
       }
-      const canDeleteFreight =
-        canUserAccessFreightRecord(freight, user) &&
-        (user.accessLevel === 'ADMINISTRADOR' ||
-          user.accessLevel === 'DIRETORIA' ||
-          isLogisticsManager(user) ||
-          freight.autorId === user.id ||
-          freight.comercialResponsavelId === user.id ||
-          freight.expedicaoResponsavelId === user.id ||
-          canAccessComercialFreights(user) ||
-          canAccessExpedicaoFreights(user) ||
-          canOperateMonitoring(user) ||
-          canAccessFinanceiroFreights(user));
-
       if (!canDeleteFreight) {
         res.status(403).json({
-          error: 'Permissão negada para excluir este frete.',
+          error: 'Somente o Comercial responsável pelo frete ou um gerente pode excluí-lo.',
           code: 'FORBIDDEN_DELETE_FREIGHT',
         });
         return;

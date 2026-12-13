@@ -82,7 +82,7 @@ export function buildStorageReport(roots?: { data: string; uploads: string; back
     track(file, nome, size, r.data);
   });
   walk(r.uploads, (file, size) => {
-    add('uploads', 'Imagens do sistema (uploads)', size);
+    add('uploads', 'Imagens do sistema (arquivos enviados)', size);
     track(file, 'Uploads', size, r.uploads);
   });
   walk(r.backups, (file, size) => {

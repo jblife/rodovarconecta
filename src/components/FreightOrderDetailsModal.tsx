@@ -25,7 +25,7 @@ import { CarrierBrand, Employee, OperationalUnit } from '../types';
 import { CarrierBrandLogo, getUnitShortTag } from '../lib/carrierLogos';
 import { formatCurrencyBRL } from '../lib/freightDatabase';
 import { formatIsoDateBr } from '../lib/freightClassificationLabels';
-import { canViewFinancialValuesAndStats } from '../lib/permissions';
+import { canViewFinanceiroPageValues } from '../lib/permissions';
 import {
   FreightOrderDataForPdf,
   generateFreightOrderPdfA4,
@@ -70,9 +70,9 @@ export const FreightOrderDetailsModal: React.FC<FreightOrderDetailsModalProps> =
 }) => {
   if (!order) return null;
 
-  // Regra de Sigilo Estrito do Bloco 4:
-  // Apenas Financeiro (Petrônio) e Diretoria (Vitor, Alexandre, Ricardo) visualizam valores e PIX.
-  const canSeeFinancialValues = canViewFinancialValuesAndStats(currentUser);
+  // Bloco 4 (12/12/2026): liberado para todos que abrem esta ficha (Financeiro, Diretoria, Gerência,
+  // Monitoramento e Administrador) — a mesma regra dos valores da página Financeiro.
+  const canSeeFinancialValues = canViewFinanceiroPageValues(currentUser);
   const [copiedPix, setCopiedPix] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
@@ -420,7 +420,7 @@ export const FreightOrderDetailsModal: React.FC<FreightOrderDetailsModalProps> =
                 ) : (
                   <span className="bg-gray-100 text-gray-700 border border-gray-300 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
                     <Lock className="w-3 h-3 text-gray-500" />
-                    <span>Valores Protegidos (Exclusivo Financeiro / Diretoria)</span>
+                    <span>Valores Protegidos</span>
                   </span>
                 )}
               </div>

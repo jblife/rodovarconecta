@@ -16,22 +16,17 @@ export default defineConfig(() => {
       },
     },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
-              return 'vendor-react';
-            }
-            if (id.includes('node_modules/lucide-react')) {
-              return 'vendor-icons';
-            }
-            if (id.includes('node_modules/jspdf')) {
-              return 'vendor-pdf';
-            }
-            if (id.includes('node_modules/motion')) {
-              return 'vendor-motion';
-            }
-            return undefined;
+          codeSplitting: {
+            groups: [
+              // O ajudante do Vite que carrega as páginas sob demanda fica no pacote que já abre com o portal.
+              // Antes ele caía no pacote de PDF e a abertura baixava os 400 KB do jsPDF sem ninguém gerar PDF.
+              { name: 'vendor-react', test: /vite[\/]preload-helper|node_modules[\/](react|react-dom|scheduler)[\/]/, priority: 40 },
+              { name: 'vendor-icons', test: /node_modules[\/]lucide-react[\/]/, priority: 30 },
+              { name: 'vendor-pdf', test: /node_modules[\/]jspdf[\/]/, priority: 20 },
+              { name: 'vendor-motion', test: /node_modules[\/]motion[\/]/, priority: 20 },
+            ],
           },
         },
       },

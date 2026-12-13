@@ -227,11 +227,11 @@ export function registerRequestQueue(app: Express, guard: any, users: () => Empl
     } else {
       if (!isHandler || !assigned) return fail(res, 'Assuma o atendimento antes de atualizar.', 403);
       if (action === 'status') {
-        if (!STATUSES.includes(req.body?.status)) return fail(res, 'Status inválido.');
+        if (!STATUSES.includes(req.body?.status)) return fail(res, 'Situação inválida.');
         if (r.status === req.body.status) return res.json({ request: r });
         r.status = req.body.status;
         if (terminal(r)) r.completedAtIso = new Date().toISOString();
-        const event = history(r, u, 'Status: ' + r.status, String(req.body?.note || '').trim().slice(0, 3000));
+        const event = history(r, u, 'Situação: ' + r.status, String(req.body?.note || '').trim().slice(0, 3000));
         notify(r, r.requesterId, r.protocol + ' — ' + r.status, event);
       } else if (action === 'extend') {
         const hours = Number(req.body?.hours), note = String(req.body?.note || '').trim();

@@ -39,9 +39,9 @@ export function usePresence(): Snapshot {
 }
 
 export function lastSeenLabel(iso?: string): string {
-  if (!iso) return 'Offline';
+  if (!iso) return 'Desconectado';
   const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  if (!Number.isFinite(min)) return 'Offline';
+  if (!Number.isFinite(min)) return 'Desconectado';
   if (min < 1) return 'Visto agora há pouco';
   if (min < 60) return `Visto há ${min} min`;
   if (min < 1440) return `Visto há ${Math.floor(min / 60)} h`;

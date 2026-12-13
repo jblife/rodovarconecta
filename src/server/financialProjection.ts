@@ -172,6 +172,7 @@ export function financialProjection(
         ? f.tipoChavePix
         : existing.tipoChavePix || 'CPF/CNPJ') as FreightRecord['tipoChavePix'],
       chavePix: f.chavePix || existing.chavePix || '',
+      pixPendencia: f.pixPendencia,
       status: syncedStatus,
       adiantamentoPago,
       adiantamentoPagoEm:
@@ -184,6 +185,8 @@ export function financialProjection(
       responsavelNome,
       expedicaoResponsavel: f.expedicaoResponsavelNome || existing.expedicaoResponsavel,
       comercialResponsavel: f.comercialResponsavelNome || existing.comercialResponsavel,
+      monitoramentoResponsavel: f.monitoramentoResponsavelNome || existing.monitoramentoResponsavel,
+      monitoramentoResponsavelId: f.monitoramentoResponsavelId || existing.monitoramentoResponsavelId,
       configuracaoPagamento: {
         ...cfg,
         parcelas: syncedParcelas,
@@ -225,6 +228,8 @@ export function financialProjection(
     unidadeOperacional: f.unidadeOperacional,
     comercialResponsavel: f.comercialResponsavelNome,
     expedicaoResponsavel: f.expedicaoResponsavelNome || undefined,
+    monitoramentoResponsavel: f.monitoramentoResponsavelNome || undefined,
+    monitoramentoResponsavelId: f.monitoramentoResponsavelId || undefined,
     cliente: f.cliente,
     motoristaNome: f.motoristaNome,
     motoristaTelefone: f.motoristaTelefone,
@@ -251,6 +256,7 @@ export function financialProjection(
       ? f.tipoChavePix
       : 'CPF/CNPJ') as FreightRecord['tipoChavePix'],
     chavePix: f.chavePix || '',
+    pixPendencia: f.pixPendencia,
     status: initialStatus,
     adiantamentoPago: initialAdiantamentoPago,
     adiantamentoPagoEm: advParcelaFromUnified?.pagoEmFormatado || undefined,
@@ -291,8 +297,8 @@ export interface PaymentLeg {
 export function paymentLegsFor(f: UnifiedFreightRecord): PaymentLeg[] | null {
   if (f.rpaModo !== 'SEPARADO') return null;
   const extras: PaymentLeg[] = [
-    ...(f.multiStopColetas || []).map((s, i) => ({ key: s.id, label: `Coleta adicional ${i + 1}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
-    ...(f.multiStopEntregas || []).map((s, i) => ({ key: s.id, label: `Entrega adicional ${i + 1}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
+    ...(f.multiStopColetas || []).map((s, i) => ({ key: s.id, label: `Coleta adicional ${i + 1}${s.cliente ? ` · ${s.cliente}` : ''}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
+    ...(f.multiStopEntregas || []).map((s, i) => ({ key: s.id, label: `Entrega adicional ${i + 1}${s.cliente ? ` · ${s.cliente}` : ''}`, cidadeUf: s.cidadeUf, cents: Math.round(Number(s.valorMotoristaCentavos) || 0) })),
   ].filter((l) => l.cents > 0 && l.key);
   if (!extras.length) return null;
   const total = Math.round(Number(f.valorContratadoCentavos) || 0);
@@ -362,6 +368,7 @@ export function apoioRecords(
     const base: any = { ...main };
     for (const k of PAYMENT_STATE_KEYS) delete base[k];
     delete base.pagamentoParte;
+    delete base.pixPendencia; // chapa, ajudante e munk têm PIX próprio
     const state: any = {};
     if (ex) for (const k of PAYMENT_STATE_KEYS) if ((ex as any)[k] !== undefined) state[k] = (ex as any)[k];
     const pago = Boolean(state.adiantamentoPago || state.adiantamentoVerificacaoStatus === 'PAGAMENTO_CONFIRMADO');

@@ -506,7 +506,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
         setNewPostAudience('Público');
         setNewPostMentions([]);
         setNewPostFreight(null);
-        showToast('Publicação enviada para a timeline universal!');
+        showToast('Publicação enviada para a linha do tempo!');
       } else {
         setErrorMessage(res.error || 'Não foi possível publicar.');
       }
@@ -1281,7 +1281,7 @@ export const SocialProfileView: React.FC<SocialProfileViewProps> = ({
                   </button>
                 </div>
 
-                {photos.length === 0 && <p className="text-xs text-gray-400">As fotos que você publicar no timeline aparecem aqui.</p>}
+                {photos.length === 0 && <p className="text-xs text-gray-400">As fotos que você publicar na linha do tempo aparecem aqui.</p>}
                 <div className="grid grid-cols-3 gap-2">
                   {photos.slice(0, 6).map((img, idx) => {
                     const isLastWithMore = idx === 5 && photos.length > 6;

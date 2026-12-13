@@ -6,6 +6,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, FileCheck2, FileX2, MapPin, MinusCircle, Package, RefreshCw, RotateCcw, Timer, Truck, User, X } from 'lucide-react';
 import type { EmissionDocType, Employee, FreightDocumentEmission } from '../types';
 import { getAuthHeaders } from '../lib/serverApi';
+import { DivergenciaMercadoriaAlert } from './ui/DivergenciaMercadoriaAlert';
+import type { DivergenciaMercadoria } from '../lib/merchandiseDivergence';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
 import { EMISSION_DOC_LABEL, EMISSION_DOC_TYPES, formatWait } from '../lib/documentEmission';
 
@@ -37,6 +39,10 @@ interface EmissionRow {
   /** Carga entregue: falta encerrar o MDF-e e dar baixa no CT-e. */
   baixaPendente?: boolean;
   viagemProtocolo?: string;
+  propostaNumero?: string;
+  propostaValorMercadoriaCentavos?: number;
+  valorNotaFiscalCentavos?: number;
+  divergenciaMercadoria?: DivergenciaMercadoria | null;
 }
 
 const MODALIDADE: Record<string, string> = {
@@ -51,6 +57,14 @@ const FLOW = ['Expedição', 'Monitoramento', 'Emissão de Documento', 'Monitora
 /** Cor do cronômetro: até 30 min verde, até 1 h amarelo, acima vermelho. */
 const waitTone = (min: number) => (min <= 30 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : min <= 60 ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-red-700 bg-red-50 border-red-200');
 
+/** "185.000,00" ou "185000" → centavos. */
+const reaisParaCentavos = (v: string) => {
+  const t = v.replace(/[^\d,.]/g, '');
+  const n = t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+};
+const centavosBRL = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 async function postJson(url: string, body: unknown) {
   const r = await fetch(url, { method: 'POST', credentials: 'include', headers: getAuthHeaders(), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -63,6 +77,7 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
   const [numero, setNumero] = useState('');
   const [serie, setSerie] = useState('');
   const [chave, setChave] = useState('');
+  const [valorCarga, setValorCarga] = useState('');
   const [motivo, setMotivo] = useState('');
   const [mode, setMode] = useState<'emitir' | 'dispensar'>('emitir');
   const [busy, setBusy] = useState(false);
@@ -73,10 +88,11 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
     setBusy(true);
     setErr('');
     try {
-      await postJson(`/api/emissao/${encodeURIComponent(row.id)}/documento`, { doc, acao, numero, serie, chave, motivo });
+      await postJson(`/api/emissao/${encodeURIComponent(row.id)}/documento`, { doc, acao, numero, serie, chave, motivo, valorCargaCentavos: doc === 'CTE' ? reaisParaCentavos(valorCarga) : undefined });
       setNumero('');
       setSerie('');
       setChave('');
+      setValorCarga('');
       setMotivo('');
       onSaved();
     } catch (e) {
@@ -120,6 +136,12 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
               <input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder={doc === 'CIOT' ? 'Código do CIOT' : 'Número'} className={`${doc === 'CIOT' ? 'col-span-3' : 'col-span-2'} rounded-lg border border-gray-300 px-2 py-1.5 text-xs`} />
               {doc !== 'CIOT' && <input value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Série" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />}
               {doc !== 'CIOT' && <input value={chave} onChange={(e) => setChave(e.target.value)} placeholder="Chave de acesso (44 dígitos) — opcional" className="col-span-3 rounded-lg border border-gray-300 px-2 py-1.5 text-[11px] font-mono" />}
+              {doc === 'CTE' && (
+                <label className="col-span-3 text-[10px] font-bold text-gray-600">
+                  Valor da carga no CT-e (soma das notas){row.propostaValorMercadoriaCentavos ? ` · proposta ${row.propostaNumero}: ${centavosBRL(row.propostaValorMercadoriaCentavos)}` : ''}
+                  <input value={valorCarga} onChange={(e) => setValorCarga(e.target.value)} inputMode="decimal" placeholder="Ex.: 185.000,00" className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-normal" />
+                </label>
+              )}
               <button type="button" disabled={busy || !numero.trim()} onClick={() => void send('EMITIR')} className="col-span-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs py-1.5">
                 {busy ? 'Salvando...' : `Confirmar ${EMISSION_DOC_LABEL[doc].replace(' (Manifesto)', '')} emitido`}
               </button>
@@ -328,6 +350,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
                   <p className="flex items-center gap-1"><Package className="w-3 h-3" /> {r.tipoCarga || 'Carga'}{r.pesoKg ? ` · ${r.pesoKg.toLocaleString('pt-BR')} kg` : ''}</p>
                   <p>{MODALIDADE[r.modalidade] || r.modalidade || '—'}</p>
                 </div>
+                <DivergenciaMercadoriaAlert divergencia={r.divergenciaMercadoria} compact />
                 {r.emissao.notasFiscais && <p className="text-[11px] bg-yellow-50 border border-yellow-200 rounded-lg px-2 py-1"><strong>NF-e:</strong> {r.emissao.notasFiscais}</p>}
                 <div className="flex flex-wrap gap-1.5">
                   {EMISSION_DOC_TYPES.map((d) => {
@@ -385,6 +408,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
               {open.emissao.notasFiscais && <p className="sm:col-span-2"><strong>NF-e da carga:</strong> {open.emissao.notasFiscais}</p>}
             </div>
 
+            <DivergenciaMercadoriaAlert divergencia={open.divergenciaMercadoria} />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {EMISSION_DOC_TYPES.map((d) => (
                 <DocForm key={d} row={open} doc={d} onSaved={() => void load()} />

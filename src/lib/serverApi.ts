@@ -1175,6 +1175,8 @@ export async function apiUpdateOperationalData(
     bancoPagamento?: string;
     tipoChavePix?: string;
     chavePix?: string;
+    equipeApoioChapaPixChave?: string;
+    equipeApoioChapaFavorecido?: string;
     observacoes?: string;
     monitoramentoResponsavelId?: string | null;
     reason?: string;
@@ -1282,6 +1284,7 @@ export async function apiMonitoramentoAction(
       | 'AVANCAR_ETAPA'
       | 'REGISTRAR_LOCALIZACAO_ORIENTACAO'
       | 'DEVOLVER_EXPEDICAO'
+      | 'DEVOLVER_COMERCIAL'
       | 'REABRIR_FRETE';
     targetStage?: MonitoringFreightStatus;
     horarioRealEvento?: string;
