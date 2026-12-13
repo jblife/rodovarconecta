@@ -27,15 +27,6 @@
         "set PORT=3001&& npm.cmd start"
       ],
       "port": 3001
-    },
-    {
-      "name": "jogo-rodovinho",
-      "runtimeExecutable": "node",
-      "runtimeArgs": [
-        "-e",
-        "require('http').createServer((q,r)=>{const f=require('path').join(process.cwd(),'jogo-rodovinho','index.html');r.writeHead(200,{'content-type':'text/html; charset=utf-8'});require('fs').createReadStream(f).pipe(r);}).listen(4321)"
-      ],
-      "port": 4321
     }
   ]
 }
