@@ -117,10 +117,9 @@ function useNarrow(max = 820): boolean {
 }
 
 /** Veículos além dos 2 desenhados: só a numeração (3, 4, 5…) com placa/protocolo e o status. */
-function OverflowList({ items, start = 3, tone }: { items: { key: string; id: string; status: string }[]; start?: number; tone: 'shop' | 'yard' }) {
+function OverflowList({ items, start = 3, tone, maxLines = 4 }: { items: { key: string; id: string; status: string }[]; start?: number; tone: 'shop' | 'yard'; maxLines?: number }) {
   if (!items.length) return null;
-  const MAX_LINES = 4;
-  const lines = items.slice(0, MAX_LINES);
+  const lines = items.slice(0, Math.max(0, maxLines));
   const rest = items.length - lines.length;
   return (
     <ol className={`rs-more rs-more--${tone}`} start={start} aria-label={`Mais ${items.length} veículo(s)`}>
@@ -174,7 +173,7 @@ function Workshop({ vehicles, focusKey, night }: { vehicles: SceneWorkshopVehicl
             </div>
           ))}
         </div>
-        {extra > 0 && <OverflowList tone="shop" start={SHOW + 1} items={sorted.slice(SHOW).map((v) => ({ key: v.key, id: v.placa || v.protocol, status: v.label }))} />}
+        {extra > 0 && <OverflowList tone="shop" start={SHOW + 1} maxLines={Math.max(1, 5 - shown.length)} items={sorted.slice(SHOW).map((v) => ({ key: v.key, id: v.placa || v.protocol, status: v.label }))} />}
       </div>
     </div>
   );
