@@ -12,7 +12,8 @@ import { flushAllJsonFileWritesSync } from './localJsonWriter.ts';
 /**
  * Backups completos do servidor (Administração › Backups).
  *
- * - O que entra: a pasta data/ inteira (usuários, fretes, pagamentos, comprovantes, anexos,
+ * - O que entra: a pasta data/ inteira e as imagens/documentos enviados (public/uploads) — usuários,
+ *   fretes, pagamentos, comprovantes, anexos, fotos de motoristas e de perfil, PDFs corporativos,
  *   mural, agenda, solicitações, frota e fotos, mensagens, RH criptografado etc.).
  * - O que NÃO entra: segredos (data/.session-secret e a chave de criptografia do RH) e arquivos temporários.
  *   Na restauração esses segredos são preservados do servidor atual.
@@ -26,6 +27,13 @@ import { flushAllJsonFileWritesSync } from './localJsonWriter.ts';
 export const BACKUP_MANIFEST_NAME = 'RODOVAR-BACKUP.json';
 export const BACKUP_FORMAT = 'rodovar-backup-v1';
 const SECRET_RELATIVE_PATHS = new Set(['data/.session-secret', 'data/rh-external/encryption.key']);
+/** Pastas que entram no backup: os dados e as imagens/documentos enviados (fotos de perfil, capas, PDFs). */
+export const BACKUP_PREFIXES = ['data/', 'public/uploads/'];
+export const isBackupPath = (name: string) =>
+  !name.startsWith('/') && !name.split('/').includes('..') && BACKUP_PREFIXES.some((p) => name.startsWith(p));
+export function uploadsRoot(): string {
+  return path.join(resolveDataRoot(), 'public', 'uploads');
+}
 const AUTO_KEEP = Math.max(3, Number(process.env.RODOVAR_BACKUP_KEEP || 14));
 const AUTO_HOUR = Math.min(23, Math.max(0, Number(process.env.RODOVAR_BACKUP_HOUR ?? 2)));
 const MAX_UPLOAD_BYTES = Math.max(50, Number(process.env.RODOVAR_BACKUP_MAX_UPLOAD_MB || 2048)) * 1024 * 1024;
@@ -53,6 +61,9 @@ interface BackupIndex {
   /** Última vez que um administrador baixou uma cópia (guardar fora do servidor). */
   lastDownloadIso?: string;
   lastAutoError?: { atIso: string; message: string };
+  /** Plano B: última cópia do backup na pasta de segurança (RODOVAR_BACKUP_COPY_DIR). */
+  lastOffsiteIso?: string;
+  lastOffsiteError?: { atIso: string; message: string };
 }
 
 export interface BackupSchedule {
@@ -95,6 +106,8 @@ export interface PendingRestore {
   requestedAtIso: string;
   requestedBy: string;
   safetyBackupId: string;
+  /** 'mesclar' = só traz o que falta (padrão do "Restaurar agora"); 'substituir' = troca tudo. */
+  modo?: 'mesclar' | 'substituir';
 }
 
 export function backupRoot(): string {
@@ -244,6 +257,8 @@ function listDataFiles(): Array<{ rel: string; abs: string; size: number; mtimeM
     }
   };
   walk(base);
+  // Imagens e documentos enviados pelos usuários ficam fora de data/ (são servidos em /uploads)
+  walk(uploadsRoot());
   out.sort((a, b) => a.rel.localeCompare(b.rel));
   return out;
 }
@@ -261,6 +276,14 @@ function countRecords(files: Array<{ rel: string }>): Record<string, number> {
       counts.anexos++;
     else if (f.rel.startsWith('data/direct-messages/')) counts.conversas++;
     else if (f.rel.startsWith('data/fleet-photos/')) counts.fotosFrota++;
+    if (
+      f.rel.startsWith('public/uploads/') ||
+      f.rel.startsWith('data/driver-photos/') ||
+      f.rel.startsWith('data/logistics-center-photos/') ||
+      f.rel.startsWith('data/news-images/') ||
+      f.rel.startsWith('data/rh-files/')
+    )
+      counts.imagensDocumentos = (counts.imagensDocumentos || 0) + 1;
   }
   try {
     const db = JSON.parse(fs.readFileSync(path.join(backupRoot(), 'rodovar-server-db.json'), 'utf8'));
@@ -401,7 +424,7 @@ export async function verifyBackupFile(file: string): Promise<{ ok: boolean; fil
         manifest = JSON.parse(data.toString('utf8'));
         return;
       }
-      if (name.startsWith('/') || name.split('/').includes('..') || !name.startsWith('data/')) {
+      if (!isBackupPath(name)) {
         problems.push(`Caminho inválido no arquivo: ${name}`);
         return;
       }
@@ -427,7 +450,7 @@ export async function extractBackupTo(file: string, targetRoot: string): Promise
   let n = 0;
   await readTarGz(file, (name, data) => {
     if (name === BACKUP_MANIFEST_NAME) return;
-    if (name.startsWith('/') || name.split('/').includes('..') || !name.startsWith('data/')) return;
+    if (!isBackupPath(name)) return;
     const dest = path.join(targetRoot, ...name.split('/'));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, data);
@@ -450,6 +473,54 @@ function brasiliaHour(d = new Date()): number {
   return Number(new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }).format(d));
 }
 
+/**
+ * Plano B: cópia de cada backup conferido numa segunda pasta, fora do disco do servidor
+ * (pasta do OneDrive/Google Drive sincronizada, HD externo ou pasta de rede).
+ * Liga com RODOVAR_BACKUP_COPY_DIR no .env. Guarda na cópia os mesmos backups que o índice guarda.
+ */
+export function offsiteBackupDir(): string | null {
+  const dir = String(process.env.RODOVAR_BACKUP_COPY_DIR || '').trim();
+  return dir ? path.resolve(dir) : null;
+}
+
+export async function copyBackupOffsite(fileName: string, log: (m: string) => void = console.log): Promise<boolean> {
+  const dir = offsiteBackupDir();
+  if (!dir || !/^rodovar-backup-[\w.-]+\.tar\.gz$/.test(fileName)) return false;
+  const src = path.join(backupsDir(), fileName);
+  const dst = path.join(dir, fileName);
+  const tmp = `${dst}.copiando`;
+  try {
+    await fs.promises.mkdir(dir, { recursive: true });
+    await fs.promises.copyFile(src, tmp);
+    const [a, b] = await Promise.all([fs.promises.stat(src), fs.promises.stat(tmp)]);
+    if (a.size !== b.size) throw new Error('tamanho da cópia diferente do original');
+    await fs.promises.rename(tmp, dst);
+    // Remove da cópia os backups que o servidor já descartou pela regra de quantos guardar
+    const manter = new Set(readIndex().entries.map((e) => e.fileName));
+    for (const f of await fs.promises.readdir(dir)) {
+      if (/^rodovar-backup-[\w.-]+\.tar\.gz$/.test(f) && !manter.has(f)) await fs.promises.rm(path.join(dir, f), { force: true });
+    }
+    const idx = readIndex();
+    idx.lastOffsiteIso = new Date().toISOString();
+    delete idx.lastOffsiteError;
+    writeIndex(idx);
+    log(`Backup copiado para a pasta de segurança: ${dst}`);
+    return true;
+  } catch (err) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    const message = `Cópia de segurança do backup falhou (${dir}): ${(err as Error).message}`.slice(0, 300);
+    console.warn(message);
+    try {
+      const idx = readIndex();
+      idx.lastOffsiteError = { atIso: new Date().toISOString(), message };
+      writeIndex(idx);
+    } catch {
+      /* sem onde registrar */
+    }
+    return false;
+  }
+}
+
 /** Confere o backup recém-criado e grava o resultado no índice. */
 export async function verifyAndRecord(entry: BackupEntry): Promise<boolean> {
   const result = await verifyBackupFile(path.join(backupsDir(), entry.fileName)).catch(() => ({ ok: false }));
@@ -462,6 +533,7 @@ export async function verifyAndRecord(entry: BackupEntry): Promise<boolean> {
   }
   entry.verifiedAtIso = e?.verifiedAtIso;
   entry.verifiedOk = result.ok;
+  if (result.ok) void copyBackupOffsite(entry.fileName);
   return result.ok;
 }
 
@@ -529,8 +601,10 @@ export function registerAdminBackups(
       lastAutoIso: idx.lastAutoIso || null,
       lastDownloadIso: idx.lastDownloadIso || null,
       lastAutoError: idx.lastAutoError || null,
+      offsite: { configured: Boolean(offsiteBackupDir()), lastIso: idx.lastOffsiteIso || null, lastError: idx.lastOffsiteError || null },
       schedule: getSchedule(),
       pendingRestore: getPendingRestore(),
+      restaurarAgoraDisponivel: process.env.RODOVAR_SUPERVISOR === '1',
       lastRestore: (() => {
         try {
           return JSON.parse(fs.readFileSync(path.join(backupsDir(), 'ultima-restauracao.json'), 'utf8'));
@@ -607,20 +681,39 @@ export function registerAdminBackups(
     if (String(req.body?.confirmacao || '').trim().toUpperCase() !== 'RESTAURAR') {
       return res.status(400).json({ error: 'Digite RESTAURAR para confirmar.' });
     }
+    if (req.body?.agora === true && process.env.RODOVAR_SUPERVISOR !== '1') {
+      return res.status(409).json({ error: 'Este servidor não foi iniciado pelo supervisor e não pode reiniciar sozinho. Use "Agendar restauração" e reinicie o servidor.' });
+    }
+    if (getPendingRestore()) return res.status(409).json({ error: 'Já existe uma restauração pendente. Cancele-a antes de pedir outra.' });
     const check = await verifyBackupFile(path.join(backupsDir(), entry.fileName));
     if (!check.ok) return res.status(422).json({ error: 'O backup não passou na verificação de integridade e não será restaurado.', problems: check.problems });
     try {
       const safety = await createBackup('seguranca', who(req), `Estado anterior à restauração de ${entry.id}`);
+      const modo: 'mesclar' | 'substituir' = req.body?.modo === 'substituir' ? 'substituir' : 'mesclar';
+      const agora = req.body?.agora === true;
       const pending: PendingRestore = {
         backupId: entry.id,
         fileName: entry.fileName,
         requestedAtIso: new Date().toISOString(),
         requestedBy: who(req),
         safetyBackupId: safety.id,
+        modo,
       };
       fs.writeFileSync(pendingRestoreFile(), JSON.stringify(pending, null, 2));
-      audit(req.sessionUser, 'BACKUP_RESTAURACAO_AGENDADA', `Restauração de ${entry.fileName} agendada para o próximo início do servidor. Backup de segurança: ${safety.fileName}.`, req.ip);
-      res.json({ ok: true, pending, safety });
+      const comoTxt = modo === 'mesclar' ? 'só o que falta, sem sobrescrever' : 'substituindo os dados atuais';
+      audit(req.sessionUser, agora ? 'BACKUP_RESTAURACAO_IMEDIATA' : 'BACKUP_RESTAURACAO_AGENDADA', `Restauração de ${entry.fileName} (${comoTxt}) ${agora ? 'aplicada agora, com reinício do servidor' : 'agendada para o próximo início do servidor'}. Backup de segurança: ${safety.fileName}.`, req.ip);
+      res.json({ ok: true, pending, safety, reiniciando: agora });
+      if (agora) {
+        // Reinício planejado: o supervisor sobe o servidor de novo e a restauração roda antes de carregar os dados
+        try {
+          const logs = path.join(backupRoot(), 'logs');
+          fs.mkdirSync(logs, { recursive: true });
+          fs.writeFileSync(path.join(logs, 'reinicio-planejado.json'), JSON.stringify({ em: new Date().toISOString(), motivo: 'restauracao' }));
+        } catch {
+          /* sem marcador: só aparece como queda no aviso */
+        }
+        setTimeout(() => process.emit('SIGTERM' as any), 800);
+      }
     } catch (err) {
       res.status(500).json({ error: `Não foi possível agendar a restauração: ${(err as Error).message}` });
     }

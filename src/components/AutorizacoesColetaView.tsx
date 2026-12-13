@@ -200,7 +200,7 @@ export const AutorizacoesColetaView: React.FC<AutorizacoesColetaViewProps> = ({
     const res = await apiUpdateCollectionAuthorizationStatus(auth.id, { status, reason });
     setSaving(false);
     if (!res.ok) {
-      setErrorMsg(res.error || 'Não foi possível atualizar o status da autorização.');
+      setErrorMsg(res.error || 'Não foi possível atualizar a situação da autorização.');
       return;
     }
     setDecisionTarget(null);
@@ -208,7 +208,7 @@ export const AutorizacoesColetaView: React.FC<AutorizacoesColetaViewProps> = ({
     setFeedbackMsg(
       status === 'AUTORIZADA'
         ? `Coleta ${auth.protocol} AUTORIZADA! Veículo ${auth.veiculoPlaca} reservado automaticamente.`
-        : `Status da solicitação ${auth.protocol} atualizado para ${COLLECTION_AUTH_STATUS_META[status].label}.`
+        : `Situação da solicitação ${auth.protocol} atualizada para ${COLLECTION_AUTH_STATUS_META[status].label}.`
     );
     await loadAll();
     window.dispatchEvent(new Event('rodovar:workspace-updated'));

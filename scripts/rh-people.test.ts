@@ -40,6 +40,13 @@ test('RH · Pessoas: ficha, contracheque em PDF e autoatendimento', async () => 
     const ana = painel.funcionarios.find((f: any) => f.userId === 'ana');
     assert.ok(ana && ana.completo < 100);
 
+    // Colaborador novo criado no sistema entra sozinho nas listas do RH (sem clicar em "Trazer")
+    users.push(user('caio', 'MONITORAMENTO'));
+    const painel2 = (await call('rh', '/api/rh/painel')).body;
+    assert.ok(painel2.funcionarios.some((f: any) => f.userId === 'caio' && f.status === 'ATIVO'), 'novo colaborador entra no RH');
+    assert.equal(painel2.usuariosSemFicha.length, 0);
+    assert.equal(painel2.funcionarios.filter((f: any) => f.userId === 'caio').length, 1, 'sem ficha duplicada');
+
     // CPF inventado é recusado; válido é aceito
     assert.equal((await call('rh', '/api/rh/funcionarios', { id: ana.id, nome: 'Ana Souza', cpf: '111.111.111-11' })).status, 400);
     const ok = await call('rh', '/api/rh/funcionarios', { id: ana.id, nome: 'Ana Souza', cpf: '529.982.247-25', telefone: '(71) 98765-4321', salarioCentavos: 350000, status: 'ATIVO' });

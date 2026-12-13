@@ -1129,7 +1129,7 @@ export async function generateFreightOrderPdfA4(
   doc.text(`Carregamento: ${order.dataCarregamento || '-'}`, margin + 5, y + 18);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(75, 85, 99);
-  doc.text(`Status: ${order.stageOrStatus || 'Em Trânsito'}`, margin + halfWidth + 5, y + 18);
+  doc.text(`Situação: ${order.stageOrStatus || 'Em Trânsito'}`, margin + halfWidth + 5, y + 18);
 
   y += routeBoxHeight + 6;
   const drawNumberedSectionHeader = (numStr: string, titleStr: string) => {

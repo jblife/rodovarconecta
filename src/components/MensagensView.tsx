@@ -17,6 +17,7 @@ import {
 } from '../lib/chatFreights';
 import { OPEN_CONVERSATION_EVENT, OPEN_CONVERSATION_STORAGE_KEY } from '../lib/collaboratorProfileEvents';
 import './MensagensView.css';
+import { stickerPreview } from '../lib/rodovarStickers';
 
 const DEFAULT_AVATAR = '/assets/default-avatar.png';
 const POLL_MS = 8000;
@@ -293,7 +294,7 @@ export function MensagensView({
                   <span className="msg-row-bottom">
                     {mentionsFreight && <Truck size={13} className="msg-row-truck" aria-label="Cita frete" />}
                     <span className="msg-row-last">
-                      {c.lastMessage ? `${c.lastMessage.fromMe ? 'Você: ' : ''}${c.lastMessage.text}` : 'Sem mensagens'}
+                      {c.lastMessage ? `${c.lastMessage.fromMe ? 'Você: ' : ''}${stickerPreview(c.lastMessage.text)}` : 'Sem mensagens'}
                     </span>
                     {c.unread > 0 && <span className="msg-dot">{c.unread > 9 ? '9+' : c.unread}</span>}
                   </span>

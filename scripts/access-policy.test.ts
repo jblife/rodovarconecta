@@ -110,6 +110,9 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.deepEqual(repeated.historico,released.historico);
     assert.equal((await call('exp','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'EM_DESLOCAMENTO_COLETA'})).status,403);
     ok(await call('mon','/'+id+'/monitoramento-action',{action:'REGISTRAR_LOCALIZACAO_ORIENTACAO',enderecoEntrega:'Rua da entrega, 456, Centro, São Paulo'}));
+    // Regra: o frete nunca pula etapa (Aguardando coleta ➔ No local de coleta é recusado)
+    const pulo=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'NO_LOCAL_COLETA'});
+    assert.equal(pulo.status,409);assert.equal(pulo.body.code,'STAGE_SKIP_BLOCKED');assert.equal(pulo.body.proximaEtapa,'EM_DESLOCAMENTO_COLETA');
     for(const targetStage of ['EM_DESLOCAMENTO_COLETA','NO_LOCAL_COLETA','AGUARDANDO_EMISSAO']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage,notasFiscais:'NF 123'}));
     // Monitoramento ➔ Emissão ➔ Monitoramento: sem CT-e, MDF-e e CIOT a viagem não sai
     const blocked=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'CARREGADO_EM_TRANSPORTE'});
@@ -123,7 +126,11 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     const last=ok(await emit('emi',{doc:'CIOT',acao:'DISPENSAR',motivo:'Contratação sem CIOT exigido'}));
     assert.deepEqual(last.row.pendentes,[]);
     assert.equal(ok(await call('mon','/'+id)).freight.cteControle.numero,'5649');
-    for(const targetStage of ['CARREGADO_EM_TRANSPORTE','NO_LOCAL_ENTREGA','ENTREGUE']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage}));
+    for(const targetStage of ['CARREGADO_EM_TRANSPORTE','NO_LOCAL_ENTREGA']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage}));
+    // Nem o antigo atalho "No local de entrega ➔ Finalizado": tem que passar por "Entregue"
+    const atalho=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'FINALIZADO'});
+    assert.equal(atalho.status,409);assert.equal(atalho.body.code,'STAGE_SKIP_BLOCKED');
+    ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'ENTREGUE'}));
     const attachment=ok(await call('mon','/'+id+'/attachments',{category:'COMPROVANTE_ENTREGA',label:'Entrega',fileName:'entrega.pdf',dataUrl:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\nDocumento de teste para comprovante de entrega\n%%EOF').toString('base64')}));
     const attId=attachment.attachment.id;
     ok(await call('mon','/'+id+'/attachments/'+attId+'/verify',{}));

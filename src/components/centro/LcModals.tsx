@@ -627,7 +627,7 @@ function PositionPicker({ unit, current, suggested, layout, value, onPick }: { u
 }
 
 /** Ficha do volume: dados, histórico com fotos, mover, avaria, etiqueta. */
-export function VolumeDrawer({ id, layout, onClose, onChanged }: { id: string; layout?: LcDashboard['layout']; onClose: () => void; onChanged: () => void }) {
+export function VolumeDrawer({ id, layout, onClose, onChanged, readOnly = false }: { id: string; layout?: LcDashboard['layout']; onClose: () => void; onChanged: () => void; readOnly?: boolean }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [data, setData] = useState<{ row: LcVolumeRow; entrada?: any; saida?: any; transferencia?: any } | null>(null);
   const [pos, setPos] = useState('');
@@ -662,7 +662,8 @@ export function VolumeDrawer({ id, layout, onClose, onChanged }: { id: string; l
     }
   };
   const v = data?.row;
-  const editable = v && ['RECEBIDO', 'ARMAZENADO', 'SEPARADO', 'AVARIADO'].includes(v.status);
+  // Modo consulta (Expedição e Comercial): vê tudo, mas não move nem registra avaria
+  const editable = !readOnly && v && ['RECEBIDO', 'ARMAZENADO', 'SEPARADO', 'AVARIADO'].includes(v.status);
   const sugestao = v ? suggestAddress(v.unidade, v.destino, {}) : '';
   const copy = async () => {
     if (!v) return;

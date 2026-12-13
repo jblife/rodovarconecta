@@ -35,6 +35,7 @@ test('GPS: só é "ao vivo" por 30 minutos e nunca quando pausado', () => {
   assert.equal(isValidGpsToken('abc'), false);
 });
 
+process.env.RODOVAR_DISABLE_GEOCODE = '1';
 test('GPS: rotas públicas pedem consentimento, gravam IP/aparelho e respeitam o intervalo', async () => {
   const app = express();
   app.use(express.json());

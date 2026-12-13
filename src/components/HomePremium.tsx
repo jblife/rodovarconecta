@@ -376,9 +376,8 @@ export function HomePremium({ user, config, navigate, navigateWorkspace, openAnn
         <section aria-label="Guia rápido" className="hp2-guide">
           <div className="hp2-guide-head">
             <strong>Guia rápido</strong>
-            <span>Todas as páginas continuam no menu ao lado</span>
           </div>
-          <div className="hp2-shortcuts">
+          <div className={`hp2-shortcuts${user.accessLevel === 'ADMINISTRADOR' ? '' : ' hp2-shortcuts--mobile4'}`}>
             {guideItems.map((it) => (
               <button key={it.key} type="button" className="hp2-shortcut" onClick={it.onClick}>
                 <span className="hp2-shortcut-icon">{it.icon}</span>

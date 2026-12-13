@@ -1,4 +1,7 @@
 import { EMPTY_FREIGHT_EXTRAS, extrasFromFreight, extrasPayload, FreightExtrasSection, type FreightExtrasForm } from './comercial/FreightExtrasSection';
+import CityAutocomplete from './comercial/CityAutocomplete';
+import { RouteStopsEditor } from './comercial/RouteStopsEditor';
+import { PixPendenciaAlert } from './financeiro/PixPendencia';
 import { UnitUnavailableBadge } from './UnitUnavailableBadge';
 import { CepAddressHelper, CnpjLookupHint, DocHint } from './ui/SmartFields';
 import { CustomerCheckBanner, directoryToMemory, useCustomerCheck, useCustomerDirectory } from './comercial/CustomerIdentityGuard';
@@ -12,6 +15,7 @@ import { UnitSelect } from './UnitSelect';
 import { ShareTrackingButton } from './ShareTrackingButton';
 import { DriverGpsButton } from './DriverGpsButton';
 import {useGlobalLoading} from './GlobalLoading';
+import { DivergenciaMercadoriaAlert } from './ui/DivergenciaMercadoriaAlert';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Plus,
@@ -112,12 +116,37 @@ import {
   parseBrlInputToCentavos,
 } from '../lib/serverApi';
 import { getCachedCarrierGroups, useCarrierGroups } from '../lib/carrierGroups';
-import { canAccessExpedicaoFreights, canViewFreightTeam, hasPagePermission } from '../lib/permissions';
+import { canAccessExpedicaoFreights, canDeleteFreight, canViewFreightTeam, hasPagePermission } from '../lib/permissions';
 import { FREIGHTS_UPDATED_EVENT, invalidateFreightQueriesAfterMutation } from '../lib/freightQueryCache';
+import { subscribeRealtime } from '../lib/realtimeEvents';
 import {
   COMMERCIAL_ORIGIN_LABELS,
   EXECUTION_MODALITY_LABELS,
 } from '../lib/freightClassificationLabels';
+
+/** "Ricardo / (71) 98231-9773 / (71) 98235-0000" → nome e telefone(s) separados. */
+export function splitClientContact(raw?: string): { nome: string; telefone: string } {
+  const str = String(raw || '');
+  // Gravado por esta tela: "nome / telefone" (com espaços). Antigo: qualquer "/".
+  const parts = (str.includes(' / ') ? str.split(/\s\/\s/) : str.split('/')).filter((p) => p.trim());
+  const phones: string[] = [];
+  const names: string[] = [];
+  const isPhone = (p: string) => /\d/.test(p) && !/[a-zà-ú]{2,}/i.test(p);
+  for (const p of parts) (isPhone(p) ? phones : names).push(p);
+  phones.forEach((p, i) => (phones[i] = p.trim()));
+  names.forEach((p, i) => (names[i] = p.trimStart()));
+  // Telefone digitado colado no nome ("Ricardo 71982319773")
+  if (!phones.length && names.length === 1) {
+    const m = /^(.*?)[\s,;-]*((?:\+?55\s*)?\(?\d{2}\)?[\s-]*9?\d{4}[\s-]*\d{4})\s*$/.exec(names[0]);
+    if (m && m[1].trim()) return { nome: m[1].trim(), telefone: m[2].trim() };
+  }
+  return { nome: names.join(' '), telefone: phones.join(' / ') };
+}
+export function joinClientContact(nome: string, telefone: string): string {
+  const n = nome.replace(/\s+/g, ' ').trimStart();
+  const t = telefone.replace(/\s+/g, ' ').trimStart();
+  return n && t ? `${n} / ${t}` : n || t;
+}
 
 export function normalizeCnpj(raw: string): string {
   const digits = (raw || '').replace(/\D/g, '').slice(0, 14);
@@ -433,10 +462,10 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     clienteContato: '',
     origemCidadeUf: '',
     enderecoColeta: '',
-    multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
+    multiStopColetas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number; cliente?: string; comercialNome?: string }>,
     destinoCidadeUf: '',
     enderecoEntrega: '',
-    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number }>,
+    multiStopEntregas: [] as Array<{ id: string; cidadeUf: string; endereco: string; dataPrevistaIso?: string; observacao?: string; valorClienteCentavos?: number; valorMotoristaCentavos?: number; cliente?: string; comercialNome?: string }>,
     instrucoesColetaEntrega: '',
     tipoCarga: '',
     pesoKg: '',
@@ -510,6 +539,18 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     }
     return Array.from(map.values());
   }, [items, clientMemory]);
+
+  // Valores por parada: basta preencher o valor em alguma parada para o frete passar a "valor separado por parada".
+  useEffect(() => {
+    const stops = [...formState.multiStopColetas, ...formState.multiStopEntregas];
+    const temValor =
+      stops.length > 0 &&
+      (extras.principalClienteCentavos > 0 ||
+        extras.principalMotoristaCentavos > 0 ||
+        stops.some((x) => (x.valorClienteCentavos || 0) > 0 || (x.valorMotoristaCentavos || 0) > 0));
+    const modo = temValor || (stops.length > 0 && extras.rpaModo === 'SEPARADO') ? 'POR_ENTREGA' : 'UNICO';
+    if (modo !== extras.valoresEntregaModo) setExtras((x) => ({ ...x, valoresEntregaModo: modo }));
+  }, [formState.multiStopColetas, formState.multiStopEntregas, extras.principalClienteCentavos, extras.principalMotoristaCentavos, extras.rpaModo, extras.valoresEntregaModo]);
 
   // Sugestões (datalist) para cidades, carga e veículo a partir do histórico
   const fieldSuggestions = useMemo(() => {
@@ -819,8 +860,13 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     window.addEventListener(FREIGHTS_UPDATED_EVENT, onFreightsUpdated);
     window.addEventListener('focus', runVersionCheck);
     document.addEventListener('visibilitychange', runVersionCheck);
+    // Tempo real: qualquer frete criado, alterado ou excluído (por qualquer pessoa) atualiza números e quadro na hora
+    const offFlow = subscribeRealtime('fluxo', runVersionCheck);
+    const offReady = subscribeRealtime('pronto', runVersionCheck);
     const interval = setInterval(runVersionCheck, 15_000);
     return () => {
+      offFlow();
+      offReady();
       window.removeEventListener(FREIGHTS_UPDATED_EVENT, onFreightsUpdated);
       window.removeEventListener('focus', runVersionCheck);
       document.removeEventListener('visibilitychange', runVersionCheck);
@@ -1577,7 +1623,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
     <div className="min-h-full bg-[#F3F5F7] text-slate-900 p-4 md:p-6 lg:p-8">
       {/* TOP HEADER BANNER */}
       <div
-        className="relative overflow-hidden rounded-2xl p-5 mb-6 text-white shadow-md border border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+        className="rv-hero relative overflow-hidden rounded-2xl p-5 mb-6 text-white shadow-md border border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
         style={{
           background: "linear-gradient(90deg, #061019 0%, rgba(6,16,25,0.92) 38%, rgba(6,16,25,0.48) 72%, rgba(6,16,25,0.12) 100%), url('/assets/banner-rodovar-conecta-highway.png') center right / cover no-repeat #101a24"
         }}
@@ -1622,14 +1668,14 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               </button>
             )}
           </div>
-          <p className="text-sm text-gray-200 mt-1">
+          <p className="rv-hero-desc text-sm text-gray-200 mt-1">
             Contratação com o cliente, encaminhamento à Expedição e acompanhamento da operação
           </p>
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center gap-3">
           {/* User Identity Pill */}
-          <div className="inline-flex items-center gap-2.5 bg-white border border-slate-200/80 rounded-full px-3.5 py-1.5 shadow-2xs">
+          <div className="rv-hero-user inline-flex items-center gap-2.5 bg-white border border-slate-200/80 rounded-full px-3.5 py-1.5 shadow-2xs">
             <div className="w-7 h-7 rounded-full bg-[#FFF3B0] text-slate-900 font-bold text-xs flex items-center justify-center">
               {getInitials(currentUser.name)}
             </div>
@@ -1937,6 +1983,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                             </span>
                           </div>
 
+                          {f.divergenciaMercadoria && <DivergenciaMercadoriaAlert divergencia={f.divergenciaMercadoria} compact />}
                           {/* Client Name */}
                           <div className="font-bold text-sm text-slate-900 leading-snug">
                             {f.cliente}
@@ -2097,7 +2144,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button
+                            {canDeleteFreight(currentUser, f) && (<button
                               type="button"
                               onClick={() => setConfirmDeleteFreight(f)}
                               className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs cursor-pointer"
@@ -2105,7 +2152,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                               aria-label={`Excluir frete ${f.protocol}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            </button>)}
                           </div>
                         </div>
                       );
@@ -2261,7 +2308,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
+                          {canDeleteFreight(currentUser, f) && (<button
                             type="button"
                             onClick={() => setConfirmDeleteFreight(f)}
                             className="p-1.5 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
@@ -2269,7 +2316,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                             aria-label={`Excluir frete ${f.protocol}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>)}
                         </div>
                       </td>
                     </tr>
@@ -2545,25 +2592,48 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   <CnpjLookupHint value={formState.clienteCnpj} />
                 </div>
 
-                {/* Contato do Cliente */}
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                    Contato do Cliente / Telefone
-                  </label>
-                  <span className="relative block">
-                  <input
-                    type="text"
-                    value={formState.clienteContato}
-                    onChange={(e) =>
-                      setFormState((s) => ({ ...s, clienteContato: e.target.value }))
-                    }
-                    placeholder="Nome / WhatsApp / Telefone"
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400] pr-8"
-                  />
-                  {formState.clienteContato && (<button type="button" tabIndex={-1} aria-label="Apagar texto" title="Apagar" onClick={() => setFormState((s) => ({ ...s, clienteContato: '' }))} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
-                  </span>
-                  {/\d{8,}/.test(String(formState.clienteContato || '').replace(/\D/g, '')) && <DocHint kind="phone" value={String(formState.clienteContato || '').replace(/[^\d+]/g, '').slice(-13)} />}
-                </div>
+                {/* Contato do Cliente: nome e telefone em campos separados (salvos juntos em "clienteContato") */}
+                {(() => {
+                  const cc = splitClientContact(formState.clienteContato);
+                  const setCc = (nome: string, tel: string) =>
+                    setFormState((s) => ({ ...s, clienteContato: joinClientContact(nome, tel) }));
+                  const firstPhone = cc.telefone.split('/')[0].replace(/[^\d+]/g, '');
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:col-span-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Contato do Cliente</label>
+                        <span className="relative block">
+                          <input
+                            type="text"
+                            value={cc.nome}
+                            onChange={(e) => setCc(e.target.value.replace(/\//g, ' '), cc.telefone)}
+                            placeholder="Nome de quem atende"
+                            autoComplete="off"
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#FFD400] pr-8"
+                          />
+                          {cc.nome && (<button type="button" tabIndex={-1} aria-label="Apagar nome do contato" title="Apagar" onClick={() => setCc('', cc.telefone)} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                        </span>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Telefone / WhatsApp</label>
+                        <span className="relative block">
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            value={cc.telefone}
+                            onChange={(e) => setCc(cc.nome, e.target.value.replace(/[^\d()+\-\s/]/g, ''))}
+                            placeholder="(71) 98231-9773"
+                            autoComplete="off"
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs focus:outline-none focus:border-[#FFD400] pr-8"
+                          />
+                          {cc.telefone && (<button type="button" tabIndex={-1} aria-label="Apagar telefone" title="Apagar" onClick={() => setCc(cc.nome, '')} className="absolute right-1.5 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100"><X className="w-3.5 h-3.5" /></button>)}
+                        </span>
+                        {firstPhone.replace(/\D/g, '').length >= 8 && <DocHint kind="phone" value={firstPhone} />}
+                        {cc.telefone.includes('/') && <p className="mt-1 text-[10.5px] text-gray-500">Mais de um telefone: separe com “/”.</p>}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               <CustomerCheckBanner
                 loading={customerCheck.loading}
@@ -2721,17 +2791,12 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
                     Cidade / UF de Origem <span className="text-[#E5252A]">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <CityAutocomplete
                     required
                     value={formState.origemCidadeUf}
-                    onChange={(e) =>
-                      setFormState((s) => ({ ...s, origemCidadeUf: e.target.value }))
-                    }
-                    list="rc-cidades"
-                    autoComplete="off"
-                    placeholder="Ex: Feira de Santana - BA"
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-bold text-xs"
+                    onChange={(v) => setFormState((s) => ({ ...s, origemCidadeUf: v }))}
+                    recentes={fieldSuggestions.cidades}
+                    placeholder="Digite a cidade… ex.: Feira de Santana - BA"
                   />
                 </div>
                 <div>
@@ -2756,17 +2821,12 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">
                     Cidade / UF de Destino <span className="text-[#E5252A]">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <CityAutocomplete
                     required
                     value={formState.destinoCidadeUf}
-                    onChange={(e) =>
-                      setFormState((s) => ({ ...s, destinoCidadeUf: e.target.value }))
-                    }
-                    list="rc-cidades"
-                    autoComplete="off"
-                    placeholder="Ex: Salvador - BA"
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-bold text-xs"
+                    onChange={(v) => setFormState((s) => ({ ...s, destinoCidadeUf: v }))}
+                    recentes={fieldSuggestions.cidades}
+                    placeholder="Digite a cidade… ex.: Salvador - BA"
                   />
                 </div>
                 <div>
@@ -2829,126 +2889,32 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                 </div>
               </div>
 
-              {/* Múltiplas Coletas & Múltiplas Entregas (Requisito: Adicionar mais opções de coleta e mais opções de entrega) */}
-              <div className="pt-3 border-t border-gray-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-xs text-[#080B0D]">Múltiplas Coletas (Coletas Adicionais)</span>
-                  <button
-                    type="button"
-                    onClick={() => setFormState(s => ({
-                      ...s,
-                      multiStopColetas: [...s.multiStopColetas, { id: `col-${Date.now()}`, cidadeUf: '', endereco: '', observacao: '' }]
-                    }))}
-                    className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" /> Adicionar mais coleta
-                  </button>
-                </div>
-                {formState.multiStopColetas.map((stop, idx) => (
-                  <div key={stop.id} className="p-3 bg-white border border-gray-200 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[11px] text-gray-700">Coleta Adicional #{idx + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => setFormState(s => ({
-                          ...s,
-                          multiStopColetas: s.multiStopColetas.filter(x => x.id !== stop.id)
-                        }))}
-                        className="text-red-600 hover:text-red-800 text-[11px] font-bold cursor-pointer"
-                      >
-                        Remover
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={stop.cidadeUf}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFormState(s => ({
-                            ...s,
-                            multiStopColetas: s.multiStopColetas.map(x => x.id === stop.id ? { ...x, cidadeUf: val } : x)
-                          }));
-                        }}
-                        placeholder="Cidade / UF de Coleta"
-                        className="px-2.5 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={stop.endereco}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFormState(s => ({
-                            ...s,
-                            multiStopColetas: s.multiStopColetas.map(x => x.id === stop.id ? { ...x, endereco: val } : x)
-                          }));
-                        }}
-                        placeholder="Endereço específico da coleta"
-                        className="px-2.5 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs"
-                      />
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex items-center justify-between pt-2">
-                  <span className="font-extrabold text-xs text-[#080B0D]">Múltiplas Entregas (Entregas Adicionais)</span>
-                  <button
-                    type="button"
-                    onClick={() => setFormState(s => ({
-                      ...s,
-                      multiStopEntregas: [...s.multiStopEntregas, { id: `ent-${Date.now()}`, cidadeUf: '', endereco: '', observacao: '' }]
-                    }))}
-                    className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" /> Adicionar mais entrega
-                  </button>
-                </div>
-                {formState.multiStopEntregas.map((stop, idx) => (
-                  <div key={stop.id} className="p-3 bg-white border border-gray-200 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[11px] text-gray-700">Entrega Adicional #{idx + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => setFormState(s => ({
-                          ...s,
-                          multiStopEntregas: s.multiStopEntregas.filter(x => x.id !== stop.id)
-                        }))}
-                        className="text-red-600 hover:text-red-800 text-[11px] font-bold cursor-pointer"
-                      >
-                        Remover
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={stop.cidadeUf}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFormState(s => ({
-                            ...s,
-                            multiStopEntregas: s.multiStopEntregas.map(x => x.id === stop.id ? { ...x, cidadeUf: val } : x)
-                          }));
-                        }}
-                        placeholder="Cidade / UF de Entrega"
-                        className="px-2.5 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={stop.endereco}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setFormState(s => ({
-                            ...s,
-                            multiStopEntregas: s.multiStopEntregas.map(x => x.id === stop.id ? { ...x, endereco: val } : x)
-                          }));
-                        }}
-                        placeholder="Endereço específico da entrega"
-                        className="px-2.5 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <RouteStopsEditor
+                coletas={formState.multiStopColetas}
+                entregas={formState.multiStopEntregas}
+                onChange={(kind, list) =>
+                  setFormState((st) => (kind === 'coleta' ? { ...st, multiStopColetas: list } : { ...st, multiStopEntregas: list }))
+                }
+                principal={{
+                  origem: formState.origemCidadeUf,
+                  destino: formState.destinoCidadeUf,
+                  cliente: formState.cliente,
+                  comercial: currentUser.name,
+                }}
+                principalClienteCentavos={extras.principalClienteCentavos}
+                principalMotoristaCentavos={extras.principalMotoristaCentavos}
+                setPrincipalValor={(field, c) =>
+                  setExtras((x) => (field === 'cliente' ? { ...x, principalClienteCentavos: c } : { ...x, principalMotoristaCentavos: c }))
+                }
+                recentesCidades={fieldSuggestions.cidades}
+                clientesSugestoes={existingClients.map((c) => c.cliente).filter(Boolean).slice(0, 60)}
+                comerciaisSugestoes={Array.from(new Set([currentUser.name, ...items.map((f) => f.comercialResponsavelNome)].filter(Boolean))).slice(0, 40)}
+                defaultComercial={currentUser.name}
+                valorCobradoCentavos={parseBrlInputToCentavos(formState.valorCobradoReais) || 0}
+                onUseSumAsTotal={(c) => setFormState((st) => ({ ...st, valorCobradoReais: (c / 100).toFixed(2).replace('.', ',') }))}
+                rpaModo={extras.rpaModo}
+                setRpaModo={(m) => setExtras((x) => ({ ...x, rpaModo: m }))}
+              />
             </div>
 
             {/* CARD 3: CARGA E ESPECIFICAÇÕES */}
@@ -3041,6 +3007,7 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
               }
               valorCobradoCentavos={parseBrlInputToCentavos(formState.valorCobradoReais) || 0}
               onUseSumAsTotal={(c) => setFormState((st) => ({ ...st, valorCobradoReais: (c / 100).toFixed(2).replace('.', ',') }))}
+              valoresNaRota
             />
 
             {/* CARD 4: VALORES COMERCIAIS E ENCAMINHAMENTO */}
@@ -3517,6 +3484,16 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
 
             {detailFreight && (
               <>
+                {detailFreight.pixPendencia && detailFreight.pixPendencia.status !== 'RESOLVIDA' && (
+                  <div className="px-6 pt-3">
+                    <PixPendenciaAlert pendencia={detailFreight.pixPendencia} freightId={detailFreight.id} protocol={detailFreight.protocol} userId={currentUser.id} mode="operacao" motoristaNome={detailFreight.motoristaNome} motoristaTelefone={detailFreight.motoristaTelefone} />
+                  </div>
+                )}
+                {detailFreight.divergenciaMercadoria && (
+                  <div className="px-6 pt-3">
+                    <DivergenciaMercadoriaAlert divergencia={detailFreight.divergenciaMercadoria} />
+                  </div>
+                )}
                 {/* Sub-navigation Tabs */}
                 <div className="px-6 border-b border-slate-200 flex items-center gap-5 text-xs font-semibold">
                   {(
@@ -4079,14 +4056,14 @@ export const MeusFretesComercialView: React.FC<MeusFretesComercialViewProps> = (
                       </button>
                     )}
 
-                    <button
+                    {canDeleteFreight(currentUser, detailFreight) && (<button
                       type="button"
                       onClick={() => setConfirmDeleteFreight(detailFreight)}
                       className="px-3.5 py-2 rounded-lg border border-red-300 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Excluir
-                    </button>
+                    </button>)}
                   </div>
 
                   <div className="flex items-center gap-2">

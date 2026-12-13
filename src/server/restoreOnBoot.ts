@@ -8,8 +8,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { backupRoot, backupsDir, extractBackupTo, getPendingRestore, pendingRestoreFile, verifyBackupFile } from './adminBackups.ts';
+import { backupRoot, backupsDir, extractBackupTo, getPendingRestore, pendingRestoreFile, uploadsRoot, verifyBackupFile } from './adminBackups.ts';
 import { resolveDataRoot } from './dataRoot.ts';
+import { mergeTreeInto } from './backupMerge.ts';
 
 const SECRETS = ['.session-secret', path.join('rh-external', 'encryption.key')];
 
@@ -25,7 +26,7 @@ async function applyPendingRestore(): Promise<void> {
   const previous = path.join(root, `data-antes-restauracao-${stamp}`);
   const record = (ok: boolean, message: string) => {
     try {
-      fs.writeFileSync(resultFile, JSON.stringify({ ...pending, ok, message, appliedAtIso: new Date().toISOString(), previousFolder: ok ? previous : null }, null, 2));
+      fs.writeFileSync(resultFile, JSON.stringify({ ...pending, ok, message, appliedAtIso: new Date().toISOString(), previousFolder: ok && pending.modo !== 'mesclar' ? previous : null }, null, 2));
     } catch {
       /* sem registro */
     }
@@ -37,6 +38,28 @@ async function applyPendingRestore(): Promise<void> {
     fs.mkdirSync(staging, { recursive: true });
     const n = await extractBackupTo(archive, staging); // cria staging/data/...
     const restoredData = path.join(staging, 'data');
+    if (pending.modo === 'mesclar') {
+      // Só traz o que falta: nada que já existe é sobrescrito, arquivos iguais são ignorados
+      const skip = (rel: string) => rel.startsWith('logs/') || SECRETS.some((s) => rel === s.split(path.sep).join('/'));
+      const d = mergeTreeInto(restoredData, dataDir, skip);
+      const restoredUploads = path.join(staging, 'public', 'uploads');
+      const u = fs.existsSync(restoredUploads) ? mergeTreeInto(restoredUploads, uploadsRoot()) : null;
+      try {
+        fs.rmSync(staging, { recursive: true, force: true });
+      } catch {
+        /* pasta temporária fica */
+      }
+      fs.rmSync(pendingRestoreFile(), { force: true });
+      const novos = d.adicionados + (u?.adicionados || 0);
+      const iguais = d.iguais + (u?.iguais || 0);
+      const msg =
+        novos + d.registros === 0
+          ? `Nada a restaurar: os dados atuais já têm tudo o que está no backup (${iguais} arquivos iguais ignorados). Nada foi sobrescrito.`
+          : `Restaurado só o que faltava: ${novos} arquivo(s) e ${d.registros} registro(s) que não existiam. ${iguais} arquivo(s) iguais ignorados e ${d.mantidos + d.mesclados} com dados atuais mantidos. Nada foi sobrescrito.`;
+      record(true, msg);
+      console.log(`[backup] ${msg}`);
+      return;
+    }
     for (const rel of SECRETS) {
       const src = path.join(dataDir, rel);
       const dst = path.join(restoredData, rel);
@@ -52,13 +75,29 @@ async function applyPendingRestore(): Promise<void> {
       if (fs.existsSync(previous) && !fs.existsSync(dataDir)) fs.renameSync(previous, dataDir);
       throw err;
     }
+    // Imagens e documentos enviados (public/uploads): só troca se o backup os tiver (backups antigos não têm)
+    const restoredUploads = path.join(staging, 'public', 'uploads');
+    let uploadsNote = '';
+    if (fs.existsSync(restoredUploads)) {
+      const uploadsDir = uploadsRoot();
+      const previousUploads = path.join(path.dirname(uploadsDir), `uploads-antes-restauracao-${stamp}`);
+      fs.mkdirSync(path.dirname(uploadsDir), { recursive: true });
+      if (fs.existsSync(uploadsDir)) fs.renameSync(uploadsDir, previousUploads);
+      try {
+        fs.renameSync(restoredUploads, uploadsDir);
+        uploadsNote = ` Imagens anteriores em public/${path.basename(previousUploads)}.`;
+      } catch (err) {
+        if (fs.existsSync(previousUploads) && !fs.existsSync(uploadsDir)) fs.renameSync(previousUploads, uploadsDir);
+        console.error(`[backup] Imagens não restauradas: ${(err as Error).message}`);
+      }
+    }
     try {
       fs.rmSync(staging, { recursive: true, force: true });
     } catch {
       /* pasta temporária vazia fica */
     }
     fs.rmSync(pendingRestoreFile(), { force: true });
-    record(true, `Restaurados ${n} arquivos. Dados anteriores guardados em ${path.basename(previous)}.`);
+    record(true, `Restaurados ${n} arquivos. Dados anteriores guardados em ${path.basename(previous)}.${uploadsNote}`);
     console.log(`[backup] Restauração concluída: ${n} arquivos. Dados anteriores em ${previous}`);
   } catch (err) {
     fs.rmSync(pendingRestoreFile(), { force: true });

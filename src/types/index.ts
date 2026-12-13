@@ -28,7 +28,9 @@ export type MenuSection =
   | 'monitora_2xr'
   | 'comunicados'
   | 'fretes_comercial'
+  | 'propostas_frete'
   | 'fretes_expedicao'
+  | 'acompanhamento_cte'
   | 'fretes_ativos'
   | 'roteirizacao'
   | 'frota_rodovar'
@@ -41,6 +43,7 @@ export type MenuSection =
   | 'documentos'
   | 'diretorio'
   | 'mensagens'
+  | 'sala_reuniao'
   | 'perfil'
   | 'administracao'
   | 'ajuda'
@@ -502,6 +505,9 @@ export interface FreightRecord {
   unidadeOperacional?: OperationalUnit; // 'BA - Salvador' | 'SP - Guarulhos'
   comercialResponsavel?: string; // e.g., "Jeise / César"
   expedicaoResponsavel?: string; // e.g., "Marcos Silva"
+  /** Quem acompanha o frete no Monitoramento / Operacional logístico */
+  monitoramentoResponsavel?: string;
+  monitoramentoResponsavelId?: string;
   cliente: string;
   telefoneCliente?: string;
   motoristaNome?: string;
@@ -565,6 +571,8 @@ export interface FreightRecord {
   saldoConfirmadoEm?: string;
   comprovantesList?: PaymentReceiptRecord[];
   historicoPagamentos?: PaymentAuditHistoryEntry[];
+  /** PIX ou conta errado (vem do frete): o Financeiro não paga enquanto está aberta. */
+  pixPendencia?: import('../lib/pixIssue').PixPendencia;
 }
 
 // ============================================================================
@@ -909,6 +917,11 @@ export interface VideochamadaStageDispensation {
 
 export type FreightHistoryEventType =
   | 'VIAGEM_CONSOLIDADA'
+  | 'DIVERGENCIA_MERCADORIA'
+  | 'PIX_ERRADO'
+  | 'PIX_CORRIGIDO'
+  | 'PIX_CONFERIDO'
+  | 'PROPOSTA_VINCULADA'
   | 'EMISSAO_ORDEM_COLETA'
   | 'OCORRENCIA_CRIADA'
   | 'REGISTRO_LOCALIZACAO'
@@ -1333,6 +1346,10 @@ export interface FreightRouteStop {
   valorClienteCentavos?: number;
   /** Valor pago ao motorista por esta entrega (vai para o RPA). */
   valorMotoristaCentavos?: number;
+  /** Cliente/empresa desta parada (quando a viagem junta cargas de clientes diferentes). */
+  cliente?: string;
+  /** Pessoa do Comercial que vendeu esta parada. */
+  comercialNome?: string;
 }
 
 /** Chapas e ajudantes da operação, com quantidade e valor de cada um. */
@@ -1344,6 +1361,9 @@ export interface EquipeApoio {
   /** Quem paga: a transportadora (entra no RPA/custo) ou o cliente (só informativo). */
   pagoPor: 'TRANSPORTADORA' | 'CLIENTE';
   observacao?: string;
+  /** PIX do chapa combinado no frete: opcional (a Expedição confirma quando souber o dado). */
+  chapaPixChave?: string;
+  chapaNomeFavorecido?: string;
 }
 
 /** Valores com várias entregas: um valor só para o frete ou um valor por entrega. */
@@ -1454,6 +1474,17 @@ export interface UnifiedFreightRecord {
   embalagemCarga?: string;
   valorMercadoriaCentavos?: number;
   quantidadeEntregas?: number;
+  /** Proposta de Frete que originou o frete (botão "Gerar frete"). */
+  propostaId?: string;
+  propostaNumero?: string;
+  /** Valor da mercadoria declarado na proposta, para conferir com a nota/CT-e. */
+  propostaValorMercadoriaCentavos?: number;
+  /** Valor da carga informado pela Emissão ao emitir o CT-e (soma das notas fiscais). */
+  valorNotaFiscalCentavos?: number;
+  /** Alerta aberto quando o valor informado foge do valor da proposta. */
+  divergenciaMercadoria?: import('../lib/merchandiseDivergence').DivergenciaMercadoria;
+  /** PIX ou conta errado: aviso do Financeiro, correção do Monitoramento e conferência final. */
+  pixPendencia?: import('../lib/pixIssue').PixPendencia;
   remetenteNome?: string;
   remetenteCnpjCpf?: string;
   remetenteIe?: string;

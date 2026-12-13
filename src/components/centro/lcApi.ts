@@ -148,3 +148,24 @@ export const RADAR_STYLE: Record<'ok' | 'atencao' | 'critico', { cell: string; c
   atencao: { cell: 'bg-amber-400/90 border-amber-500', chip: 'bg-amber-100 text-amber-900', label: '24 a 72 h' },
   critico: { cell: 'bg-red-500/90 border-red-600 lc-pulse', chip: 'bg-red-100 text-red-700', label: 'mais de 72 h' },
 };
+
+/** Ficha do frete encontrada pelo CT-e (ou NF-e, protocolo, cliente): onde a mercadoria está agora. */
+export interface LcFreteCteRow {
+  id: string;
+  protocol: string;
+  cte: string;
+  nfe: string;
+  cliente: string;
+  origem: string;
+  destino: string;
+  tipoCarga: string;
+  pesoKg: number;
+  volumesFrete: number;
+  motorista: string;
+  placa: string;
+  vendedor: string;
+  situacao: string;
+  cancelado: boolean;
+  resumo: string;
+  volumes: (LcVolumeRow & { onde: string; entradaPlaca: string; saidaEmFormatado: string })[];
+}

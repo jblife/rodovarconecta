@@ -12,7 +12,7 @@ interface Info {
   ultimaEm: string | null;
   intervaloSeg: number;
 }
-type Phase = 'loading' | 'error' | 'intro' | 'asking' | 'active' | 'denied' | 'stopped' | 'insecure' | 'unsupported';
+type Phase = 'loading' | 'error' | 'intro' | 'asking' | 'thanks' | 'active' | 'done' | 'denied' | 'stopped' | 'insecure' | 'unsupported';
 
 const SUPPORT_WA = '557199145629';
 const hhmm = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -26,6 +26,9 @@ export default function DriverGpsPage({ token }: { token: string }) {
   const [sentAt, setSentAt] = useState<Date | null>(null);
   const [sendError, setSendError] = useState('');
   const [sentCount, setSentCount] = useState(0);
+  // Endereço que foi gravado no frete (mostrado na tela de agradecimento)
+  const [savedPlace, setSavedPlace] = useState('');
+  const thanked = useRef(false);
   const watchId = useRef<number | null>(null);
   const lastSend = useRef(0);
   const consentSent = useRef(false);
@@ -90,6 +93,12 @@ export default function DriverGpsPage({ token }: { token: string }) {
           setSentAt(new Date());
           setSentCount((n) => n + 1);
         }
+        // Primeira posição gravada no frete: agradece e oferece o botão de fechar
+        if (!thanked.current && (j.gravado || j.localizacao)) {
+          thanked.current = true;
+          setSavedPlace(String(j.localizacao || '').replace(/\s*\(GPS do motorista\)\s*$/, ''));
+          setPhase((ph) => (ph === 'active' || ph === 'asking' ? 'thanks' : ph));
+        }
         setSendError('');
       } catch (e) {
         setSendError(navigator.onLine ? (e as Error).message : 'Sem internet agora. Assim que o sinal voltar, a posição volta a ser enviada.');
@@ -105,7 +114,7 @@ export default function DriverGpsPage({ token }: { token: string }) {
       const ll: LatLng = [p.coords.latitude, p.coords.longitude];
       setPos({ ll, acc: p.coords.accuracy ?? null, speed: p.coords.speed ?? null });
       setTrail((t) => (t.length && Math.abs(t[t.length - 1][0] - ll[0]) + Math.abs(t[t.length - 1][1] - ll[1]) < 0.0003 ? t : [...t.slice(-199), ll]));
-      setPhase('active');
+      setPhase((ph) => (ph === 'thanks' ? ph : 'active'));
       void send(p, !consentSent.current);
     };
     const onErr = (e: GeolocationPositionError) => {
@@ -123,6 +132,19 @@ export default function DriverGpsPage({ token }: { token: string }) {
     wakeLock.current?.release?.().catch?.(() => {});
     await fetch(`${api}/parar`, { method: 'POST' }).catch(() => {});
     setPhase('stopped');
+  };
+
+  // "Fechar! Muito obrigado!": a posição já está no frete; desliga o GPS e fecha a página
+  const finish = () => {
+    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    watchId.current = null;
+    wakeLock.current?.release?.().catch?.(() => {});
+    setPhase('done');
+    try {
+      window.close();
+    } catch {
+      /* o navegador pode não deixar fechar uma aba aberta por link */
+    }
   };
 
   // Volta a acender a tela quando o motorista retorna para a página
@@ -206,6 +228,26 @@ export default function DriverGpsPage({ token }: { token: string }) {
             <li>Confira se o GPS (Localização) do celular está ligado.</li>
           </ol>
           <button type="button" className="dgp-btn" onClick={start}>Tentar de novo</button>
+        </section>
+      )}
+
+      {phase === 'thanks' && (
+        <section className="dgp-card dgp-center dgp-thanks">
+          <CheckCircle2 size={46} className="dgp-ok" />
+          <h1>Localização registrada!</h1>
+          <p className="dgp-lead">Sua localização atual já foi salva no frete <b>{f?.protocolo}</b>. A equipe da RODOVAR e o cliente já conseguem ver.</p>
+          {savedPlace && <p className="dgp-place"><MapPin size={16} /> {savedPlace}</p>}
+          <button type="button" className="dgp-btn dgp-btn--big" onClick={finish}>Fechar! Muito obrigado!</button>
+          <button type="button" className="dgp-link" onClick={() => setPhase('active')}>Continuar compartilhando durante a viagem</button>
+        </section>
+      )}
+
+      {phase === 'done' && (
+        <section className="dgp-card dgp-center">
+          <img src="/assets/rodovinho/rodovinho.webp" alt="" className="dgp-mascot-sm" />
+          <h1>Muito obrigado! 🙌</h1>
+          <p>Sua localização foi registrada no frete. Pode fechar esta página.</p>
+          <p className="dgp-note">Se a RODOVAR pedir uma nova posição, é só abrir o mesmo link de novo.</p>
         </section>
       )}
 

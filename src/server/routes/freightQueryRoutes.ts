@@ -5,6 +5,7 @@ import { isIsolatedTestEnv, isNeonConfigured, queryMonitoringFreightsFromNeon } 
 import { canAccessComercialFreights, canAccessExpedicaoFreights, canAccessMonitoramentoFreights, canViewFreightTeam } from '../../lib/permissions.ts';
 import type { Employee, MonitoringFreightStatus, UnifiedFreightDetailsPayload, UnifiedFreightRecord } from '../../types/index.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
+import { comercialColumnOf, computeComercialStats, computeExpedicaoStats, expedicaoColumnOf, hasExpedicaoPendencia, normalizeComercialColumn } from '../../lib/freightBoardStages.ts';
 import crypto from 'crypto';
 import type { Response } from 'express';
 import path from 'path';
@@ -461,92 +462,93 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
     });
 
     // Helper functions to match grouped stages cleanly
+    // Colunas dos quadros: mesma regra do navegador (src/lib/freightBoardStages.ts)
     const matchesComercialStage = (f: UnifiedFreightRecord, stage: string): boolean => {
-      if (stage === 'AGUARDANDO_EXPEDICAO' || stage === 'NA_EXPEDICAO') {
-        return ['AGUARDANDO_EXPEDICAO', 'NA_EXPEDICAO', 'CONTRATADO'].includes(f.situacaoComercial);
-      }
-      if (stage === 'EM_MONITORAMENTO' || stage === 'EM_TRANSPORTE') {
-        return ['EM_MONITORAMENTO', 'EM_TRANSPORTE'].includes(f.situacaoComercial);
-      }
-      if (stage === 'FINALIZADO' || stage === 'CONCLUIDO') {
-        return ['FINALIZADO', 'CONCLUIDO'].includes(f.situacaoComercial as string);
-      }
+      const col = normalizeComercialColumn(stage);
+      if (col) return comercialColumnOf(f) === col;
       return f.situacaoComercial === stage;
     };
 
     const matchesExpedicaoStage = (f: UnifiedFreightRecord, stage: string): boolean => {
-      if (stage === 'RECEBIDO') {
-        return f.situacaoOperacional === 'RECEBIDO';
-      }
-      if (stage === 'EM_PREPARACAO' || stage === 'AGUARDANDO_FECHAMENTO') {
-        return ['EM_PREPARACAO', 'AGUARDANDO_FECHAMENTO', 'DEVOLVIDO_CORRECAO', 'FECHADO'].includes(
-          f.situacaoOperacional
-        );
-      }
-      if (stage === 'LIBERADO_MONITORAMENTO') {
-        return ['LIBERADO_MONITORAMENTO', 'AGUARDANDO_COLETA', 'EM_TRANSPORTE', 'CONCLUIDO'].includes(
-          f.situacaoOperacional
-        );
-      }
+      if (stage === 'PENDENCIAS') return hasExpedicaoPendencia(f);
+      if (stage === 'AGUARDANDO_FECHAMENTO' || stage === 'DEVOLVIDO_CORRECAO') return expedicaoColumnOf(f) === 'EM_PREPARACAO';
+      if (stage === 'RECEBIDO' || stage === 'EM_PREPARACAO' || stage === 'LIBERADO_MONITORAMENTO') return expedicaoColumnOf(f) === stage;
       return f.situacaoOperacional === stage;
     };
 
-    // Compute counters over authorized records & active search/period filters (excluding canceled from active stages, always counting CANCELADO accurately)
-    const activeComercialPool = scopedRecords.filter((f) => !isCanceledFreight(f));
-    const comercialCounters = {
-      EM_NEGOCIACAO: activeComercialPool.filter((f) => f.situacaoComercial === 'EM_NEGOCIACAO').length,
-      CONTRATADO: activeComercialPool.filter((f) => f.situacaoComercial === 'CONTRATADO').length,
-      AGUARDANDO_EXPEDICAO: activeComercialPool.filter((f) =>
-        matchesComercialStage(f, 'AGUARDANDO_EXPEDICAO')
-      ).length,
-      NA_EXPEDICAO: activeComercialPool.filter((f) =>
-        matchesComercialStage(f, 'AGUARDANDO_EXPEDICAO')
-      ).length,
-      EM_MONITORAMENTO: activeComercialPool.filter((f) =>
-        matchesComercialStage(f, 'EM_MONITORAMENTO')
-      ).length,
-      EM_TRANSPORTE: activeComercialPool.filter((f) =>
-        matchesComercialStage(f, 'EM_MONITORAMENTO')
-      ).length,
-      FINALIZADO: activeComercialPool.filter((f) => matchesComercialStage(f, 'FINALIZADO')).length,
-      CANCELADO: preCancelFilteredForCounters.filter(isCanceledFreight).length,
+    // Filtros avançados (origem, modalidade, cliente, veículo, motorista, CT-e, data):
+    // valem para a lista, para o quadro E para os números, senão o número diverge do quadro
+    const filterOrigemComercial = String(req.query.origemComercial || '').trim().toUpperCase();
+    const filterModalidade = String(req.query.modalidadeExecucao || '').trim().toUpperCase();
+    const filterCliente = String(req.query.cliente || '').trim().toLowerCase();
+    const filterVeiculo = String(req.query.veiculo || '').trim().toLowerCase();
+    const filterMotorista = String(req.query.motorista || '').trim().toLowerCase();
+    const filterCte = String(req.query.cte || '').trim().toLowerCase();
+    const filterDataIso = String(req.query.dataIso || '').trim().slice(0, 10);
+    const matchesAdvanced = (f: UnifiedFreightRecord): boolean => {
+      if (filterOrigemComercial && filterOrigemComercial !== 'TODAS') {
+        const effOrigem = f.origemComercial || (f.fretebrasInfo?.anuncioRef ? 'FRETEBRAS' : 'CLIENTE_DIRETO');
+        if (effOrigem !== filterOrigemComercial) return false;
+      }
+      if (filterModalidade && filterModalidade !== 'TODAS') {
+        const effMod = f.modalidadeExecucao || (f.veiculoFrotaId ? 'FROTA_PROPRIA' : 'TRANSPORTADOR_TERCEIRIZADO');
+        if (effMod !== filterModalidade) return false;
+      }
+      if (filterCliente && !`${f.cliente || ''} ${f.clienteNomeFantasia || ''} ${f.clienteCnpj || ''}`.toLowerCase().includes(filterCliente)) return false;
+      if (filterVeiculo && !`${f.placaVeiculo || ''} ${f.placaCarreta || ''} ${f.veiculoNecessario || ''}`.toLowerCase().includes(filterVeiculo)) return false;
+      if (filterMotorista && !`${f.motoristaNome || ''} ${f.motoristaCpf || ''}`.toLowerCase().includes(filterMotorista)) return false;
+      if (filterCte) {
+        const hasCte = Boolean(f.cteControle?.numero) || f.documentosObrigatoriosStatus?.CTE === 'VALIDADO';
+        if (filterCte === 'pendente') {
+          if (hasCte) return false;
+        } else if (filterCte === 'vinculado' || filterCte === 'emitido') {
+          if (!hasCte) return false;
+        } else if (!`${f.cteControle?.numero || ''} ${f.cteControle?.chaveAcesso44 || ''} ${f.cteControle?.serie || ''}`.toLowerCase().includes(filterCte)) return false;
+      }
+      if (filterDataIso && f.dataColetaIso !== filterDataIso && f.dataEntregaPrevistaIso !== filterDataIso) return false;
+      return true;
     };
 
-    // For EXPEDICAO KPI counters, when viewing DISPONIVEIS queue, still summarize operator/team assigned active counters cleanly
-    const expedicaoKpiSource =
+    // Números = mesmas colunas do quadro, sobre a mesma lista (escopo + busca + período + filtros avançados)
+    const comercialPool = preCancelFilteredForCounters.filter(matchesAdvanced);
+    const com = computeComercialStats(comercialPool);
+    const comercialCounters = {
+      EM_NEGOCIACAO: com.EM_NEGOCIACAO,
+      CONTRATADO: comercialPool.filter((f) => f.situacaoComercial === 'CONTRATADO').length,
+      AGUARDANDO_EXPEDICAO: com.AGUARDANDO_EXPEDICAO,
+      NA_EXPEDICAO: com.AGUARDANDO_EXPEDICAO,
+      EM_MONITORAMENTO: com.EM_MONITORAMENTO,
+      EM_TRANSPORTE: com.EM_MONITORAMENTO,
+      CONCLUIDO: com.CONCLUIDO,
+      FINALIZADO: com.CONCLUIDO,
+      CANCELADO: com.CANCELADO,
+    };
+
+    // Na fila "Disponíveis", os números mostram o trabalho do operador/equipe (a fila tem contador próprio)
+    const expedicaoKpiSource = (
       area === 'EXPEDICAO' && scope === 'DISPONIVEIS'
         ? allRecords.filter((f) => {
             if (f.situacaoOperacional === 'NAO_ENVIADO') return false;
             if (hasTeamPerm) return f.expedicaoResponsavelId !== null;
             return f.expedicaoResponsavelId === user.id;
           }).filter(matchesSearchAndPeriod)
-        : preCancelFilteredForCounters;
-
-    const activeExpedicaoPool = expedicaoKpiSource.filter((f) => !isCanceledFreight(f));
+        : preCancelFilteredForCounters
+    ).filter(matchesAdvanced);
+    const exp = computeExpedicaoStats(expedicaoKpiSource);
+    const activeExpedicaoPool = expedicaoKpiSource.filter((f) => expedicaoColumnOf(f) !== null);
     const expedicaoCounters = {
-      RECEBIDO: activeExpedicaoPool.filter((f) => matchesExpedicaoStage(f, 'RECEBIDO')).length,
-      EM_PREPARACAO: activeExpedicaoPool.filter((f) => matchesExpedicaoStage(f, 'EM_PREPARACAO')).length,
-      LIBERADO_MONITORAMENTO: activeExpedicaoPool.filter((f) =>
-        matchesExpedicaoStage(f, 'LIBERADO_MONITORAMENTO')
-      ).length,
-      AGUARDANDO_FECHAMENTO: activeExpedicaoPool.filter(
-        (f) => matchesExpedicaoStage(f, 'RECEBIDO') || matchesExpedicaoStage(f, 'EM_PREPARACAO')
-      ).length,
-      FECHADO: activeExpedicaoPool.filter((f) =>
-        matchesExpedicaoStage(f, 'LIBERADO_MONITORAMENTO')
-      ).length,
-      AGUARDANDO_COLETA: activeExpedicaoPool.filter(
-        (f) => f.situacaoMonitoramento === 'NOVO_PARA_CARREGAR'
-      ).length,
-      EM_TRANSPORTE: activeExpedicaoPool.filter(
-        (f) => f.situacaoMonitoramento === 'CARREGADO_EM_TRANSPORTE'
-      ).length,
+      RECEBIDO: exp.RECEBIDO,
+      EM_PREPARACAO: exp.EM_PREPARACAO,
+      LIBERADO_MONITORAMENTO: exp.LIBERADO_MONITORAMENTO,
+      // Detalhes (não somar com as colunas: cada um já está dentro de uma coluna)
+      AGUARDANDO_FECHAMENTO: activeExpedicaoPool.filter((f) => f.situacaoOperacional === 'AGUARDANDO_FECHAMENTO').length,
+      FECHADO: activeExpedicaoPool.filter((f) => f.situacaoOperacional === 'FECHADO').length,
+      AGUARDANDO_COLETA: activeExpedicaoPool.filter((f) => f.situacaoMonitoramento === 'NOVO_PARA_CARREGAR').length,
+      EM_TRANSPORTE: activeExpedicaoPool.filter((f) => f.situacaoMonitoramento === 'CARREGADO_EM_TRANSPORTE').length,
       CONCLUIDO: activeExpedicaoPool.filter((f) => f.situacaoOperacional === 'CONCLUIDO').length,
       COLETAS_HOJE: activeExpedicaoPool.filter((f) => f.dataColetaIso === todaySp).length,
-      PENDENCIAS: activeExpedicaoPool.filter(
-        (f) => f.situacaoOperacional !== 'CONCLUIDO'
-      ).length,
-      CANCELADO: expedicaoKpiSource.filter(isCanceledFreight).length,
+      PENDENCIAS: exp.PENDENCIAS,
+      CANCELADO: exp.CANCELADO,
       DISPONIVEIS_FILA: availableToClaimCount,
     };
 
@@ -577,64 +579,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
       }
     }
 
-    // RODOVAR CONECTA 2027: Filtros avançados por origem comercial, modalidade de execução, cliente, veículo, motorista, CT-e e data
-    const filterOrigemComercial = String(req.query.origemComercial || '').trim().toUpperCase();
-    const filterModalidade = String(req.query.modalidadeExecucao || '').trim().toUpperCase();
-    const filterCliente = String(req.query.cliente || '').trim().toLowerCase();
-    const filterVeiculo = String(req.query.veiculo || '').trim().toLowerCase();
-    const filterMotorista = String(req.query.motorista || '').trim().toLowerCase();
-    const filterCte = String(req.query.cte || '').trim().toLowerCase();
-    const filterDataIso = String(req.query.dataIso || '').trim().slice(0, 10);
-
-    if (filterOrigemComercial && filterOrigemComercial !== 'TODAS') {
-      filteredList = filteredList.filter((f) => {
-        const effOrigem = f.origemComercial || (f.fretebrasInfo?.anuncioRef ? 'FRETEBRAS' : 'CLIENTE_DIRETO');
-        return effOrigem === filterOrigemComercial;
-      });
-    }
-    if (filterModalidade && filterModalidade !== 'TODAS') {
-      filteredList = filteredList.filter((f) => {
-        const effMod = f.modalidadeExecucao || (f.veiculoFrotaId ? 'FROTA_PROPRIA' : 'TRANSPORTADOR_TERCEIRIZADO');
-        return effMod === filterModalidade;
-      });
-    }
-    if (filterCliente) {
-      filteredList = filteredList.filter((f) =>
-        `${f.cliente || ''} ${f.clienteNomeFantasia || ''} ${f.clienteCnpj || ''}`.toLowerCase().includes(filterCliente)
-      );
-    }
-    if (filterVeiculo) {
-      filteredList = filteredList.filter((f) =>
-        `${f.placaVeiculo || ''} ${f.placaCarreta || ''} ${f.veiculoNecessario || ''}`.toLowerCase().includes(filterVeiculo)
-      );
-    }
-    if (filterMotorista) {
-      filteredList = filteredList.filter((f) =>
-        `${f.motoristaNome || ''} ${f.motoristaCpf || ''}`.toLowerCase().includes(filterMotorista)
-      );
-    }
-    if (filterCte) {
-      if (filterCte === 'pendente') {
-        filteredList = filteredList.filter(
-          (f) => !f.cteControle?.numero && f.documentosObrigatoriosStatus?.CTE !== 'VALIDADO'
-        );
-      } else if (filterCte === 'vinculado' || filterCte === 'emitido') {
-        filteredList = filteredList.filter(
-          (f) => Boolean(f.cteControle?.numero) || f.documentosObrigatoriosStatus?.CTE === 'VALIDADO'
-        );
-      } else {
-        filteredList = filteredList.filter((f) =>
-          `${f.cteControle?.numero || ''} ${f.cteControle?.chaveAcesso44 || ''} ${f.cteControle?.serie || ''}`
-            .toLowerCase()
-            .includes(filterCte)
-        );
-      }
-    }
-    if (filterDataIso) {
-      filteredList = filteredList.filter(
-        (f) => f.dataColetaIso === filterDataIso || f.dataEntregaPrevistaIso === filterDataIso
-      );
-    }
+    filteredList = filteredList.filter(matchesAdvanced);
 
     // Cursor or Page pagination for flat list
     let startIdx = 0;
@@ -664,12 +609,7 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
 
     if (!omitKanban) {
       if (area === 'COMERCIAL') {
-        const colKeys = [
-          'EM_NEGOCIACAO',
-          'AGUARDANDO_EXPEDICAO',
-          'EM_MONITORAMENTO',
-          'FINALIZADO',
-        ];
+        const colKeys = ['EM_NEGOCIACAO', 'AGUARDANDO_EXPEDICAO', 'EM_MONITORAMENTO', 'CONCLUIDO'];
         for (const col of colKeys) {
           const colAll = filteredList.filter((f) => matchesComercialStage(f, col));
           const colSlice = colAll.slice(0, columnLimit);
@@ -680,6 +620,8 @@ export function registerFreightQueryRoutes(app: Express, ctx: FreightRouteContex
             nextCursor: colAll.length > columnLimit ? colSlice[colSlice.length - 1].id : null,
           };
         }
+        // Nome antigo da coluna de concluídos (compatibilidade)
+        kanbanColumns.FINALIZADO = kanbanColumns.CONCLUIDO;
       } else if (area === 'EXPEDICAO') {
         const colKeys = ['RECEBIDO', 'EM_PREPARACAO', 'LIBERADO_MONITORAMENTO'];
         for (const col of colKeys) {

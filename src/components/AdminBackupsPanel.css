@@ -85,3 +85,15 @@
 .abk-schedule .abk-switch{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#0f172a;margin-right:auto;align-self:center}
 .abk-schedule .abk-switch input{width:18px;height:18px;accent-color:#16a34a}
 .abk-schedule small{flex-basis:100%;font-size:11.5px;color:#b45309}
+/* Escolha do modo de restauração */
+.abk-mode{display:grid;gap:8px;margin:10px 0}
+.abk-mode-opt{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1.5px solid #e2e8f0;border-radius:12px;cursor:pointer;background:#fff}
+.abk-mode-opt input{margin-top:4px;accent-color:#0f172a;width:18px;height:18px;flex-shrink:0}
+.abk-mode-opt.is-on{border-color:#16a34a;background:#f0fdf4}
+.abk-mode-opt.is-danger.is-on{border-color:#b42318;background:#fef3f2}
+.abk-mode-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#f1f5f9;color:#0f172a;flex-shrink:0}
+.abk-mode-opt.is-on .abk-mode-ico{background:#16a34a;color:#fff}
+.abk-mode-opt.is-danger.is-on .abk-mode-ico{background:#b42318}
+.abk-mode-opt b{display:block;font-size:14px;color:#0f172a}
+.abk-mode-opt small{display:block;font-size:12.5px;color:#475569;line-height:1.4;margin-top:2px}
+@media (max-width:640px){.abk-modal-actions{flex-wrap:wrap}.abk-modal-actions .abk-btn{flex:1 1 auto;justify-content:center;min-height:44px}}

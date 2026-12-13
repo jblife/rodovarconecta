@@ -1127,7 +1127,7 @@ export function evaluateIntelligentRoute(params: {
         severidade: 'BLOQUEIO',
         categoria: 'VEICULO_INDISPONIVEL',
         titulo: `Veículo ${fleetVehicle.placa} em ${fleetVehicle.statusOperacional === 'MANUTENCAO' ? 'Manutenção' : 'Indisponibilidade'}`,
-        detalhe: `O veículo ${fleetVehicle.codigoInterno} (${fleetVehicle.placa}) está registrado com status "${fleetVehicle.statusOperacional}" na Frota Rodovar e não pode ser escalado.`,
+        detalhe: `O veículo ${fleetVehicle.codigoInterno} (${fleetVehicle.placa}) está registrado com a situação "${fleetVehicle.statusOperacional}" na Frota Rodovar e não pode ser escalado.`,
       });
     }
   }
@@ -1802,7 +1802,7 @@ export function registerLogisticsHubRoutes(params: {
     // Regra de bloqueio: não permitir solicitar coleta para veículo em manutenção ou indisponível
     if (vehicle.statusOperacional === 'MANUTENCAO' || vehicle.statusOperacional === 'QUEBRADO' || vehicle.statusOperacional === 'INDISPONIVEL') {
       res.status(409).json({
-        error: `O veículo ${vehicle.codigoInterno} (${vehicle.placa}) está com status "${vehicle.statusOperacional}" e não pode receber novas coletas.`,
+        error: `O veículo ${vehicle.codigoInterno} (${vehicle.placa}) está com a situação "${vehicle.statusOperacional}" e não pode receber novas coletas.`,
         code: 'VEHICLE_UNAVAILABLE',
       });
       return;
@@ -1946,7 +1946,7 @@ export function registerLogisticsHubRoutes(params: {
         'CANCELADA',
       ];
       if (!validStatuses.includes(nextStatus)) {
-        res.status(400).json({ error: 'Status de autorização inválido.' });
+        res.status(400).json({ error: 'Situação de autorização inválida.' });
         return;
       }
 
@@ -2054,7 +2054,7 @@ export function registerLogisticsHubRoutes(params: {
             ? `Autorização de Coleta APROVADA por ${user.name}. Veículo ${record.veiculoPlaca} reservado automaticamente.`
             : nextStatus === 'REJEITADA'
             ? `Autorização REJEITADA por ${user.name}. Motivo: ${reason}`
-            : `Status alterado de ${prevStatus} para ${nextStatus} por ${user.name}.`,
+            : `Situação alterada de ${prevStatus} para ${nextStatus} por ${user.name}.`,
         reason: reason || undefined,
       };
       record.historico.unshift(histItem);
@@ -2734,7 +2734,7 @@ export function registerLogisticsHubRoutes(params: {
       user.name,
       user.accessLevel,
       `ROTA_${nextStatus}`,
-      `Atualizou rota ${route.protocol} para status ${nextStatus} (${route.distanciaTotalKm} km).`,
+      `Atualizou rota ${route.protocol} para a situação ${nextStatus} (${route.distanciaTotalKm} km).`,
       req.ip
     );
 

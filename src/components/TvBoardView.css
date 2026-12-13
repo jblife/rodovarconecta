@@ -188,3 +188,8 @@
 .tvb-card{--c:#FFD400}
 .tvb-card.tvb-info--route{--c:#34d399}.tvb-card.tvb-info--pickup{--c:#fbbf24}.tvb-card.tvb-info--prep{--c:#60a5fa}.tvb-card.tvb-info--deal{--c:#94a3b8}.tvb-card.tvb-info--done{--c:#2dd4bf}.tvb-card.tvb-info--alert{--c:#f87171}
 .tvb-card .tvb-track{margin-top:0;height:8px}
+
+/* Horário e dica ficam na faixa de baixo (na pista), longe dos letreiros do Pátio, da Coleta e da Manutenção */
+.tvb-scene-time{top:auto;bottom:10px;right:14px}
+.tvb-scene-hint{top:auto;bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
+@media (max-width:820px){ .tvb-scene-hint{display:none} }

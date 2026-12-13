@@ -179,7 +179,9 @@ export class AuditTrail {
     const serious = ev.status >= 500 || ev.status === 0 || ev.origem === 'TELA';
     const key = `${ev.origem}:${ev.metodo}:${ev.rota.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d{3,}/gi, ':id')}:${ev.status >= 500 ? '5xx' : ev.status}:${(ev.erro || '').slice(0, 80)}`;
     const same = this.events.filter((e) => !e.ok && Date.parse(e.em) >= since && `${e.origem}:${e.metodo}:${e.rota.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d{3,}/gi, ':id')}:${e.status >= 500 ? '5xx' : e.status}:${(e.erro || '').slice(0, 80)}` === key).length;
-    const threshold = serious ? 3 : 8;
+    // Tela que quebrou na mão de alguém ou falha do servidor: avisa já na primeira vez
+    const urgent = ev.status >= 500 || /^Tela quebrou/.test(ev.erro || '');
+    const threshold = urgent ? 1 : serious ? 3 : 8;
     if (same < threshold) return;
     const open = this.alerts.find((a) => a.chave === key && !a.resolvido);
     if (open) {
@@ -192,8 +194,8 @@ export class AuditTrail {
       id: crypto.randomUUID(),
       em: ev.em,
       chave: key,
-      titulo: `${ev.origem === 'TELA' ? 'Erro repetido na tela' : ev.status >= 500 ? 'Falha repetida no servidor' : 'Erro repetido'} · ${ev.modulo}`,
-      detalhe: `${same}× em 10 min — ${ev.acao} (${ev.metodo} ${ev.rota})${ev.erro ? `: ${ev.erro}` : ''}`,
+      titulo: `${ev.origem === 'TELA' ? (same > 1 ? 'Erro repetido na tela' : 'Tela quebrou') : ev.status >= 500 ? (same > 1 ? 'Falha repetida no servidor' : 'Falha no servidor') : 'Erro repetido'} · ${ev.modulo}`,
+      detalhe: `${same > 1 ? `${same}× em 10 min — ` : `${ev.usuarioNome ? `${ev.usuarioNome}: ` : ''}`}${ev.acao} (${ev.metodo} ${ev.rota})${ev.erro ? `: ${ev.erro}` : ''}`,
       dica: ev.dica || hintFor(ev.status, ev.erro),
       contagem: same,
       ultimaEm: ev.em,
@@ -347,4 +349,32 @@ export function registerAuditTrail(app: Express, trail: AuditTrail, guard: any, 
     if (!trail.resolve(String(req.params.id), req.sessionUser?.name || 'Administrador')) return res.status(404).json({ error: 'Alerta não encontrado.' });
     res.json({ ok: true, alertas: trail.alerts.slice(0, 50) });
   });
+}
+
+/** Quedas registradas pelo supervisor (scripts/supervisor.mjs): viram alerta no sino do administrador ao religar. */
+export function reportSupervisorCrashes(trail: AuditTrail) {
+  const files = [...new Set([path.join(resolveDataRoot(), 'data', 'logs', 'quedas-pendentes.json'), path.join(process.cwd(), 'data', 'logs', 'quedas-pendentes.json')])];
+  for (const f of files) {
+    try {
+      if (!fs.existsSync(f)) continue;
+      const lista: { em: string; codigo: number | null; sinal: string | null; ligadoPorSegundos: number }[] = JSON.parse(fs.readFileSync(f, 'utf8'));
+      fs.unlinkSync(f);
+      for (const q of lista.slice(-5)) {
+        const quando = new Date(q.em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+        trail.record({
+          origem: 'SERVIDOR',
+          metodo: 'SISTEMA',
+          rota: '/servidor',
+          modulo: 'Servidor',
+          acao: 'Servidor caiu e foi religado sozinho',
+          status: 503,
+          ok: false,
+          ms: 0,
+          erro: `Queda em ${quando} (código ${q.codigo ?? '—'}${q.sinal ? `, sinal ${q.sinal}` : ''}, estava ligado havia ${q.ligadoPorSegundos} s). Veja data/logs/supervisor.log.`,
+        });
+      }
+    } catch {
+      /* aviso é opcional */
+    }
+  }
 }

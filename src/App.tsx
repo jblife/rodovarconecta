@@ -60,83 +60,16 @@ import {
   Wallet,
   WifiOff,
   X,
+  Video,
+  FileSignature,
 } from 'lucide-react';
 import { RodovarLogo } from './components/RodovarLogo';
 import { UserProfileMenu } from './components/UserProfileMenu';
 import { LoginScreen } from './components/LoginScreen';
-const MobileDeviceView = lazy(() =>
-  import('./components/MobileSimulatorModal').then((m) => ({ default: m.MobileDeviceView }))
-);
-const SectorNotificationFlowView = lazy(() =>
-  import('./components/SectorNotificationFlowView').then((m) => ({
-    default: m.SectorNotificationFlowView,
-  }))
-);
+import { MobileDeviceView, SectorNotificationFlowView, MotoristasBloqueadosView, Monitora2xrView, PropostasFreteView, SalaReuniaoView, RhPessoasView, EscritorioGerenteView, TvBoardView, ClientesView, MuralPremiumView, ModulesView, FinanceiroFretesView, FretesAtivosView, MeusFretesComercialView, MeusFretesExpedicaoView, RoteirizacaoInteligenteView, FrotaRodovarView, RhServiceDesk, EstatisticasView, CentroLogisticoView, EmissaoDocumentosView, AutorizacoesColetaView, CteTrackingView , loadMuralModule } from './app/lazyPages';
+import { SECTION_TO_PATH, UNAUTHENTICATED_FALLBACK_USER, getSectionFromPathname, useIsMobile } from './app/appRoutes';
+import { normalizeAnnouncementTo2027, normalizeDocumentsTo2027, normalizeYearStr } from './lib/normalize2027';
 // Mural em pacote próprio (leve): não depende de baixar o módulo grande ModulesView
-const loadMuralModule = () => import('./components/MuralPremium');
-const MotoristasBloqueadosView = lazy(() => import('./components/MotoristasBloqueadosView').then((m) => ({ default: m.MotoristasBloqueadosView })));
-const Monitora2xrView = lazy(() => import('./components/monitora/Monitora2xrView').then((m) => ({ default: m.Monitora2xrView })));
-const RhPessoasView = lazy(() => import('./components/rh/RhPessoasView').then((m) => ({ default: m.RhPessoasView })));
-const EscritorioGerenteView = lazy(() => import('./components/EscritorioGerenteView').then((m) => ({ default: m.EscritorioGerenteView })));
-const TvBoardView = lazy(() => import('./components/TvBoardView').then((m) => ({ default: m.TvBoardView })));
-const ClientesView = lazy(() => import('./components/ClientesView').then((m) => ({ default: m.ClientesView })));
-const MuralPremiumView = lazy(() => loadMuralModule().then((m) => ({ default: m.MuralPremium })));
-const ModulesView = lazy(() =>
-  import('./components/ModulesView').then((m) => ({ default: m.ModulesView }))
-);
-const FinanceiroFretesView = lazy(() =>
-  import('./components/FinanceiroFretesView').then((m) => ({
-    default: m.FinanceiroFretesView,
-  }))
-);
-const FretesAtivosView = lazy(() =>
-  import('./components/FretesAtivosView').then((m) => ({ default: m.FretesAtivosView }))
-);
-const MeusFretesComercialView = lazy(() =>
-  import('./components/MeusFretesComercialView').then((m) => ({
-    default: m.MeusFretesComercialView,
-  }))
-);
-const MeusFretesExpedicaoView = lazy(() =>
-  import('./components/MeusFretesExpedicaoView').then((m) => ({
-    default: m.MeusFretesExpedicaoView,
-  }))
-);
-const RoteirizacaoInteligenteView = lazy(() =>
-  import('./components/RoteirizacaoInteligenteView').then((m) => ({
-    default: m.RoteirizacaoInteligenteView,
-  }))
-);
-const FrotaRodovarView = lazy(() =>
-  import('./components/FrotaRodovarView').then((m) => ({
-    default: m.FrotaRodovarView,
-  }))
-);
-const RhServiceDesk = lazy(() =>
-  import('./components/RhServiceDesk').then((m) => ({
-    default: m.RhServiceDesk,
-  }))
-);
-const EstatisticasView = lazy(() =>
-  import('./components/EstatisticasView').then((m) => ({
-    default: m.EstatisticasView,
-  }))
-);
-const CentroLogisticoView = lazy(() =>
-  import('./components/centro/CentroLogisticoView').then((m) => ({
-    default: m.CentroLogisticoView,
-  }))
-);
-const EmissaoDocumentosView = lazy(() =>
-  import('./components/EmissaoDocumentosView').then((m) => ({
-    default: m.EmissaoDocumentosView,
-  }))
-);
-const AutorizacoesColetaView = lazy(() =>
-  import('./components/AutorizacoesColetaView').then((m) => ({
-    default: m.AutorizacoesColetaView,
-  }))
-);
 import {
   hasFreightAlertAudience,
   hasPagePermission,
@@ -215,100 +148,9 @@ import {
   clearOfflinePendingReceiptsForUser,
 } from './lib/pwaShareTarget';
 
-const UNAUTHENTICATED_FALLBACK_USER: Employee = {
-  id: '',
-  name: '',
-  email: '',
-  roleTitle: '',
-  department: 'Operacional',
-  accessLevel: 'FUNCIONARIO',
-  avatar: '/assets/default-avatar.png',
-  hasCustomAvatar: false,
-  approvalStatus: 'PENDENTE',
-  phoneExt: '',
-  joinedAt: '',
-  active: false,
-};
 
-const SECTION_TO_PATH: Record<MenuSection, string> = {
-  inicio: '/',
-  estatisticas: '/estatisticas',
-  clientes: '/clientes',
-  painel_tv: '/painel-tv',
-  motoristas_bloqueados: '/motoristas-bloqueados',
-  escritorio_gerente: '/escritorio-gerente',
-  atendimento_rh: '/atendimento-rh',
-  rh_pessoas: '/rh',
-  monitora_2xr: '/monitora-2xr',
-  comunicados: '/comunicados',
-  fretes_comercial: '/comercial',
-  fretes_expedicao: '/expedicao',
-  fretes_ativos: '/fretes-ativos',
-  roteirizacao: '/roteirizacao',
-  frota_rodovar: '/frota',
-  autorizacoes_coleta: '/autorizacoes-coleta',
-  emissao_documentos: '/emissao-documentos',
-  centro_logistico: '/centro-logistico',
-  solicitacoes: '/solicitacoes',
-  financeiro: '/financeiro',
-  agenda: '/agenda',
-  documentos: '/documentos',
-  diretorio: '/diretorio',
-  mensagens: '/mensagens',
-  perfil: '/perfil',
-  administracao: '/administracao',
-  ajuda: '/ajuda',
-  fluxo_notificacoes: '/fluxo-notificacoes',
-};
 
-function getSectionFromPathname(pathname: string): MenuSection | null {
-  const clean = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
-  if (clean === '/') return 'inicio';
-  if (clean === '/estatisticas') return 'estatisticas';
-  if (clean === '/clientes') return 'clientes';
-  if (clean === '/painel-tv' || clean === '/tv') return 'painel_tv';
-  if (clean === '/motoristas-bloqueados') return 'motoristas_bloqueados';
-  if (clean === '/escritorio-gerente') return 'escritorio_gerente';
-  if (clean === '/atendimento-rh') return 'atendimento_rh';
-  if (clean === '/rh' || clean === '/rh-pessoas') return 'rh_pessoas';
-  if (clean === '/monitora-2xr' || clean === '/monitora') return 'monitora_2xr';
-  if (clean === '/comunicados') return 'comunicados';
-  if (clean === '/comercial' || clean === '/fretes-comercial') return 'fretes_comercial';
-  if (clean === '/expedicao' || clean === '/fretes-expedicao') return 'fretes_expedicao';
-  if (clean === '/fretes-ativos') return 'fretes_ativos';
-  if (clean === '/roteirizacao') return 'roteirizacao';
-  if (clean === '/frota' || clean === '/frota-rodovar') return 'frota_rodovar';
-  if (clean === '/autorizacoes-coleta' || clean === '/coletas') return 'autorizacoes_coleta';
-  if (clean === '/emissao-documentos' || clean === '/emissao') return 'emissao_documentos';
-  if (clean === '/centro-logistico' || clean === '/galpao') return 'centro_logistico';
-  if (clean === '/solicitacoes') return 'solicitacoes';
-  if (clean === '/financeiro' || clean === '/receber-comprovante') return 'financeiro';
-  if (clean === '/agenda') return 'agenda';
-  if (clean === '/documentos') return 'documentos';
-  if (clean === '/grupos') return 'mensagens';
-  if (clean === '/diretorio') return 'diretorio';
-  if (clean === '/mensagens') return 'mensagens';
-  if (clean === '/perfil') return 'perfil';
-  if (clean === '/administracao' || clean === '/liberacao') return 'administracao';
-  if (clean === '/ajuda') return 'ajuda';
-  if (clean === '/fluxo-notificacoes' || clean === '/notificacoes') return 'fluxo_notificacoes';
-  return null;
-}
 
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    const onChange = () => setIsMobile(mq.matches);
-    setIsMobile(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return isMobile;
-}
 
 export default function App() {
   const isMobile = useIsMobile();
@@ -453,68 +295,7 @@ export default function App() {
 
   // Stateful Corporate Data (with persisted credentials & guaranteed Master Admin)
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const normalizeYearStr = (str?: string): string => {
-    if (!str) return '';
-    return str.replace(/\b(2024|2025|2026)\b/g, '2027');
-  };
 
-  const normalizeAnnouncementTo2027 = (ann: Announcement): Announcement => {
-    const safeAnn = ann && typeof ann === 'object' ? ann : ({} as Announcement);
-    const upperTitle = String(safeAnn.title || '').toUpperCase();
-    let pdfUrl = safeAnn.pdfUrl;
-    let defaultAttName = '01_Comunicados_e_Testes_2027.pdf';
-    let defaultAttSize = '420 KB';
-
-    if (safeAnn.id === 'ann-1' || upperTitle.includes('RECESSO')) {
-      pdfUrl = '/assets/aistudio/02_Recesso_e_Continuidade_2027_ffe95a1d.pdf';
-      defaultAttName = '02_Recesso_e_Continuidade_2027.pdf';
-      defaultAttSize = '1.4 MB';
-    } else if (safeAnn.id === 'ann-2' || upperTitle.includes('DIREÇÃO DEFENSIVA') || upperTitle.includes('DIRECAO DEFENSIVA')) {
-      pdfUrl = '/assets/aistudio/03_Direcao_Defensiva_2027_500e5359.pdf';
-      defaultAttName = '03_Direcao_Defensiva_2027.pdf';
-      defaultAttSize = '3.2 MB';
-    } else if (safeAnn.id === 'ann-3' || upperTitle.includes('MANUAL') || upperTitle.includes('BENEFÍCIOS')) {
-      pdfUrl = '/assets/aistudio/07_Funcoes_Profissionais_2027_461a1f82.pdf';
-      defaultAttName = '07_Funcoes_Profissionais_2027.pdf';
-      defaultAttSize = '2.1 MB';
-    } else {
-      pdfUrl = pdfUrl || '/assets/aistudio/01_Comunicados_e_Testes_2027_4d007e46.pdf';
-      defaultAttName = '01_Comunicados_e_Testes_2027.pdf';
-      defaultAttSize = '420 KB';
-    }
-
-    const cleanTitle = normalizeYearStr(safeAnn.title);
-    return {
-      ...safeAnn,
-      title: cleanTitle,
-      summary: normalizeYearStr(safeAnn.summary),
-      content: normalizeYearStr(safeAnn.content),
-      dateFormatted: normalizeYearStr(safeAnn.dateFormatted || '27/10/2027'),
-      createdAtIso: normalizeYearStr(safeAnn.createdAtIso),
-      pdfUrl,
-      likes: Array.isArray(safeAnn.likes) ? safeAnn.likes : [],
-      readReceipts: (Array.isArray(safeAnn.readReceipts) ? safeAnn.readReceipts : [])
-        .filter((r) => r && typeof r === 'object')
-        .map((r) => ({
-          ...r,
-          confirmedAt: normalizeYearStr(r.confirmedAt),
-        })),
-      comments: (Array.isArray(safeAnn.comments) ? safeAnn.comments : [])
-        .filter((c) => c && typeof c === 'object')
-        .map((c) => ({
-          ...c,
-          createdAt: normalizeYearStr(c.createdAt),
-        })),
-      attachments: [
-        {
-          name: defaultAttName,
-          size: defaultAttSize,
-          type: 'PDF',
-          url: pdfUrl,
-        },
-      ],
-    };
-  };
 
   const normalizeEventTo2027 = (evt: CorporateEvent): CorporateEvent => {
     const safeEvt = evt && typeof evt === 'object' ? evt : ({} as CorporateEvent);
@@ -538,38 +319,6 @@ export default function App() {
     };
   };
 
-  const normalizeDocumentsTo2027 = (docs: CorporateDocument[]): CorporateDocument[] => {
-    const initialMap = new Map(INITIAL_DOCUMENTS.map((d) => [d.id, d]));
-    const updatedExisting = (Array.isArray(docs) ? docs : [])
-      .filter((d): d is CorporateDocument => Boolean(d && typeof d === 'object' && d.id))
-      .map((d) => {
-        const canonical = initialMap.get(d.id);
-        if (canonical) {
-          return {
-            ...d,
-            title: canonical.title,
-            category: canonical.category,
-            version: canonical.version,
-            updatedAt: canonical.updatedAt,
-            fileType: 'PDF' as const,
-            size: canonical.size,
-            description: canonical.description,
-            contentPreview: canonical.contentPreview,
-            pdfUrl: canonical.pdfUrl,
-          };
-        }
-        return {
-          ...d,
-          title: normalizeYearStr(d.title),
-          updatedAt: normalizeYearStr(d.updatedAt),
-          fileType: 'PDF' as const,
-          pdfUrl: d.pdfUrl || '/assets/aistudio/06_Comprovantes_e_Guias_de_Trabalho_2027_d375a1ec.pdf',
-        };
-      });
-    const existingIds = new Set(updatedExisting.map((d) => d.id));
-    const missingInitial = INITIAL_DOCUMENTS.filter((d) => !existingIds.has(d.id));
-    return [...updatedExisting, ...missingInitial];
-  };
 
   const [currentUserId, setCurrentUserId] = useState<string>('');
   const [announcements, setAnnouncements] = useState<Announcement[]>(() => {
@@ -693,7 +442,18 @@ export default function App() {
   const [globalSearchFilter, setGlobalSearchFilter] = useState<
     'tudo' | 'comunicados' | 'solicitacoes' | 'funcionarios' | 'documentos' | 'agenda'
   >('tudo');
-  const [showPWAInstallGuideModal, setShowPWAInstallGuideModal] = useState<boolean>(false);
+  // Chegou pelo botão "Abrir link seguro" (?instalar=1): já abre o passo a passo de instalação
+  const [showPWAInstallGuideModal, setShowPWAInstallGuideModal] = useState<boolean>(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get('instalar') !== '1') return false;
+      u.searchParams.delete('instalar');
+      window.history.replaceState(window.history.state, '', u.pathname + (u.search || '') + u.hash);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   const {
     canPromptInstall,
     isInstalled,
@@ -1918,7 +1678,7 @@ export default function App() {
               id: `h-${Date.now()}`,
               timestamp: 'Agora',
               actorName: `${currentUser.name} (${currentUser.department})`,
-              action: `Status atualizado para ${status}`,
+              action: `Situação atualizada para ${status}`,
               note,
             },
           ],
@@ -2497,7 +2257,7 @@ export default function App() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const message = json?.error || 'Não foi possível atualizar o status do colaborador no servidor.';
+        const message = json?.error || 'Não foi possível atualizar a situação do colaborador no servidor.';
         setAuthSessionNotice(message);
         return { ok: false, error: message };
       }
@@ -2781,7 +2541,9 @@ export default function App() {
     { id: 'estatisticas', label: 'Estatísticas', icon: BarChart3 },
     { id: 'comunicados', label: 'Mural de Comunicados', icon: Megaphone },
     { id: 'fretes_comercial', label: 'Fretes Comercial', icon: Truck },
+    { id: 'propostas_frete', label: 'Propostas de Frete', icon: FileSignature },
     { id: 'fretes_expedicao', label: 'Fretes Expedição', icon: Truck },
+    { id: 'acompanhamento_cte', label: 'Acompanhamento de CT-e', icon: FileCheck2 },
     { id: 'fretes_ativos', label: 'Fretes Ativos', icon: Truck },
     { id: 'monitora_2xr', label: 'MONITORA 2XR', icon: Radar },
     { id: 'emissao_documentos', label: 'Emissão de Documentos', icon: FileCheck2 },
@@ -2808,6 +2570,7 @@ export default function App() {
     },
     { id: 'agenda', label: 'Agenda', icon: Calendar },
     { id: 'mensagens', label: 'Mensagens', icon: MessageSquare, badge: dmUnreadTotal || undefined },
+    { id: 'sala_reuniao', label: 'Sala de Reunião', icon: Video },
     { id: 'diretorio', label: 'Colaboradores', icon: Users },
     { id: 'perfil', label: 'Meu Perfil', icon: User },
     {
@@ -3064,6 +2827,8 @@ export default function App() {
           onClearSelectedNotificationFreight={() => setSelectedNotificationFreightId(null)}
           onSwitchToComercial={() => setActiveSection('fretes_comercial')}
         />
+      ) : activeSection === 'acompanhamento_cte' ? (
+        <CteTrackingView />
       ) : activeSection === 'fretes_ativos' ? (
         <FretesAtivosView
           currentUser={currentUser}
@@ -3146,6 +2911,12 @@ export default function App() {
         </Suspense>
       ) : activeSection === 'estatisticas' ? (
         <EstatisticasView user={currentUser} navigateWorkspace={handleWorkspaceNavigate} />
+      ) : activeSection === 'propostas_frete' ? (
+        <PropostasFreteView currentUser={currentUser} />
+      ) : activeSection === 'sala_reuniao' ? (
+        <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando sala…</div>}>
+          <SalaReuniaoView currentUser={currentUser} />
+        </Suspense>
       ) : activeSection === 'atendimento_rh' ? (
         <RhServiceDesk currentUser={currentUser} />
       ) : activeSection === 'roteirizacao' ? (
@@ -3180,6 +2951,7 @@ export default function App() {
           }
           freights={freights}
           currentUser={currentUser}
+          employees={employees}
           onAddFreight={handleAddFreight}
           onUpdateFreight={handleUpdateFreight}
           initialSharedDraft={pendingSharedDraft}
@@ -3368,7 +3140,7 @@ export default function App() {
               )}
               alt="Cabeçalho Institucional RODOVAR CONECTA"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover header-clouds-drift"
               style={{
                 objectPosition: `${systemConfig?.topHeader.focusX ?? 50}% ${systemConfig?.topHeader.focusY ?? 50}%`,
               }}

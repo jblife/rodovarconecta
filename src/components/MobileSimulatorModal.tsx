@@ -31,6 +31,7 @@ import {
   Wifi,
   BatteryFull,
   X,
+  FileSignature,
 } from 'lucide-react';
 import { RodovarLogo } from './RodovarLogo';
 import { WelcomeBannerCarousel } from './WelcomeBannerCarousel';
@@ -85,7 +86,9 @@ const SECTION_LABELS: Record<MenuSection, string> = {
   atendimento_rh: 'Atendimento RH',
   comunicados: 'Mural de Comunicados',
   fretes_comercial: 'Meus Fretes — Comercial',
+  propostas_frete: 'Propostas de Frete',
   fretes_expedicao: 'Meus Fretes — Expedição',
+  acompanhamento_cte: 'Acompanhamento de CT-e',
   fretes_ativos: 'Fretes Ativos — Monitoramento',
   roteirizacao: 'Roteirização Inteligente',
   frota_rodovar: 'Frota Rodovar',
@@ -96,6 +99,7 @@ const SECTION_LABELS: Record<MenuSection, string> = {
   documentos: 'Central de Documentos POP',
   diretorio: 'Colaboradores',
   mensagens: 'Mensagens',
+  sala_reuniao: 'Sala de Reunião',
   perfil: 'Meu Perfil & Crachá',
   administracao: 'Painel Administrativo',
   ajuda: 'Central de Ajuda & Suporte',
@@ -162,6 +166,7 @@ export const MobileDeviceView: React.FC<MobileSimulatorProps> = ({
     { id: 'comunicados', shortLabel: 'Mural', label: 'Mural de Comunicados', icon: Megaphone, badge: unreadAnnouncementsCount, highlight: true },
     { id: 'estatisticas', shortLabel: 'Estatísticas', label: 'Estatísticas', icon: BarChart3 },
     { id: 'fretes_comercial', shortLabel: 'Comercial', label: 'Fretes Comercial', icon: Truck },
+    { id: 'propostas_frete', shortLabel: 'Propostas', label: 'Propostas de Frete', icon: FileSignature },
     { id: 'fretes_expedicao', shortLabel: 'Expedição', label: 'Fretes Expedição', icon: Truck },
     { id: 'fretes_ativos', shortLabel: 'Monitoram.', label: 'Fretes Ativos — Monitoramento', icon: Truck },
     { id: 'monitora_2xr', shortLabel: '2XR', label: 'MONITORA 2XR', icon: Truck },

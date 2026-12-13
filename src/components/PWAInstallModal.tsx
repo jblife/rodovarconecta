@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -12,6 +12,7 @@ import {
   Share,
   Smartphone,
   X,
+  Lock,
 } from 'lucide-react';
 import { PWAInstallOutcome } from '../hooks/usePWA';
 
@@ -49,8 +50,41 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
 }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [isPrompting, setIsPrompting] = useState(false);
+  // Pelo IP da rede (http) o navegador não instala: busca o endereço seguro (https) do portal
+  const insecure = typeof window !== 'undefined' && !window.isSecureContext;
+  const [secureUrl, setSecureUrl] = useState<string | null>(null);
+  const [secureCopied, setSecureCopied] = useState(false);
+  useEffect(() => {
+    if (!isOpen || !insecure) return;
+    let alive = true;
+    fetch('/api/publico/endereco-seguro', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d?.url) setSecureUrl(String(d.url));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, insecure]);
 
   if (!isOpen) return null;
+
+  const copySecure = async () => {
+    if (!secureUrl) return;
+    try {
+      await navigator.clipboard.writeText(secureUrl);
+    } catch {
+      const t = document.createElement('textarea');
+      t.value = secureUrl;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      document.body.removeChild(t);
+    }
+    setSecureCopied(true);
+    window.setTimeout(() => setSecureCopied(false), 3000);
+  };
 
   const currentUrl =
     typeof window !== 'undefined' ? window.location.href : 'https://rodovar-conecta.vercel.app';
@@ -141,6 +175,40 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
 
         {/* Scrollable Body — Only shows guidance relevant to the current device/browser */}
         <div className="px-5 py-4 overflow-y-auto overscroll-contain space-y-4 text-xs leading-relaxed flex-1">
+          {/* Endereço sem cadeado (IP da rede): instalar só pelo link seguro */}
+          {insecure && !isInstalled && (
+            <div data-testid="pwa-secure-link" className="p-4 rounded-xl bg-[#080B0D] text-white border-2 border-[#FFD400] space-y-3">
+              <div className="flex items-start gap-2.5">
+                <Lock className="w-5 h-5 text-[#FFD400] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-extrabold text-[#FFD400] text-sm">Para instalar, abra pelo link seguro</p>
+                  <p className="text-xs text-gray-200 leading-relaxed">
+                    Este endereço da rede ({window.location.host}) não tem cadeado, e o {isIOS ? 'iPhone' : 'celular'} só instala o aplicativo pelo endereço com <strong>https</strong>.
+                  </p>
+                </div>
+              </div>
+              {secureUrl ? (
+                <>
+                  <p className="text-[11px] font-mono break-all bg-white/10 rounded-lg px-3 py-2 text-[#FFD400]">{secureUrl}</p>
+                  <a
+                    href={secureUrl + '/?instalar=1'}
+                    className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#FFD400] hover:bg-[#ffdf33] text-[#080B0D] font-extrabold text-sm flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Abrir link seguro
+                  </a>
+                  <button type="button" onClick={() => void copySecure()} className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs flex items-center justify-center gap-2">
+                    {secureCopied ? <><Check className="w-4 h-4" /> Link copiado!</> : <><Copy className="w-4 h-4" /> Copiar link seguro</>}
+                  </button>
+                  <p className="text-[11px] text-gray-300">
+                    Depois de abrir, toque de novo em <strong>Como instalar</strong> e siga os passos{isIOS ? ' no Safari' : ' no Chrome'}.
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-gray-300">O link seguro ainda não está ativo. Peça ao administrador para ligar o acesso externo (https).</p>
+              )}
+            </div>
+          )}
+
           {/* Case A: Already installed / standalone confirmed */}
           {isInstalled && installOutcome === 'accepted' && (
             <div
@@ -250,7 +318,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
           )}
 
           {/* Case E: iPhone & iPad (iOS / iPadOS) — Exact Required Text (Requirement 3) */}
-          {isIOS && !isInstalled && (
+          {isIOS && !isInstalled && !insecure && (
             <div
               data-testid="pwa-ios-instructions"
               className="p-4 rounded-xl bg-[#F3F5F7] border border-gray-200 space-y-3.5"
@@ -276,8 +344,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     <Share className="w-4 h-4" />
                   </div>
                   <p className="text-xs text-gray-700">
-                    <strong>1.</strong> Na barra do <strong>Safari</strong>, toque no ícone{' '}
-                    <strong>Compartilhar</strong>.
+                    <strong>1.</strong> No <strong>Safari</strong>, toque em <strong>Compartilhar</strong> (quadrado com
+                    seta para cima). No iOS mais novo, ele fica no menu <strong>•••</strong> ao lado do endereço.
                   </p>
                 </div>
 
@@ -305,7 +373,8 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
               {!isSafariIOS && !isInAppBrowser && (
                 <div className="pt-2 space-y-2">
                   <p className="text-[11px] font-bold text-amber-900 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
-                    Para instalar no iPhone ou iPad, copie o endereço abaixo e cole no navegador{' '}
+                    No Chrome do iPhone, toque em <strong>Compartilhar</strong> ao lado do endereço e em{' '}
+                    <strong>Adicionar à Tela de Início</strong>. Se não aparecer, copie o endereço e abra no{' '}
                     <strong>Safari</strong>:
                   </p>
                   <button
@@ -332,7 +401,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
           )}
 
           {/* Case F: Android or Desktop without active beforeinstallprompt (Requirement 2: Show "Como instalar" without broken button) */}
-          {!isIOS && !canPromptInstall && !isInstalled && (
+          {!isIOS && !canPromptInstall && !isInstalled && !insecure && (
             <div
               data-testid="pwa-manual-instructions"
               className="p-4 rounded-xl bg-[#F3F5F7] border border-gray-200 space-y-3"

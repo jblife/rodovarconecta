@@ -93,6 +93,19 @@ export const CarrierBrandLogo: React.FC<{
   );
 };
 
+/** Logo da transportadora para desenhos (ex.: baú dos caminhões do Painel TV). Sem logo: devolve só a sigla. */
+/** crop: tamanho da imagem e a área útil (sem margens vazias), para a logo ocupar o espaço certo. */
+export type ArtLogo = { url?: string; sigla: string; crop?: { w: number; h: number; x: number; y: number; cw: number; ch: number } };
+export function carrierLogoForArt(brand?: string): ArtLogo {
+  const b = String(brand || 'RODOVAR').trim() || 'RODOVAR';
+  if (b === 'RODOVAR') return { url: '/assets/aistudio/RODOVAR-LOGO-recortado.png', sigla: 'RODOVAR', crop: { w: 677, h: 111, x: 9, y: 10, cw: 658, ch: 92 } };
+  if (b === 'VL TRANSPORTES') return { url: '/assets/aistudio/image_a37f0512.png', sigla: 'VL', crop: { w: 612, h: 408, x: 51, y: 84, cw: 520, ch: 234 } };
+  if (b === 'RCK FLUX LOG LTDA') return { url: '/assets/aistudio/Logotipo_RCK_Amarelo_e_Preto__1__b43a3c12.png', sigla: 'RCK', crop: { w: 2172, h: 724, x: 35, y: 21, cw: 2101, ch: 687 } };
+  if (b === 'AXD') return { sigla: 'AXD' };
+  const g = findCarrierGroup(b);
+  return { url: g?.logoDataUrl || undefined, sigla: g?.sigla || g?.rotulo || b };
+}
+
 export async function getCarrierLogoPngDataUrl(brand: CarrierBrand = 'RODOVAR'): Promise<string> {
   const canvas = document.createElement('canvas');
   canvas.width = 560;

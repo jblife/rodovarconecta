@@ -3,6 +3,7 @@ import {Truck,Search,ShieldAlert,Award,Plus,Trash2,Lock} from 'lucide-react';
 import {CorporateModal} from './ui/CorporateModal';
 import {getAuthHeaders} from '../lib/serverApi';
 import './DriverCenter.css';
+import {DriverPhoto} from './drivers/DriverPhoto';
 
 const DRIVER_STATUS_LABELS: Record<string, string> = {
   LIBERADO: 'Liberado',
@@ -154,7 +155,7 @@ export function DriverCenter({admin=false}:{admin?:boolean}){
             .filter(d=>status==='Todos'||status==='DESTAQUE'&&d.highlight&&d.status!=='BLOQUEADO'||d.status===status)
             .map(d=>(
               <article key={d.id} data-status={d.status}>
-                <img src="/assets/default-avatar.png" alt=""/>
+                <DriverPhoto cpf={d.cpf} nome={d.name} size={56} editable={admin}/>
                 <div>
                   <h3>{d.name}</h3>
                   <strong>{formatDriverStatusLabel(d.status)}</strong>
@@ -180,6 +181,14 @@ export function DriverCenter({admin=false}:{admin?:boolean}){
       >
         {selected&&(
           <div className="dc-center">
+            <div className="flex items-center gap-4 p-3 rounded-2xl bg-[#0B1015] text-white">
+              <DriverPhoto cpf={selected.cpf} nome={selected.name} size={84} editable={admin}/>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-[#FFD400]">Foto do motorista</p>
+                <p className="font-black text-base leading-tight truncate">{selected.name}</p>
+                <p className="text-xs text-slate-300">{admin?'Toque na câmera amarela para trocar a foto. Ela aparece em todos os fretes deste motorista.':'A foto é trocada pela Administração, Expedição ou Monitoramento.'}</p>
+              </div>
+            </div>
             <strong className={selected.status==='BLOQUEADO'?'dc-error':''}>{formatDriverStatusLabel(selected.status)}</strong>
             {admin&&(
               <>

@@ -72,7 +72,7 @@ export function requestsCsv(requests: InternalRequest[], now = Date.now()): stri
     const d = dueSituation(r, now);
     return [r.protocol, r.subject, r.requesterName, r.requesterDepartment, r.targetDepartment, r.priority, r.status, r.escalatedToDiretoria ? 'Sim' : 'Não', dateTimeBr(r.createdAtIso), dateTimeBr(r.originalDueAtIso), dateTimeBr(r.currentDueAtIso), d.situacao, d.horas === null ? '' : d.horas];
   });
-  return buildCsv(['Protocolo', 'Assunto', 'Solicitante', 'Setor solicitante', 'Setor destino', 'Prioridade', 'Status', 'Escalonado à Diretoria', 'Aberto em', 'Prazo original', 'Prazo atual', 'Situação do prazo', 'Horas restantes'], rows);
+  return buildCsv(['Protocolo', 'Assunto', 'Solicitante', 'Setor solicitante', 'Setor destino', 'Prioridade', 'Andamento', 'Escalonado à Diretoria', 'Aberto em', 'Prazo original', 'Prazo atual', 'Situação do prazo', 'Horas restantes'], rows);
 }
 
 export function auditCsv(logs: AuditLog[]): string {

@@ -275,7 +275,7 @@ export function RodovinhoTip({ onAsk }: { onAsk: (text: string) => void }) {
     <div className="relative overflow-hidden rounded-2xl border border-amber-200 bg-gradient-to-r from-[#fff8d6] via-white to-white p-4 pr-28 sm:pr-36">
       <img src={RODOVINHO_IMG} alt="Rodovinho, mascote da RODOVAR" className="pointer-events-none absolute right-2 top-7 bottom-2 w-24 sm:w-32 h-[calc(100%-2.25rem)] object-contain object-bottom drop-shadow-xl rodovinho-bob" />
       <button type="button" onClick={() => { localStorage.setItem('rodovinho-tip-hidden', '1'); setHidden(true); }} aria-label="Ocultar dica" className="absolute right-2 top-2 z-10 text-gray-400 hover:text-gray-700"><X className="w-4 h-4" /></button>
-      <p className="text-[11px] font-black uppercase tracking-wider text-amber-700 flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" /> Novo no timeline</p>
+      <p className="text-[11px] font-black uppercase tracking-wider text-amber-700 flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" /> Novo na linha do tempo</p>
       <h4 className="text-sm font-black text-[#080B0D] mt-0.5">Oi, eu sou o Rodovinho! 🛞</h4>
       <p className="text-xs text-gray-600 mt-1 max-w-md">Me marque com <b>@Rodovinho</b> e pergunte sobre um frete (marque o frete ou escreva o protocolo), pessoas da equipe ou a operação. Também passo aqui para dar bom dia e comemorar as datas especiais!</p>
       <div className="flex flex-wrap gap-1.5 mt-2">

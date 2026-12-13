@@ -21,7 +21,7 @@ test('Permissões: resumo em linguagem simples segue as regras reais', () => {
   const adm = capsOf(u({ accessLevel: 'ADMINISTRADOR', department: 'Administrativo' }));
   assert.equal(adm['Administração (usuários, backup, liberações)'], true);
   assert.equal(adm['Atender chamados do RH'], false, 'nem o Administrador atende o RH');
-  assert.equal(adm['Confirmar pagamentos de fretes e requisições'], false);
+  assert.equal(adm['Confirmar pagamentos de fretes e requisições'], true, 'regra 12/12: Administrador e Financeiro pagam');
   const rh = capsOf(u({ accessProfile: 'RH', department: 'Recursos Humanos' }));
   assert.equal(rh['Atender chamados do RH'], true);
 });

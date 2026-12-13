@@ -33,6 +33,15 @@ import {
   X,
 } from 'lucide-react';
 import type { Employee } from '../types';
+import { useCarrierGroups } from '../lib/carrierGroups';
+import { CarrierBrandLogo } from '../lib/carrierLogos';
+import { canCreatePaymentRequisition } from '../lib/permissions';
+
+/** Logo da empresa do grupo (RODOVAR, VL, RCK ou filial cadastrada com logo) */
+function EmpresaLogo({ empresa, size = 'sm' }: { empresa?: string; size?: 'sm' | 'md' }) {
+  if (!empresa) return null;
+  return <CarrierBrandLogo brand={empresa as any} size={size} className="prq-empresa-logo" />;
+}
 import { CorporateModal } from './ui/CorporateModal';
 import { emitPortalToast } from './ui/GlobalToastViewport';
 import { useNotificationRecord } from '../hooks/useNotificationRecord';
@@ -225,6 +234,7 @@ function RemoteFileThumb({ reqId, file }: { reqId: string; file: PaymentRequisit
 }
 
 const emptyForm = () => ({
+  empresa: '',
   tipo: 'CHAPA' as PaymentRequisitionType,
   titulo: '',
   cteNumero: '',
@@ -243,6 +253,8 @@ const emptyForm = () => ({
 function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: PaymentRequisition) => void }) {
   const [form, setForm] = useState(emptyForm);
   const [files, setFiles] = useState<UploadItem[]>([]);
+  // Empresas ativas do grupo: entra sozinha quando a Administração cadastra uma nova filial
+  const { groups: empresas } = useCarrierGroups();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -256,6 +268,7 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
   const dirty = Boolean(form.valor || form.nome || form.descricao || files.length);
   const submit = async () => {
     setError('');
+    if (!form.empresa) return setError('Escolha a empresa: RODOVAR, VL, RCK ou outra filial.');
     if (moneyToCents(form.valor) <= 0) return setError('Informe o valor a pagar.');
     if (form.nome.trim().length < 3) return setError('Informe o nome de quem vai receber.');
     if (!form.chavePix.trim() && !form.dadosBancarios.trim()) return setError('Informe a chave PIX ou os dados bancários.');
@@ -263,6 +276,7 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
     setSaving(true);
     try {
       const item = await apiCreatePaymentRequisition({
+        empresa: form.empresa,
         tipo: form.tipo,
         titulo: form.titulo.trim() || REQUISITION_TYPE_META[form.tipo].label,
         cteNumero: form.cteNumero.trim(),
@@ -312,7 +326,27 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
     >
       <div className="prq-form">
         <section>
-          <h3 className="prq-step"><span>1</span> O que vai ser pago?</h3>
+          <h3 className="prq-step"><span>1</span> Qual empresa vai pagar?</h3>
+          <div className="prq-empresa-grid" role="radiogroup" aria-label="Empresa">
+            {empresas.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role="radio"
+                aria-checked={form.empresa === g.nome}
+                className="prq-empresa-card"
+                onClick={() => set('empresa', g.nome)}
+              >
+                <EmpresaLogo empresa={g.nome} size="md" />
+                <strong>{g.sigla || g.nome}</strong>
+                <small>{g.rotulo || g.nome}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="prq-step"><span>2</span> O que vai ser pago?</h3>
           <div className="prq-type-grid">
             {(Object.keys(REQUISITION_TYPE_META) as PaymentRequisitionType[]).map((t) => (
               <button key={t} type="button" className="prq-type-card" aria-pressed={form.tipo === t} onClick={() => set('tipo', t)}>
@@ -325,7 +359,7 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
         </section>
 
         <section>
-          <h3 className="prq-step"><span>2</span> Dados do serviço</h3>
+          <h3 className="prq-step"><span>3</span> Dados do serviço</h3>
           <div className="prq-grid">
             <label className="prq-col-2">Referência
               <input value={form.titulo} maxLength={120} placeholder={`Ex.: ${REQUISITION_TYPE_META[form.tipo].label} – descarga cliente XPTO`} onChange={(e) => set('titulo', e.target.value)} />
@@ -353,7 +387,7 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
         </section>
 
         <section>
-          <h3 className="prq-step"><span>3</span> Quem vai receber</h3>
+          <h3 className="prq-step"><span>4</span> Quem vai receber</h3>
           <div className="prq-grid">
             <label className="prq-col-2">Nome completo / Razão social
               <input value={form.nome} maxLength={120} onChange={(e) => set('nome', e.target.value)} />
@@ -374,7 +408,7 @@ function NewRequisitionModal({ open, onClose, onCreated }: { open: boolean; onCl
         </section>
 
         <section>
-          <h3 className="prq-step"><span>4</span> Fotos e documentos</h3>
+          <h3 className="prq-step"><span>5</span> Fotos e documentos</h3>
           <UploadPicker items={files} onChange={setFiles} label="Anexar nota, recibo ou fotos do serviço" />
         </section>
       </div>
@@ -456,10 +490,11 @@ function RequisitionDetail({
           <div className="prq-drawer-title">
             <TypeIcon tipo={item.tipo} size={20} />
             <div>
-              <small>{item.numero} · {meta.label}</small>
+              <small>{item.numero} · {meta.label}{item.empresa ? ` · ${item.empresa}` : ''}</small>
               <h2>{item.titulo}</h2>
             </div>
           </div>
+          {item.empresa && <EmpresaLogo empresa={item.empresa} />}
           <button type="button" className="prq-icon-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
           <div className="prq-drawer-amount">
             <span>{item.status === 'PAGA' ? 'Valor pago' : 'Valor solicitado'}</span>
@@ -718,6 +753,9 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('todas');
   const [typeFilter, setTypeFilter] = useState<PaymentRequisitionType | ''>('');
+  const [empresaFilter, setEmpresaFilter] = useState('');
+  const { groups: empresas } = useCarrierGroups();
+  const canCreate = canCreatePaymentRequisition(currentUser);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [creating, setCreating] = useState(false);
@@ -778,6 +816,7 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
     return items
       .filter((r) => f.match(r.status))
       .filter((r) => !typeFilter || r.tipo === typeFilter)
+      .filter((r) => !empresaFilter || (r.empresa || '') === empresaFilter)
       .filter(
         (r) =>
           !q ||
@@ -787,7 +826,7 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
             .includes(q)
       )
       .sort((a, b) => Number(b.urgente && b.status === 'ENVIADA') - Number(a.urgente && a.status === 'ENVIADA') || b.createdAtIso.localeCompare(a.createdAtIso));
-  }, [items, filter, typeFilter, search]);
+  }, [items, filter, typeFilter, empresaFilter, search]);
 
   const selected = items.find((r) => r.id === selectedId);
 
@@ -801,9 +840,13 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
             Chapa, descarga, Munk, diárias e outros pagamentos operacionais. {canProcess ? 'Confira, pague e anexe o comprovante.' : 'Envie ao Financeiro e acompanhe até o comprovante.'}
           </p>
         </div>
-        <button type="button" className="prq-btn prq-btn--primary prq-btn--lg" onClick={() => setCreating(true)}>
-          <Plus size={18} /> Nova requisição
-        </button>
+        {canCreate ? (
+          <button type="button" className="prq-btn prq-btn--primary prq-btn--lg" onClick={() => setCreating(true)}>
+            <Plus size={18} /> Nova requisição
+          </button>
+        ) : (
+          <p className="prq-readonly-note">O Comercial e a Expedição não registram requisições. Peça ao Monitoramento ou ao Financeiro.</p>
+        )}
       </header>
 
       <div className="prq-kpis">
@@ -847,6 +890,12 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
               <option key={t} value={t}>{REQUISITION_TYPE_META[t].label}</option>
             ))}
           </select>
+          <select value={empresaFilter} onChange={(e) => setEmpresaFilter(e.target.value)} aria-label="Empresa">
+            <option value="">Todas as empresas</option>
+            {empresas.map((g) => (
+              <option key={g.id} value={g.nome}>{g.sigla ? `${g.sigla} · ${g.nome}` : g.nome}</option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -860,7 +909,7 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
         <div className="prq-empty">
           <Receipt size={30} />
           <strong>Nenhuma requisição aqui</strong>
-          <span>{items.length === 0 ? 'Clique em “Nova requisição” para pedir um pagamento ao Financeiro.' : 'Troque o filtro para ver outras situações.'}</span>
+          <span>{items.length === 0 ? (canCreate ? 'Clique em “Nova requisição” para pedir um pagamento ao Financeiro.' : 'Nenhuma requisição para você acompanhar.') : 'Troque o filtro para ver outras situações.'}</span>
         </div>
       ) : (
         <div className="prq-list">
@@ -870,6 +919,7 @@ export function PaymentRequisitionsView({ currentUser }: { currentUser: Employee
               <div className="prq-card-main">
                 <div className="prq-card-top">
                   <small>{r.numero} · {REQUISITION_TYPE_META[r.tipo].label}</small>
+                  {r.empresa && <EmpresaLogo empresa={r.empresa} />}
                   {r.urgente && <span className="prq-urgent-tag"><AlertTriangle size={11} /> Urgente</span>}
                 </div>
                 <strong>{r.titulo}</strong>

@@ -7,7 +7,7 @@ import type { Express } from 'express';
 import type { FreightRouteContext } from './freightRouteContext.ts';
 import type { AuthenticatedRequest } from '../serverTypes.ts';
 import type { Employee, UnifiedFreightRecord } from '../../types/index.ts';
-import { hasPagePermission } from '../../lib/permissions.ts';
+import { canOperateLogisticsCenter, hasPagePermission } from '../../lib/permissions.ts';
 import {
   LC_UNITS,
   allPositions,
@@ -176,6 +176,9 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
 
   const allowed = (u: Employee) => hasPagePermission(u, 'centro_logistico');
   const guard = (req: any, res: any, next: any) => (allowed(req.sessionUser) ? next() : res.status(403).json({ error: 'Sem permissão para o Centro Logístico.' }));
+  // Registros (entrada, saída, transferência, endereço, avaria, conferência): Expedição e Comercial só consultam
+  const opGuard = (req: any, res: any, next: any) =>
+    canOperateLogisticsCenter(req.sessionUser) ? next() : res.status(403).json({ error: 'Seu acesso ao Centro Logístico é só para consulta. Os registros são feitos pelo Monitoramento.' });
   const ev = (u: Employee, tipo: LcEvent['tipo'], texto: string, fotos?: string[]): LcEvent => {
     const sp = formatSaoPauloDateTime();
     return { emIso: sp.iso, emFormatado: sp.formatted, porNome: u.name, tipo, texto, ...(fotos?.length ? { fotos } : {}) };
@@ -204,7 +207,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
       send(f.monitoramentoResponsavelId, 'fretes_ativos', f.id);
       send(f.expedicaoResponsavelId, 'fretes_expedicao', f.id);
     }
-    for (const x of users) if (x.accessLevel !== 'ADMINISTRADOR' && allowed(x) && String((x as any).location || 'BA - Salvador') === unitName) send(x.id, 'centro_logistico', key);
+    for (const x of users) if (x.accessLevel !== 'ADMINISTRADOR' && allowed(x) && x.accessProfile !== 'COMERCIAL' && String((x as any).location || 'BA - Salvador') === unitName) send(x.id, 'centro_logistico', key);
   };
 
   const view = (v: LcVolume, now = Date.now()) => {
@@ -333,6 +336,103 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     res.json({ ok: true, rows });
   });
 
+  // Ficha do frete pelo CT-e: dados do frete + onde está cada volume (galpão, em transferência, saiu, ainda não chegou)
+  const SIT_MON: Record<string, string> = {
+    DEVOLVIDO_EXPEDICAO: 'Devolvido à Expedição', NAO_LIBERADO: 'Não liberado', NOVO_PARA_CARREGAR: 'Aguardando coleta',
+    EM_DESLOCAMENTO_COLETA: 'Indo para a coleta', NO_LOCAL_COLETA: 'No local de coleta', CARREGADO_EM_TRANSPORTE: 'Em viagem',
+    NO_LOCAL_ENTREGA: 'No local de entrega', ENTREGUE: 'Entregue', FINALIZADO: 'Finalizado',
+  };
+  const SIT_OP: Record<string, string> = {
+    DISPONIVEL_FILA: 'Na fila da Expedição', RECEBIDO: 'Recebido na Expedição', EM_PREPARACAO: 'Em preparação',
+    AGUARDANDO_FECHAMENTO: 'Aguardando fechamento', DEVOLVIDO_CORRECAO: 'Devolvido para correção', FECHADO: 'Fechado na Expedição',
+    AGUARDANDO_COLETA: 'Aguardando coleta', EM_TRANSPORTE: 'Em viagem', CONCLUIDO: 'Concluído', LIBERADO_MONITORAMENTO: 'No Monitoramento', CANCELADO: 'Cancelado',
+  };
+  const digits = (x: string) => x.replace(/\D/g, '');
+  app.get('/api/centro-logistico/frete-cte', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const q = clean(req.query?.q, 80).toLowerCase();
+    if (q.length < 2) {
+      res.json({ ok: true, rows: [] });
+      return;
+    }
+    const qd = digits(q);
+    // CT-e e NF-e batem também sem zeros à esquerda e sem pontuação (000123 = 123)
+    const docHit = (doc: string) => {
+      const d = digits(doc).replace(/^0+/, '');
+      const qq = qd.replace(/^0+/, '');
+      return !!d && qq.length >= 2 && d.includes(qq);
+    };
+    // CT-e/NF-e informados na entrada do volume também levam ao frete
+    const viaVolume = new Map<string, number>();
+    for (const v of S.volumes) {
+      if (!v.freightId) continue;
+      const sc = docHit(v.cte || '') ? 3 : docHit(v.nfe || '') ? 2 : 0;
+      if (sc) viaVolume.set(v.freightId, Math.max(viaVolume.get(v.freightId) || 0, sc));
+    }
+    const matches = Array.from(freightsIndex.values() as Iterable<UnifiedFreightRecord>)
+      .filter((f) => f.situacaoOperacional !== 'NAO_ENVIADO')
+      .map((f) => {
+        const volCte = S.volumes.find((v) => v.freightId === f.id && v.cte)?.cte || '';
+        const cte = cteOf(f) || volCte;
+        const nfe = nfeOf(f) || S.volumes.find((v) => v.freightId === f.id && v.nfe)?.nfe || '';
+        const byDoc = Math.max(docHit(cte) ? 3 : docHit(nfe) ? 2 : 0, viaVolume.get(f.id) || 0);
+        const byText = [f.protocol, f.cliente, f.clienteNomeFantasia, cte, nfe, f.placaVeiculo].join(' ').toLowerCase().includes(q) ? 1 : 0;
+        return { f, cte, nfe, score: Math.max(byDoc, byText) };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || String(b.f.updatedAtIso || '').localeCompare(String(a.f.updatedAtIso || '')))
+      .slice(0, 8);
+    const movById = new Map(S.movimentos.map((m) => [m.id, m]));
+    const rows = matches.map(({ f, cte, nfe }) => {
+      const vols = S.volumes.filter((v) => v.freightId === f.id || (!!cte && !!v.cte && digits(v.cte).replace(/^0+/, '') === digits(cte).replace(/^0+/, '')));
+      const volumes = vols.map((v) => {
+        const ent = movById.get(v.entradaMovimentoId);
+        const sai = v.saidaMovimentoId ? movById.get(v.saidaMovimentoId) : undefined;
+        const trf = v.transferenciaId ? S.transferencias.find((t) => t.id === v.transferenciaId) : undefined;
+        const unitName = lcUnit(v.unidade).nome;
+        let onde = '';
+        if (isInWarehouse(v.status)) onde = `${unitName} · ${v.endereco ? `posição ${v.endereco}` : 'aguardando endereço'}`;
+        else if (v.status === 'EM_TRANSFERENCIA' && trf) onde = `Em transferência ${trf.codigo} para ${lcUnit(trf.destino).nome} · previsão ${new Date(trf.previsaoChegadaIso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' })}`;
+        else if (v.status === 'EXPEDIDO') onde = `Saiu de ${unitName}${sai ? ` em ${sai.emFormatado}${sai.placa ? ` · placa ${sai.placa}` : ''}${sai.origemDestino ? ` · ${sai.origemDestino}` : ''}` : ''}`;
+        else if (v.status === 'FALTA') onde = `Falta: não chegou em ${unitName}`;
+        else onde = unitName;
+        return { ...view(v), onde, entradaPlaca: ent?.placa || '', saidaEmFormatado: sai?.emFormatado || '' };
+      });
+      const noGalpao = volumes.filter((v) => isInWarehouse(v.status)).length;
+      const emTransf = volumes.filter((v) => v.status === 'EM_TRANSFERENCIA').length;
+      const saiu = volumes.filter((v) => v.status === 'EXPEDIDO').length;
+      const sitFrete = SIT_MON[String(f.situacaoMonitoramento || '')] || SIT_OP[String(f.situacaoOperacional || '')] || '';
+      // Resumo em uma frase: onde a carga está agora
+      let resumo: string;
+      const jaSeguiu = ['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO'].includes(String(f.situacaoMonitoramento || '')) || ['EM_TRANSPORTE', 'CONCLUIDO'].includes(String(f.situacaoOperacional || ''));
+      if (!volumes.length) resumo = jaSeguiu ? `Este frete não passou pelo Centro Logístico: a carga seguiu direto da coleta para o destino (${sitFrete.toLowerCase() || 'em andamento'}).` : 'A mercadoria deste CT-e ainda não deu entrada no Centro Logístico.';
+      else if (noGalpao === volumes.length) resumo = `Toda a mercadoria está no galpão (${noGalpao} ${noGalpao === 1 ? 'volume' : 'volumes'}).`;
+      else if (saiu === volumes.length) resumo = 'A mercadoria já saiu do galpão.';
+      else if (emTransf === volumes.length) resumo = 'A mercadoria está em transferência entre as unidades.';
+      else resumo = [noGalpao && `${noGalpao} no galpão`, emTransf && `${emTransf} em transferência`, saiu && `${saiu} já saíram`].filter(Boolean).join(' · ') + '.';
+      return {
+        id: f.id,
+        protocol: f.protocol,
+        cte,
+        nfe,
+        cliente: f.clienteNomeFantasia || f.cliente,
+        origem: f.origemCidadeUf,
+        destino: f.destinoCidadeUf,
+        tipoCarga: f.tipoCarga || '',
+        pesoKg: Number(f.pesoKg || 0),
+        volumesFrete: Number(f.volumes || 0),
+        motorista: f.motoristaNome || '',
+        placa: f.placaVeiculo || '',
+        vendedor: f.comercialResponsavelNome || '',
+        situacao: sitFrete,
+        cancelado: f.situacaoOperacional === 'CANCELADO',
+        resumo,
+        volumes,
+      };
+    });
+    res.json({ ok: true, rows });
+  });
+
   app.get('/api/centro-logistico/volumes/:id', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
     const v = S.volumes.find((x) => x.id === req.params.id || x.codigo === req.params.id);
     if (!v) {
@@ -361,7 +461,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
   });
 
   // Entrada: veículo descarregou mercadoria no galpão
-  app.post('/api/centro-logistico/entrada', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/entrada', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const b = req.body || {};
     if (!isUnit(b.unidade)) {
@@ -470,7 +570,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
   };
 
   // Mudar o endereço (guardar, mover, separar na doca)
-  app.post('/api/centro-logistico/volumes/:id/endereco', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/volumes/:id/endereco', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const v = findVolume(req, res);
     if (!v) return;
@@ -499,7 +599,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
   });
 
   // Registrar avaria (com fotos): volume vai para a área de avarias
-  app.post('/api/centro-logistico/volumes/:id/avaria', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/volumes/:id/avaria', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const v = findVolume(req, res);
     if (!v) return;
@@ -527,7 +627,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
   });
 
   // Saída: veículo carregou mercadoria e saiu do galpão
-  app.post('/api/centro-logistico/saida', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/saida', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const b = req.body || {};
     const ids: string[] = Array.isArray(b.volumeIds) ? [...new Set(b.volumeIds.map(String))] as string[] : [];
@@ -587,7 +687,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
   });
 
   // Transferência entre unidades (SP ⇄ BA): romaneio, saída e recebimento com conferência
-  app.post('/api/centro-logistico/transferencias', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/transferencias', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const b = req.body || {};
     const ids: string[] = Array.isArray(b.volumeIds) ? [...new Set(b.volumeIds.map(String))] as string[] : [];
@@ -651,7 +751,7 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     res.status(201).json({ ok: true, transferencia: t });
   });
 
-  app.post('/api/centro-logistico/transferencias/:id/receber', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+  app.post('/api/centro-logistico/transferencias/:id/receber', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const t = S.transferencias.find((x) => x.id === req.params.id);
     if (!t) {

@@ -127,3 +127,26 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .rodovinho-bob { animation: rodovinhoBob 3.6s ease-in-out infinite; }
 .rodovinho-pop { animation: rodovinhoPop .45s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .rodovinho-bob, .rodovinho-pop { animation: none; } }
+
+/* ===== Kit visual: cabeçalho das páginas de trabalho (rv-hero) =====
+   No celular mostra só o título e os botões principais; a descrição e o crachá do usuário
+   (que já aparece no topo) somem para o trabalho começar na primeira tela. */
+@media (max-width: 640px) {
+  .rv-hero { padding: 0.75rem 0.875rem !important; margin-bottom: 0.75rem !important; gap: 0.5rem !important; border-radius: 1rem !important; }
+  .rv-hero h1 { font-size: 1.125rem !important; line-height: 1.35 !important; }
+  .rv-hero-desc, .rv-hero-user { display: none !important; }
+}
+
+/* Cabeçalho: nuvens do céu se movendo bem devagar (pan + zoom suave, ida e volta) */
+@keyframes header-clouds-drift {
+  0%   { transform: scale(1.12) translate3d(-3%, 0, 0); }
+  50%  { transform: scale(1.16) translate3d(3%, -1.5%, 0); }
+  100% { transform: scale(1.12) translate3d(-3%, 0, 0); }
+}
+.header-clouds-drift {
+  animation: header-clouds-drift 70s ease-in-out infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-clouds-drift { animation: none; transform: scale(1.12); }
+}

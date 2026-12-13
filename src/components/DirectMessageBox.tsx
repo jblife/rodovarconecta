@@ -19,6 +19,7 @@ import {
   Play,
   Search,
   Send,
+  Smile,
   Truck,
   User,
   X,
@@ -47,6 +48,8 @@ import {
 import './DirectMessageBox.css';
 import { ImageLightbox, LinkPreviews, isInternalAnnouncementLink, splitLinks } from './chat/ChatPreviews';
 import { QUICK_REPLY_GROUPS } from '../lib/chatQuickReplies';
+import { RodovarSticker, StickerPicker } from './chat/RodovarStickers';
+import { stickerOf, stickerToken, type StickerDef } from '../lib/rodovarStickers';
 
 const POLL_MS = 5000;
 const MAX_TEXT = 2000;
@@ -404,7 +407,7 @@ export function DirectMessageBox({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [popover, setPopover] = useState<'freights' | 'quick' | null>(null);
+  const [popover, setPopover] = useState<'freights' | 'quick' | 'stickers' | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -719,6 +722,24 @@ export function DirectMessageBox({
     onSent?.();
   };
 
+  const sendSticker = async (st: StickerDef) => {
+    if (sending || recording) return;
+    setSending(true);
+    setError('');
+    setPopover(null);
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let res = await apiDmSend(other.id, stickerToken(st.id), key);
+    if (!res.ok && !res.error) res = await apiDmSend(other.id, stickerToken(st.id), key);
+    setSending(false);
+    if (!res.ok || !res.message) {
+      setError(res.error || 'Figurinha não enviada. Verifique a conexão e tente de novo.');
+      return;
+    }
+    stickToBottom.current = true;
+    mergeMessages([res.message]);
+    onSent?.();
+  };
+
   const send = async () => {
     const value = text.trim();
     if ((!value && !pending) || sending || recording) return;
@@ -884,6 +905,7 @@ export function DirectMessageBox({
             next.fromId === m.fromId &&
             dayLabel(next.createdAtIso) === day &&
             new Date(next.createdAtIso).getTime() - new Date(m.createdAtIso).getTime() < GROUP_GAP_MS;
+          const sticker = m.deletedAtIso ? null : stickerOf(m.text);
           const freights = extractFreightProtocols(m.text)
             .map((p) => getCachedFreight(p))
             .filter((f): f is ChatFreightSummaryDto => Boolean(f));
@@ -912,7 +934,7 @@ export function DirectMessageBox({
                     <Trash2 size={14} />
                   </button>
                 )}
-                <div className={'chat-msg' + (groupedWithNext ? ' has-next' : '') + (m.deletedAtIso ? ' is-deleted' : '')}>
+                <div className={'chat-msg' + (groupedWithNext ? ' has-next' : '') + (m.deletedAtIso ? ' is-deleted' : '') + (sticker ? ' chat-msg--sticker' : '')}>
                   {m.deletedAtIso ? (
                     <p className="chat-deleted">
                       <Ban size={13} /> Mensagem apagada
@@ -920,8 +942,14 @@ export function DirectMessageBox({
                   ) : (
                     <>
                       {m.attachment && <MessageAttachment att={m.attachment} />}
-                      {m.text && <MessageText text={m.text} highlight={term} />}
-                      {m.text && <LinkPreviews text={m.text} />}
+                      {sticker ? (
+                        <RodovarSticker sticker={sticker} />
+                      ) : (
+                        <>
+                          {m.text && <MessageText text={m.text} highlight={term} />}
+                          {m.text && <LinkPreviews text={m.text} />}
+                        </>
+                      )}
                     </>
                   )}
                   {!m.deletedAtIso &&
@@ -1018,6 +1046,9 @@ export function DirectMessageBox({
               }}
             />
           )}
+          {popover === 'stickers' && (
+            <StickerPicker onClose={() => setPopover(null)} onSticker={(st) => void sendSticker(st)} onEmoji={(e) => insertAtCursor(e)} />
+          )}
           {popover === 'quick' && (
             <div className="chat-pop chat-pop--quick" role="dialog" aria-label="Respostas rápidas">
               <div className="chat-pop-head">
@@ -1074,6 +1105,15 @@ export function DirectMessageBox({
                 title="Respostas rápidas"
               >
                 <MessageSquareText size={19} />
+              </button>
+              <button
+                type="button"
+                className={'chat-tool' + (popover === 'stickers' ? ' is-active' : '')}
+                onClick={() => setPopover((p) => (p === 'stickers' ? null : 'stickers'))}
+                aria-label="Figurinhas e emojis"
+                title="Figurinhas RODOVAR e emojis de transporte"
+              >
+                <Smile size={19} />
               </button>
               <button
                 type="button"

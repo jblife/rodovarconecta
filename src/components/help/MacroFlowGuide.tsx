@@ -185,7 +185,7 @@ export function MacroFlowGuide({ onNavigate, canOpen }: { onNavigate: (s: MenuSe
         <div>
           <span className="mfg-kicker">Como funciona</span>
           <h2 id="mfg-title">Fluxo do frete, do início ao fim</h2>
-          <p>Cada setor cuida de uma etapa e passa o frete adiante. Escolha uma etapa para ver o que é feito, os status e quem é avisado.</p>
+          <p>Cada setor cuida de uma etapa e passa o frete adiante. Escolha uma etapa para ver o que é feito, as situações e quem é avisado.</p>
         </div>
         <dl className="mfg-facts">
           <div><dt>Etapas</dt><dd>{MACRO_FLOW_STAGES.length}</dd></div>
@@ -246,7 +246,7 @@ export function MacroFlowGuide({ onNavigate, canOpen }: { onNavigate: (s: MenuSe
             </ul>
           </div>
           <div className="mfg-col">
-            <h4>Status no sistema</h4>
+            <h4>Situação no sistema</h4>
             <ol className="mfg-status">
               {stage.status.map((st) => (
                 <li key={st}>{st}</li>

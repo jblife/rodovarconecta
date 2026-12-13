@@ -2031,7 +2031,7 @@ export function registerPaymentReceiptRoutes(
         eventType === 'COMPROVANTE_SUBSTITUIDO'
           ? 'SUBSTITUICAO_COMPROVANTE_PAGAMENTO'
           : 'UPLOAD_COMPROVANTE_PAGAMENTO',
-        `Comprovante ${receiptRecord.id} (${receiptRecord.originalFileName}, ${receiptRecord.sizeLabel}) salvo no servidor para o frete ${freight.code} (${installmentType}). Status: AGUARDANDO_CONFERENCIA.`,
+        `Comprovante ${receiptRecord.id} (${receiptRecord.originalFileName}, ${receiptRecord.sizeLabel}) salvo no servidor para o frete ${freight.code} (${installmentType}). Situação: AGUARDANDO_CONFERENCIA.`,
         req.ip
       );
 

@@ -20,7 +20,7 @@ export function describeSpecialCapabilities(u: Employee): { label: string; allow
   return [
     { label: 'Ver valores (R$) e estatísticas financeiras', allowed: canViewFinancialValuesAndStats(u), why: 'Financeiro autorizado, Diretoria ou Administrador' },
     { label: 'Ver a página Estatísticas', allowed: canViewStatistics(u), why: 'Gerente, Diretoria, Financeiro ou Monitoramento' },
-    { label: 'Confirmar pagamentos de fretes e requisições', allowed: canConfirmFreightPayment(u), why: 'Somente perfil Financeiro com a página Financeiro' },
+    { label: 'Confirmar pagamentos de fretes e requisições', allowed: canConfirmFreightPayment(u), why: 'Somente Administrador e perfil Financeiro' },
     { label: 'Operar o Monitoramento (fretes ativos)', allowed: canOperateMonitoring(u), why: 'Perfil Monitoramento ou chave “Monitoramento” ligada' },
     { label: 'Autorizar uso da frota da casa', allowed: canApproveAutorizacaoColeta(u), why: 'Somente Diretoria e Gerentes' },
     { label: 'Cadastrar e editar veículos da frota', allowed: canManageFleet(u), why: 'Somente Diretoria e Gerentes' },

@@ -1,0 +1,34 @@
+# Verificação automática do RODOVAR CONECTA: roda a cada envio ao GitHub e em cada pull request.
+# Se algum passo falhar, o GitHub marca a mudança com um X vermelho e ela não deve ir para o ar.
+name: Verificação
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Erros de código (TypeScript)
+        run: npm run lint
+
+      - name: Verificador de código (ESLint)
+        run: npx eslint .
+
+      - name: Testes automáticos (inclui o fluxo Proposta → Financeiro)
+        run: npm test
+
+      - name: Build de produção
+        run: npm run build

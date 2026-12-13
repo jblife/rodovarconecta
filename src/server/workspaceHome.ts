@@ -106,8 +106,8 @@ function isWithinPeriod(
 
 /** Atalhos fixos do Guia rápido de cada setor (mesma ordem para todos do setor). */
 export const SECTOR_GUIDES: Record<string, string[]> = {
-  COMERCIAL: ['novo_frete', 'mural', 'ativos', 'centro', 'frota'],
-  EXPEDICAO: ['expedicao', 'mural', 'ativos', 'centro', 'frota'],
+  COMERCIAL: ['novo_frete', 'propostas', 'clientes', 'ativos', 'centro', 'motoristas', 'mural', 'roteirizacao', 'frota'],
+  EXPEDICAO: ['expedicao', 'ativos', 'centro', 'motoristas', 'autorizacoes', 'frota', 'mural', 'roteirizacao', 'agenda'],
   MONITORAMENTO: ['ativos', 'monitora', 'mural', 'centro', 'frota', 'roteirizacao'],
   EMISSAO: ['emissao', 'ativos', 'mural', 'centro', 'solicitacoes', 'agenda'],
   FINANCEIRO: ['financeiro', 'cte', 'ativos', 'mural', 'solicitacoes', 'agenda'],
@@ -964,11 +964,16 @@ export function buildWorkspaceHomePayload(
       agenda: { id: 'qg-agenda', label: 'Agenda Corporativa', description: 'Reuniões e aniversariantes', iconKey: 'agenda', targetSection: 'agenda', allowed: canAgenda },
       documentos: { id: 'qg-documentos', label: 'Documentos', description: 'Manuais e normas vigentes', iconKey: 'documents', targetSection: 'documentos', allowed: canDocumentos },
       diretorio: { id: 'qg-diretorio', label: 'Diretório', description: 'Contatos da equipe', iconKey: 'directory', targetSection: 'diretorio', allowed: hasPagePermission(user, 'diretorio') },
+      propostas: { id: 'qg-propostas', label: 'Propostas de Frete', description: 'Cotações enviadas aos clientes', iconKey: 'documents', targetSection: 'propostas_frete' as any, allowed: hasPagePermission(user, 'propostas_frete') },
+      clientes: { id: 'qg-clientes', label: 'Clientes', description: 'Carteira, rastreio e histórico', iconKey: 'directory', targetSection: 'clientes' as any, allowed: hasPagePermission(user, 'clientes') },
+      motoristas: { id: 'qg-motoristas', label: 'Motoristas Bloqueados', description: 'Consultar CPF e placa', iconKey: 'requests', targetSection: 'motoristas_bloqueados' as any, allowed: hasPagePermission(user, 'motoristas_bloqueados') },
     };
     quickActions.length = 0;
-    for (const k of sectorGuide) {
+    // A lista do setor vem primeiro; se faltar, completa com páginas gerais até 6 atalhos (computador).
+    for (const k of [...sectorGuide, 'mural', 'agenda', 'solicitacoes', 'documentos', 'diretorio']) {
+      if (quickActions.length >= 6) break;
       const it = catalog[k];
-      if (!it || !it.allowed) continue;
+      if (!it || !it.allowed || quickActions.some((q) => q.id === it.id)) continue;
       const { allowed: _allowed, ...qa } = it;
       quickActions.push(qa);
     }

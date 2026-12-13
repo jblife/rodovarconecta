@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import express, { type Express } from 'express';
+import type { Express } from 'express';
 import { resolveDataRoot } from './dataRoot.ts';
 
 export interface MuralVideoMeta {
@@ -129,27 +129,54 @@ function convert(meta: MuralVideoMeta, src: string, kind: 'mp4' | 'webm') {
 }
 
 export function registerMuralVideos(app: Express, guard: any, canView: (u: any) => boolean, canUpload: (u: any) => boolean) {
-  app.post('/api/mural/videos', guard, express.raw({ type: () => true, limit: MAX_UPLOAD }), (req: any, res) => {
+  // O vídeo é gravado no disco em partes, enquanto chega: nada de guardar até 300 MB na memória por envio
+  // (vários envios ao mesmo tempo derrubavam o servidor por falta de memória).
+  app.post('/api/mural/videos', guard, (req: any, res) => {
     const u = req.sessionUser;
     if (!canUpload(u)) return res.status(403).json({ error: 'Envio de vídeo autorizado apenas para quem publica no Mural.' });
-    const body: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    if (body.length < 1024) return res.status(400).json({ error: 'Arquivo de vídeo vazio ou inválido.' });
-    const kind = videoKind(body.subarray(0, 16));
-    if (!kind) return res.status(400).json({ error: 'Envie um vídeo MP4, MOV ou WebM.' });
+    const declarado = Number(req.headers['content-length'] || 0);
+    if (declarado > MAX_UPLOAD) return res.status(413).json({ error: 'Vídeo acima de 300 MB. Envie um arquivo menor.' });
     const id = crypto.randomUUID();
     fs.mkdirSync(muralVideosDir(), { recursive: true });
     const src = path.join(muralVideosDir(), `${id}.src`);
-    fs.writeFileSync(src, body, { mode: 0o600 });
-    let nome = 'video';
-    try {
-      nome = decodeURIComponent(String(req.headers['x-file-name'] || 'video'));
-    } catch {
-      /* nome padrão */
-    }
-    const meta: MuralVideoMeta = { id, nome: nome.replace(/[\r\n<>"/\\]/g, '_').slice(0, 120), status: 'PROCESSANDO', originalBytes: body.length, convertido: false, criadoEmIso: new Date().toISOString(), criadoPor: String(u?.name || '') };
-    writeMeta(meta);
-    convert(meta, src, kind);
-    res.status(202).json({ video: meta, conversor: Boolean(findFfmpeg()) });
+    const out = fs.createWriteStream(src, { mode: 0o600 });
+    let bytes = 0;
+    let head = Buffer.alloc(0);
+    let falhou = false;
+    const abortar = (status: number, error: string) => {
+      if (falhou) return;
+      falhou = true;
+      req.unpipe(out);
+      out.destroy();
+      fs.rm(src, { force: true }, () => {});
+      if (!res.headersSent) res.status(status).json({ error });
+      req.resume();
+    };
+    req.on('data', (chunk: Buffer) => {
+      if (falhou) return;
+      bytes += chunk.length;
+      if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+      if (bytes > MAX_UPLOAD) abortar(413, 'Vídeo acima de 300 MB. Envie um arquivo menor.');
+    });
+    req.on('aborted', () => abortar(400, 'Envio interrompido.'));
+    out.on('error', () => abortar(500, 'Não foi possível gravar o vídeo no servidor.'));
+    req.pipe(out);
+    out.on('finish', () => {
+      if (falhou) return;
+      if (bytes < 1024) return abortar(400, 'Arquivo de vídeo vazio ou inválido.');
+      const kind = videoKind(head);
+      if (!kind) return abortar(400, 'Envie um vídeo MP4, MOV ou WebM.');
+      let nome = 'video';
+      try {
+        nome = decodeURIComponent(String(req.headers['x-file-name'] || 'video'));
+      } catch {
+        /* nome padrão */
+      }
+      const meta: MuralVideoMeta = { id, nome: nome.replace(/[\r\n<>"/\\]/g, '_').slice(0, 120), status: 'PROCESSANDO', originalBytes: bytes, convertido: false, criadoEmIso: new Date().toISOString(), criadoPor: String(u?.name || '') };
+      writeMeta(meta);
+      convert(meta, src, kind);
+      res.status(202).json({ video: meta, conversor: Boolean(findFfmpeg()) });
+    });
   });
 
   app.get('/api/mural/videos/:id/status', guard, (req: any, res) => {

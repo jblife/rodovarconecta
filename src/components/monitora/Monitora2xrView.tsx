@@ -45,6 +45,7 @@ interface Row {
   veiculoSituacao: string;
   viagemProtocolo: string;
   documentosPendentes: string[];
+  valorContratadoCentavos: number;
   monitora: FreightMonitora;
   alertas: MonitoraAlert[];
   historico: { em: string; por: string; texto: string }[];
@@ -63,6 +64,7 @@ const go = (section: string, recordId?: string) => window.dispatchEvent(new Cust
 const brDay = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
 const digits = (s: string) => s.replace(/\D/g, '');
+const brl = (centavos: number) => (centavos > 0 ? (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—');
 const wa = (tel: string) => `https://wa.me/55${digits(tel).replace(/^55/, '')}`;
 const toLocalInput = (iso?: string) => {
   if (!iso) return '';
@@ -272,6 +274,12 @@ function QueueCard({ r, active, pulse, onClick }: { r: Row; active: boolean; pul
           {r.placa && <span className="font-mono font-bold text-slate-300">{r.placa}</span>}
           <span>Entrega {brDay(r.entregaPrevistaIso)}</span>
         </div>
+        <div className="mt-0.5 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="font-bold text-emerald-300">{brl(r.valorContratadoCentavos)}</span>
+          {(r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor) && (
+            <span className="flex items-center gap-1"><HardHat className="w-3 h-3" />{r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor}</span>
+          )}
+        </div>
         {!!r.alertas.length && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {r.alertas.slice(0, 3).map((a, i) => (
@@ -455,10 +463,11 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
             key={s}
             type="button"
             onClick={() => setTarget(s)}
-            disabled={s === r.situacaoMonitoramento}
+            disabled={s !== next}
+            title={s === next ? 'Próxima etapa' : s === r.situacaoMonitoramento ? 'Etapa atual' : 'Não é permitido pular etapa'}
             className={`px-2 py-1 rounded-lg text-[10px] font-black border transition ${
-              s === r.situacaoMonitoramento
-                ? 'border-white/10 text-slate-500 cursor-default'
+              s !== next
+                ? 'border-white/10 text-slate-500 cursor-not-allowed opacity-60'
                 : target === s
                 ? 'bg-[#FFD400] text-slate-950 border-[#FFD400]'
                 : 'border-white/15 text-slate-200 hover:bg-white/10'

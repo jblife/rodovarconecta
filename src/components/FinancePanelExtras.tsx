@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { UnitUnavailableBadge } from './UnitUnavailableBadge';
-import { Check, Copy, MapPin, Truck } from 'lucide-react';
-import type { FreightRecord } from '../types';
+import { Check, Copy, MapPin, Radar, Truck } from 'lucide-react';
+import type { Employee, FreightRecord } from '../types';
+import { PersonPhoto } from './OperatorPicker';
 import { CarrierBrandLogo, getUnitShortTag } from '../lib/carrierLogos';
 
 const BRAND_NAME: Record<string, string> = {
@@ -18,8 +19,12 @@ function statusTone(order: FreightRecord): { label: string; cls: string } {
 }
 
 /** Cabeçalho do painel de detalhes do pagamento com a logo da empresa escolhida no frete. */
-export function FinancePanelHeader({ order }: { order: FreightRecord }) {
+export function FinancePanelHeader({ order, employees }: { order: FreightRecord; employees?: Employee[] }) {
   const brand = order.empresaMarca || 'RODOVAR';
+  const monName = String(order.monitoramentoResponsavel || '').trim();
+  const monPerson = (employees || []).find(
+    (e) => (order.monitoramentoResponsavelId && e.id === order.monitoramentoResponsavelId) || (monName && e.name === monName)
+  );
   const st = statusTone(order);
   return (
     <div className="mb-4 rounded-2xl overflow-hidden border border-zinc-200 shrink-0">
@@ -51,6 +56,30 @@ export function FinancePanelHeader({ order }: { order: FreightRecord }) {
             {order.motoristaTelefone ? ` · ${order.motoristaTelefone}` : ''}
           </p>
         )}
+      </div>
+      <div className="px-4 py-3 bg-[#F8FAFC] border-t border-zinc-200 flex items-center gap-3 min-h-[64px]">
+        {monName ? (
+          <PersonPhoto name={monName} avatar={monPerson?.avatar} size={42} />
+        ) : (
+          <span className="w-[42px] h-[42px] rounded-full bg-zinc-200 text-zinc-500 flex items-center justify-center shrink-0">
+            <Radar size={18} />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="!m-0 text-[10px] font-black uppercase tracking-widest text-sky-700">Monitoramento</p>
+          {monName ? (
+            <>
+              <p className="!m-0 text-[14px] font-black text-[#080B0D] truncate">{monName}</p>
+              {monPerson && (monPerson.roleTitle || monPerson.department) && (
+                <p className="!m-0 text-[11px] font-semibold text-zinc-500 truncate">
+                  {[monPerson.roleTitle, monPerson.department].filter(Boolean).join(' • ')}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="!m-0 text-[13px] font-bold text-amber-700">Ainda sem responsável no Monitoramento</p>
+          )}
+        </div>
       </div>
     </div>
   );

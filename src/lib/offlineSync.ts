@@ -72,7 +72,10 @@ export function setOfflineUser(id: string | null) {
   } catch {
     /* ignora */
   }
-  void refreshCounts();
+  void refreshCounts().then(() => {
+    // Acabou de entrar: envia o que ficou guardado com o token novo.
+    if (id && state.queued) void syncOutbox();
+  });
 }
 
 // ── IndexedDB ──────────────────────────────────────────────────────────
@@ -162,6 +165,40 @@ function markOnline() {
   }
 }
 
+/**
+ * "Token de proteção CSRF ausente ou inválido": acontece quando o token guardado nesta aba ficou velho
+ * (ex.: entrou de novo em outra aba). Busca o token da sessão atual e repete a ação UMA vez — só se a
+ * sessão ainda for da mesma pessoa. Se outra conta entrou neste navegador, avisa e recarrega a aba,
+ * para nunca fazer a ação no nome de outra pessoa.
+ */
+let tokenSetter: ((csrf: string) => void) | null = null;
+let otherAccountWarned = false;
+async function retryAfterCsrfRefresh(res: Response, input: RequestInfo | URL, init: RequestInit | undefined, headers: Record<string, string>): Promise<Response | null> {
+  const data = await res.clone().json().catch(() => null);
+  if (data?.code !== 'CSRF_INVALID') return null;
+  try {
+    const s = await nativeFetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+    const sj = await s.json().catch(() => null);
+    if (!sj?.authenticated || !sj.csrfToken) return null;
+    const sessionUser = String(sj.user?.id || '');
+    if (userId && sessionUser && sessionUser !== userId) {
+      if (!otherAccountWarned) {
+        otherAccountWarned = true;
+        window.alert(`Outra conta (${sj.user?.name || 'outro usuário'}) entrou neste navegador. Esta aba vai recarregar para continuar com a conta certa.`);
+        window.location.reload();
+      }
+      return null;
+    }
+    tokenSetter?.(sj.csrfToken);
+    const h: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers)) if (k.toLowerCase() !== 'x-csrf-token') h[k] = v;
+    h['X-CSRF-Token'] = sj.csrfToken;
+    return await nativeFetch(input, { ...init, headers: h });
+  } catch {
+    return null;
+  }
+}
+
 async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const apiPath = sameOriginApiPath(input);
   if (!apiPath) return nativeFetch(input, init);
@@ -196,6 +233,10 @@ async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Pro
     const res = await nativeFetch(input, queueable ? { ...init, headers } : init);
     if (GATEWAY.has(res.status) && queueable) throw Object.assign(new Error('gateway'), { gatewayResponse: res });
     markOnline();
+    if (res.status === 403 && pathOnly !== '/api/auth/session') {
+      const retried = await retryAfterCsrfRefresh(res, input, init, queueable ? headers : headersToObject(init?.headers));
+      if (retried) return retried;
+    }
     return res;
   } catch (err: any) {
     if (err?.name === 'AbortError' && init?.signal?.aborted) throw err;
@@ -220,6 +261,33 @@ async function enqueue(item: OutboxItem) {
   await refreshCounts();
 }
 
+// Cabeçalhos de autenticação nunca são reaproveitados da hora em que a ação foi guardada:
+// o token CSRF muda a cada login. Os nomes são comparados sem diferenciar maiúsculas, senão o
+// token velho ("x-csrf-token") e o novo ("X-CSRF-Token") iriam juntos e o servidor recusaria.
+const AUTH_HEADERS = new Set(['x-csrf-token', 'x-rodovar-session', 'authorization']);
+export function replayHeaders(stored: Record<string, string>, fresh: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(stored || {})) {
+    const key = k.toLowerCase();
+    if (!AUTH_HEADERS.has(key)) out[key] = v;
+  }
+  for (const [k, v] of Object.entries(fresh || {})) {
+    if (v) out[k.toLowerCase()] = v;
+  }
+  const idem = Object.entries(stored || {}).find(([k]) => k.toLowerCase() === 'x-idempotency-key')?.[1];
+  if (idem) out['x-idempotency-key'] = idem;
+  out['x-rodovar-offline-replay'] = '1';
+  return out;
+}
+async function isCsrfRejection(res: Response): Promise<boolean> {
+  try {
+    const d = await res.clone().json();
+    return d?.code === 'CSRF_INVALID';
+  } catch {
+    return false;
+  }
+}
+
 let syncing = false;
 /** Envia a fila na ordem. Para no primeiro sinal de servidor fora; 401 pede novo login. */
 export async function syncOutbox(currentHeaders?: () => Record<string, string>): Promise<{ sent: number; failed: number }> {
@@ -235,13 +303,15 @@ export async function syncOutbox(currentHeaders?: () => Record<string, string>):
     for (const it of items) {
       let res: Response;
       try {
-        const h: Record<string, string> = { ...it.headers, ...fresh, 'x-idempotency-key': it.headers['x-idempotency-key'], 'X-Rodovar-Offline-Replay': '1' };
+        const h = replayHeaders(it.headers, fresh);
         res = await nativeFetch(it.url, { method: it.method, headers: h, body: it.body, credentials: 'include' });
       } catch {
         break; // servidor ainda fora
       }
       if (GATEWAY.has(res.status)) break;
-      if (res.status === 401) {
+      if (res.status === 401 || (res.status === 403 && (await isCsrfRejection(res)))) {
+        // Sessão ou token de segurança vencidos (ex.: servidor reiniciado): a ação CONTINUA guardada
+        // e é reenviada sozinha com o token novo assim que a pessoa entrar de novo.
         emit({ needsLogin: true });
         break;
       }
@@ -300,9 +370,10 @@ async function probe(): Promise<boolean> {
 let authHeadersProvider: (() => Record<string, string>) | null = null;
 let installed = false;
 /** Liga o modo offline no navegador (uma vez, no início do app). */
-export function installOfflineMode(getHeaders: () => Record<string, string>) {
+export function installOfflineMode(getHeaders: () => Record<string, string>, setCsrf?: (csrf: string) => void) {
   if (installed || typeof window === 'undefined' || !('indexedDB' in window)) return;
   installed = true;
+  tokenSetter = setCsrf || null;
   authHeadersProvider = () => {
     const h = getHeaders();
     delete h['Content-Type'];

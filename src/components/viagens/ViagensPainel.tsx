@@ -32,7 +32,8 @@ export function ViagensPainel({ currentUser, modo }: { currentUser: Employee; mo
   const [open, setOpen] = useState<string>('');
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState('');
-  const [collapsed, setCollapsed] = useState(false);
+  // No celular começa fechado: a fila de trabalho aparece primeiro; um toque abre as viagens
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches);
   const [operators, setOperators] = useState<{ id: string; name: string }[]>([]);
   const [operatorId, setOperatorId] = useState('');
   useEffect(() => {
@@ -177,7 +178,7 @@ export function ViagensPainel({ currentUser, modo }: { currentUser: Employee; mo
           <span className="w-8 h-8 rounded-xl bg-[#FFD400] grid place-items-center"><Link2 className="w-4 h-4 text-slate-900" /></span>
           <span>
             <strong className="block text-sm font-black text-slate-900">Viagens consolidadas ({visible.length})</strong>
-            <span className="text-[11px] text-slate-500">Um motorista levando fretes de vários vendedores · cada parada com seu status e canhoto</span>
+            <span className="hidden sm:block text-[11px] text-slate-500">Um motorista levando fretes de vários vendedores · cada parada com sua situação e canhoto</span>
           </span>
           {collapsed ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
         </button>

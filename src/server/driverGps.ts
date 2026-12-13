@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import type { Express } from 'express';
 import type { Employee, UnifiedFreightRecord } from '../types/index.ts';
-import { getUnifiedFreightsSnapshot } from './unifiedFreightEngine.ts';
+import { applyDriverGpsLocation, getUnifiedFreightsSnapshot } from './unifiedFreightEngine.ts';
 import { cityCoords } from './roadDistance.ts';
 import { canShareTracking } from './publicTracking.ts';
 import { canUseNeonDatabase, loadDocumentRowsPageFromNeon, persistDocumentRowToNeon } from '../../neon.ts';
@@ -34,6 +34,8 @@ export interface DriverGpsLink {
   revokedAtIso?: string;
   aceite?: { em: string; ip: string; aparelho: string; nome?: string };
   pausadoEm?: string;
+  /** Quando a posição foi gravada pela última vez no cadastro do frete */
+  ultimaGravacaoFreteEm?: string;
   pings: GpsPing[];
 }
 
@@ -42,6 +44,15 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
 const MAX_PINGS = 300;
 /** Intervalo mínimo entre posições gravadas (o celular pode mandar mais rápido; ignoramos o excesso). */
 export const MIN_PING_INTERVAL_MS = 15_000;
+/** De quanto em quanto tempo a posição do GPS é regravada no cadastro do frete (a primeira, no aceite, vai na hora). */
+export const FREIGHT_LOCATION_EVERY_MS = 2 * 60_000;
+
+/** Texto da localização que vai para o cadastro do frete: endereço e cidade, ou as coordenadas. */
+export function gpsLocationText(p: Pick<GpsPing, 'lat' | 'lng' | 'endereco' | 'cidade' | 'uf'>): string {
+  const cidade = [p.cidade, p.uf].filter(Boolean).join('/');
+  const lugar = [p.endereco, cidade].filter(Boolean).join(' — ') || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+  return `${lugar} (GPS do motorista)`;
+}
 /** Posição mais velha que isso não aparece como "ao vivo". */
 export const LIVE_WINDOW_MS = 30 * 60_000;
 
@@ -94,6 +105,8 @@ export function latestLivePing(link: DriverGpsLink | undefined, now = Date.now()
 const reverseCache = new Map<string, { endereco: string; cidade: string; uf: string } | null>();
 let lastReverseAt = 0;
 async function reverseGeocode(lat: number, lng: number) {
+  // Testes automáticos não consultam o serviço externo de endereços
+  if (process.env.RODOVAR_DISABLE_GEOCODE === '1') return null;
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
   if (reverseCache.has(key)) return reverseCache.get(key)!;
   // Serviço público do OpenStreetMap: no máximo 1 pedido por segundo
@@ -264,10 +277,11 @@ export function registerDriverGps(app: Express, deps: { db: any; save: () => voi
     const now = Date.now();
     const ip = clientIp(req);
     const aparelho = deviceLabel(String(req.headers['user-agent'] || ''));
+    const primeiraVez = !l.aceite;
     if (!l.aceite) l.aceite = { em: new Date(now).toISOString(), ip, aparelho };
     l.pausadoEm = undefined;
     const last = l.pings[l.pings.length - 1];
-    if (last && now - Date.parse(last.em) < MIN_PING_INTERVAL_MS) return res.json({ ok: true, gravado: false, proximoEmSeg: Math.ceil((MIN_PING_INTERVAL_MS - (now - Date.parse(last.em))) / 1000) });
+    if (!primeiraVez && last && now - Date.parse(last.em) < MIN_PING_INTERVAL_MS) return res.json({ ok: true, gravado: false, proximoEmSeg: Math.ceil((MIN_PING_INTERVAL_MS - (now - Date.parse(last.em))) / 1000) });
     const ping: GpsPing = { ...p, em: new Date(now).toISOString(), ip, aparelho };
     // Endereço: reaproveita o anterior se andou menos de ~300 m
     const moved = !last || Math.abs(last.lat - p.lat) + Math.abs(last.lng - p.lng) > 0.003;
@@ -275,11 +289,21 @@ export function registerDriverGps(app: Express, deps: { db: any; save: () => voi
     l.pings.push(ping);
     if (l.pings.length > MAX_PINGS) l.pings.splice(0, l.pings.length - MAX_PINGS);
     persist(l, true);
-    res.json({ ok: true, gravado: true, em: ping.em });
     if (moved) {
       const geo = await reverseGeocode(p.lat, p.lng);
       if (geo) Object.assign(ping, geo);
     }
+    // Preenche a localização no cadastro do frete (Monitoramento e página do cliente)
+    const lastSync = l.ultimaGravacaoFreteEm ? Date.parse(l.ultimaGravacaoFreteEm) : 0;
+    let localizacao: string | null = null;
+    if (primeiraVez || now - lastSync >= FREIGHT_LOCATION_EVERY_MS) {
+      localizacao = gpsLocationText(ping);
+      if (applyDriverGpsLocation(l.freightId, { texto: localizacao, aceite: primeiraVez, aparelho })) {
+        l.ultimaGravacaoFreteEm = new Date(now).toISOString();
+        persist(l, true);
+      }
+    }
+    res.json({ ok: true, gravado: true, em: ping.em, localizacao: localizacao || gpsLocationText(ping) });
   });
 
   // Motorista: para de compartilhar
