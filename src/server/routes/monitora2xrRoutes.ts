@@ -20,6 +20,11 @@ export function brDateTimeToIso(s?: string): string {
   return t ? new Date(t).toISOString() : '';
 }
 
+/** Momento em que o frete chegou ao Monitoramento (para a fila: o mais novo em primeiro). */
+export function chegadaMonitoramentoIso(f: UnifiedFreightRecord): string {
+  return f.liberadoMonitoramentoIso || brDateTimeToIso(f.liberadoMonitoramentoEm) || f.createdAtIso || '';
+}
+
 const HIDDEN = new Set(['NAO_LIBERADO', 'DEVOLVIDO_EXPEDICAO', 'CANCELADO', 'FINALIZADO']);
 
 export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext): void {
@@ -117,6 +122,13 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
       viagemProtocolo: f.viagemProtocolo || '',
       documentosPendentes: f.situacaoMonitoramento === 'AGUARDANDO_EMISSAO' ? emissionPendingDocs(f.emissaoDocumentos) : [],
       valorContratadoCentavos: Number(f.valorContratadoCentavos || 0),
+      documentosViagem: (sub.anexos || [])
+        .filter((a) => a.category === 'CTE' || a.category === 'MDFE' || a.category === 'CIOT')
+        .map((a) => ({ id: a.id, category: a.category, fileName: a.fileName, em: a.uploadedAtFormatted })),
+      emissaoConcluida: Boolean(f.emissaoDocumentos?.concluidaEmIso),
+      chegadaMonitoramentoIso: chegadaMonitoramentoIso(f),
+      chegadaMonitoramentoEm: f.liberadoMonitoramentoEm || '',
+      chegadaExpedicaoEm: f.chegadaExpedicaoEm || '',
       monitora: f.monitora || {},
       alertas: monitoraAlerts({ ...f, ultimaLocalizacaoAtualizadaEmIso: posIso }, now),
       historico: (sub.historico || []).slice(0, 6).map((h) => ({ em: h.timestampFormatted, por: h.actorName, texto: h.summary })),
@@ -129,7 +141,9 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
     res.setHeader('Cache-Control', 'private, no-store');
     const now = new Date();
     const cutoff = new Date(now.getTime() - 24 * 3600_000).toISOString().slice(0, 10);
-    const list = [...freightsIndex.values()].filter((f) => visible(f, cutoff));
+    const list = [...freightsIndex.values()]
+      .filter((f) => visible(f, cutoff))
+      .sort((a, b) => chegadaMonitoramentoIso(b).localeCompare(chegadaMonitoramentoIso(a)));
     let latest = '';
     for (const f of list) if (String(f.updatedAtIso || '') > latest) latest = String(f.updatedAtIso || '');
     // A cada minuto a versão muda, para os alertas de horário (lembrete vencido, chapa atrasada) aparecerem sozinhos
@@ -235,6 +249,20 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
       return;
     }
     commit(f, u, `Prioridade: ${p}.`, { ...(f.monitora || {}), prioridade: p });
+    res.json({ ok: true });
+  });
+
+  // Monitoramento confirma que mandou os documentos emitidos (CT-e, MDF-e, CIOT) ao motorista
+  app.post('/api/monitora2xr/:id/docs-enviados', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
+    const u = req.sessionUser as Employee;
+    const f = load(req, res);
+    if (!f) return;
+    if (!f.emissaoDocumentos?.concluidaEmIso) {
+      res.status(409).json({ error: 'A Emissão ainda não concluiu os documentos deste frete.' });
+      return;
+    }
+    const em = formatSaoPauloDateTime().formatted;
+    commit(f, u, `Documentos (CT-e, MDF-e, CIOT) enviados ao motorista ${f.motoristaNome || ''} por ${u.name}.`, { ...(f.monitora || {}), docsEnviadosMotoristaEm: em, docsEnviadosMotoristaPor: u.name });
     res.json({ ok: true });
   });
 }

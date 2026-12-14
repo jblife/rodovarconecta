@@ -1315,6 +1315,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         freight.situacaoComercial = 'EM_MONITORAMENTO';
         freight.situacaoMonitoramento = 'NOVO_PARA_CARREGAR';
         freight.liberadoMonitoramentoEm = sp.formatted;
+        freight.liberadoMonitoramentoIso = sp.iso;
         freight.liberadoMonitoramentoPorId = user.id;
         freight.liberadoMonitoramentoPorNome = user.name;
         freight.requerReconfirmacaoOperacional = false;
@@ -1893,6 +1894,11 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           res.status(400).json({ error: 'Confirme o endereço detalhado de entrega antes de avançar.' });
           return;
         }
+        // A Emissão faz CT-e, MDF-e e CIOT a partir da nota fiscal: o arquivo precisa estar anexado
+        if (targetStage === 'AGUARDANDO_EMISSAO' && !getOrCreateSubDoc(freight.id).anexos.some((a) => a.category === 'NOTA_FISCAL')) {
+          res.status(400).json({ error: 'Anexe a nota fiscal recebida do motorista (foto ou PDF) antes de enviar para a Emissão.', code: 'MISSING_INVOICE_FILE' });
+          return;
+        }
         // Fluxo: Monitoramento (carregou) ➔ Emissão (CT-e, MDF-e, CIOT) ➔ Monitoramento (viagem).
         // Só sai para "Em transporte" com todos os documentos emitidos ou dispensados.
         if (targetStage === 'CARREGADO_EM_TRANSPORTE') {
@@ -2156,6 +2162,8 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         freight.situacaoOperacional = 'EM_PREPARACAO';
         freight.situacaoMonitoramento = 'DEVOLVIDO_EXPEDICAO';
         freight.situacaoComercial = 'AGUARDANDO_EXPEDICAO';
+        freight.chegadaExpedicaoEm = sp.formatted;
+        freight.chegadaExpedicaoIso = sp.iso;
         freight.updatedAtIso = sp.iso;
         freight.updatedAtFormatted = sp.formatted;
         freight.revision += 1;

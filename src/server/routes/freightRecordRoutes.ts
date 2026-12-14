@@ -379,8 +379,10 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
         return;
       }
 
+      const semSolucao = req.body?.semSolucao === true;
       const sp = formatSaoPauloDateTime();
       occ.resolved = true;
+      occ.resolutionType = semSolucao ? 'SEM_SOLUCAO' : 'RESOLVIDA';
       occ.resolvedById = user.id;
       occ.resolvedByName = user.name;
       occ.resolvedAtFormatted = sp.formatted;
@@ -399,7 +401,7 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
             ? 'Expedição'
             : 'Comercial',
         eventType: 'RESOLUCAO_OCORRENCIA',
-        summary: `Ocorrência resolvida por ${user.name}: ${occ.title}${String(req.body?.nota || '').trim() ? ` — Tratativa: ${String(req.body.nota).trim().slice(0, 500)}` : ''}`,
+        summary: `Ocorrência ${semSolucao ? 'marcada como sem solução' : 'resolvida'} por ${user.name}: ${occ.title}${String(req.body?.nota || '').trim() ? ` — Tratativa: ${String(req.body.nota).trim().slice(0, 500)}` : ''}`,
       });
       if (String(req.body?.nota || '').trim()) (occ as any).tratativa = String(req.body.nota).trim().slice(0, 1000);
 
@@ -535,6 +537,8 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
         'COMERCIAL',
         'CTE',
         'MDFE',
+        'CIOT',
+        'NOTA_FISCAL',
         'RPA',
         'COMPROVANTE_VIDEOCHAMADA',
         'COMPROVANTE_ENTREGA',
@@ -755,6 +759,8 @@ export function registerFreightRecordRoutes(app: Express, ctx: FreightRouteConte
         'COMERCIAL',
         'CTE',
         'MDFE',
+        'CIOT',
+        'NOTA_FISCAL',
         'RPA',
         'COMPROVANTE_VIDEOCHAMADA',
         'COMPROVANTE_ENTREGA',

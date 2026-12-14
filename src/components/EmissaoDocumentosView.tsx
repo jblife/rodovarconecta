@@ -5,7 +5,8 @@ import { ViagemBadge } from './viagens/ViagemBadge';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, FileCheck2, FileX2, MapPin, MinusCircle, Package, RefreshCw, RotateCcw, Timer, Truck, User, X } from 'lucide-react';
 import type { EmissionDocType, Employee, FreightDocumentEmission } from '../types';
-import { getAuthHeaders } from '../lib/serverApi';
+import { apiDownloadFreightAttachment, apiUploadFreightAttachment, getAuthHeaders } from '../lib/serverApi';
+import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
 import { DivergenciaMercadoriaAlert } from './ui/DivergenciaMercadoriaAlert';
 import type { DivergenciaMercadoria } from '../lib/merchandiseDivergence';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
@@ -43,6 +44,7 @@ interface EmissionRow {
   propostaValorMercadoriaCentavos?: number;
   valorNotaFiscalCentavos?: number;
   divergenciaMercadoria?: DivergenciaMercadoria | null;
+  notasFiscaisAnexos?: { id: string; fileName: string; em: string; por: string }[];
 }
 
 const MODALIDADE: Record<string, string> = {
@@ -51,6 +53,27 @@ const MODALIDADE: Record<string, string> = {
   MOTORISTA_AUTONOMO: 'Motorista autônomo',
   VEICULO_CONTRATADO: 'Veículo contratado',
 };
+
+/** Arquivos da nota fiscal que o Monitoramento anexou: a Emissão baixa e usa para fazer os documentos. */
+function NotasFiscaisArquivos({ row, compact }: { row: EmissionRow; compact?: boolean }) {
+  const nfs = row.notasFiscaisAnexos || [];
+  if (!nfs.length) {
+    return compact ? null : <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">O Monitoramento não anexou o arquivo da nota fiscal neste frete.</p>;
+  }
+  return (
+    <div className={compact ? 'flex flex-wrap gap-1.5' : 'rounded-2xl border border-yellow-300 bg-yellow-50 p-3 space-y-2'}>
+      {!compact && <p className="text-xs font-black text-[#080B0D]">Nota fiscal recebida do motorista ({nfs.length})</p>}
+      <div className="flex flex-wrap gap-1.5">
+        {nfs.map((n) => (
+          <button key={n.id} type="button" onClick={() => void apiDownloadFreightAttachment(row.id, n.id, n.fileName)} className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-white border border-yellow-400 text-[#080B0D] hover:bg-yellow-100">
+            ⬇ NF · {n.fileName}
+          </button>
+        ))}
+      </div>
+      {!compact && <p className="text-[10px] text-gray-600">Anexada por {nfs[0].por} em {nfs[0].em}.</p>}
+    </div>
+  );
+}
 
 const FLOW = ['Expedição', 'Monitoramento', 'Emissão de Documento', 'Monitoramento', 'Financeiro'];
 
@@ -72,8 +95,31 @@ async function postJson(url: string, body: unknown) {
   return j;
 }
 
-function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType; onSaved: () => void }) {
+function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: EmissionDocType; onSaved: () => void; readOnly?: boolean }) {
   const rec = row.emissao.docs[doc];
+  const [anexo, setAnexo] = useState('');
+  const [anexoBusy, setAnexoBusy] = useState(false);
+  const anexar = async (file?: File) => {
+    if (!file) return;
+    setAnexoBusy(true);
+    setAnexo('');
+    try {
+      const prepared = await prepareMobileUploadFile(file, { maxBytes: 10 * 1024 * 1024 });
+      const res = await apiUploadFreightAttachment(row.id, {
+        category: doc,
+        fileName: prepared.fileName,
+        label: `${EMISSION_DOC_LABEL[doc]} — ${prepared.fileName}`,
+        dataUrl: prepared.dataUrl,
+        conferido: true,
+      });
+      if (!res.ok) throw new Error(res.error || 'Falha ao anexar.');
+      setAnexo(`Anexado: ${prepared.fileName}`);
+    } catch (e) {
+      setAnexo(e instanceof Error ? e.message : 'Falha ao anexar.');
+    } finally {
+      setAnexoBusy(false);
+    }
+  };
   const [numero, setNumero] = useState('');
   const [serie, setSerie] = useState('');
   const [chave, setChave] = useState('');
@@ -125,7 +171,14 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
         <p className="text-[11px] text-gray-700">{rec.motivo} <span className="text-gray-500">· {rec.emitidoPorNome}</span></p>
       )}
 
-      {rec.status === 'PENDENTE' && (
+      {!readOnly && (
+        <label className="flex items-center justify-center gap-1.5 w-full rounded-lg border border-dashed border-gray-400 bg-white px-2 py-1.5 text-[10px] font-black text-gray-700 cursor-pointer hover:bg-gray-50">
+          <FileCheck2 className="w-3.5 h-3.5" /> {anexoBusy ? 'Enviando...' : `Anexar arquivo do ${EMISSION_DOC_LABEL[doc].replace(' (Manifesto)', '')}`}
+          <input type="file" accept="application/pdf,image/*" className="hidden" disabled={anexoBusy} onChange={(e) => { void anexar(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+      )}
+      {anexo && <p className="text-[10px] font-bold text-gray-700">{anexo}</p>}
+      {rec.status === 'PENDENTE' && !readOnly && (
         <>
           <div className="flex gap-1 text-[10px] font-extrabold">
             <button type="button" onClick={() => setMode('emitir')} className={`px-2 py-1 rounded-lg border ${mode === 'emitir' ? 'bg-[#080B0D] text-[#FFD400] border-[#080B0D]' : 'bg-white text-gray-600 border-gray-300'}`}>Registrar emissão</button>
@@ -156,7 +209,7 @@ function DocForm({ row, doc, onSaved }: { row: EmissionRow; doc: EmissionDocType
           )}
         </>
       )}
-      {canReopen && (
+      {canReopen && !readOnly && (
         <button type="button" disabled={busy} onClick={() => void send('REABRIR')} className="text-[10px] font-bold text-gray-600 hover:text-[#080B0D] inline-flex items-center gap-1">
           <RotateCcw className="w-3 h-3" /> Corrigir (reabrir)
         </button>
@@ -352,6 +405,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
                 </div>
                 <DivergenciaMercadoriaAlert divergencia={r.divergenciaMercadoria} compact />
                 {r.emissao.notasFiscais && <p className="text-[11px] bg-yellow-50 border border-yellow-200 rounded-lg px-2 py-1"><strong>NF-e:</strong> {r.emissao.notasFiscais}</p>}
+                <NotasFiscaisArquivos row={r} compact />
                 <div className="flex flex-wrap gap-1.5">
                   {EMISSION_DOC_TYPES.map((d) => {
                     const st = r.emissao.docs[d].status;
@@ -369,12 +423,22 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
                     {r.emissao.responsavelNome ? ` · Emissão: ${r.emissao.responsavelNome}` : ''}
                   </p>
                   <div className="flex gap-1.5">
-                    {r.pendentes.length > 0 && r.emissao.responsavelId !== currentUser.id && (
-                      <button type="button" onClick={() => void assumir(r.id)} className="text-[11px] font-black px-3 py-1.5 rounded-lg border border-[#080B0D] text-[#080B0D] hover:bg-gray-100">Assumir</button>
-                    )}
-                    <button type="button" onClick={() => setOpenId(r.id)} className="text-[11px] font-black px-3 py-1.5 rounded-lg bg-[#080B0D] text-[#FFD400] hover:bg-gray-800">
-                      {r.pendentes.length ? 'Emitir documentos' : 'Ver documentos'}
-                    </button>
+                    {(() => {
+                      const travado = r.pendentes.length > 0 && !!r.emissao.responsavelId && r.emissao.responsavelId !== currentUser.id && currentUser.accessLevel !== 'ADMINISTRADOR';
+                      if (travado) {
+                        return <span className="text-[11px] font-black px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300">Em tratamento por {r.emissao.responsavelNome}</span>;
+                      }
+                      return (
+                        <>
+                          {r.pendentes.length > 0 && !r.emissao.responsavelId && (
+                            <button type="button" onClick={() => void assumir(r.id)} className="text-[11px] font-black px-3 py-1.5 rounded-lg border border-[#080B0D] text-[#080B0D] hover:bg-gray-100">Assumir</button>
+                          )}
+                          <button type="button" onClick={() => setOpenId(r.id)} className="text-[11px] font-black px-3 py-1.5 rounded-lg bg-[#080B0D] text-[#FFD400] hover:bg-gray-800">
+                            {r.pendentes.length ? 'Emitir documentos' : 'Ver documentos'}
+                          </button>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -408,6 +472,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
               {open.emissao.notasFiscais && <p className="sm:col-span-2"><strong>NF-e da carga:</strong> {open.emissao.notasFiscais}</p>}
             </div>
 
+            <NotasFiscaisArquivos row={open} />
             <DivergenciaMercadoriaAlert divergencia={open.divergenciaMercadoria} />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {EMISSION_DOC_TYPES.map((d) => (

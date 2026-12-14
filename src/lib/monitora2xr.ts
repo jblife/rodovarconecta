@@ -56,6 +56,9 @@ export interface FreightMonitora {
   munk?: ProgItem;
   lembretes?: Lembrete[];
   prioridade?: Prioridade;
+  /** Monitoramento confirmou que mandou CT-e, MDF-e e CIOT ao motorista. */
+  docsEnviadosMotoristaEm?: string;
+  docsEnviadosMotoristaPor?: string;
 }
 
 export const PROG_STATUS: ProgStatus[] = ['SOLICITAR', 'AGENDADO', 'CONFIRMADO', 'CONCLUIDO', 'CANCELADO'];

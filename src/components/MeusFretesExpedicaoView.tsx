@@ -2543,6 +2543,12 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
                               )}
                             </div>
                           </div>
+                          {(f.chegadaExpedicaoEm || f.liberadoMonitoramentoEm) && (
+                            <div className="text-[10px] text-gray-500 flex flex-wrap gap-x-3">
+                              {f.chegadaExpedicaoEm && <span>Chegou na Expedição: <b className="text-[#15191D]">{f.chegadaExpedicaoEm}</b></span>}
+                              {f.liberadoMonitoramentoEm && <span>No Monitoramento: <b className="text-[#15191D]">{f.liberadoMonitoramentoEm}</b></span>}
+                            </div>
+                          )}
                           <div className="pt-1 border-t border-gray-100 flex items-center justify-between gap-2 text-[10px] text-gray-500">
                             <span>Coleta: {formatIsoDateBr(f.dataColetaIso)}</span>
                             <div className="flex items-center gap-1.5 min-w-0">

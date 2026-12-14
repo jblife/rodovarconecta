@@ -6,6 +6,8 @@ import {
 import { formatIsoDateBr } from '../lib/freightClassificationLabels.ts';
 import { apoioPaymentLegs, type ApoioPaymentLeg } from '../lib/monitora2xr.ts';
 
+const ANTES_DA_VIAGEM = new Set(['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']);
+
 export function financialProjection(
   f: UnifiedFreightRecord,
   existing?: FreightRecord
@@ -16,6 +18,11 @@ export function financialProjection(
     ) ||
     f.situacaoOperacional === 'CANCELADO'
   ) {
+    return null;
+  }
+  // O pedido de adiantamento nasce no Financeiro quando o frete começa a viajar
+  // (cards já criados antes continuam sendo atualizados normalmente).
+  if (!existing && ANTES_DA_VIAGEM.has(f.situacaoMonitoramento || '')) {
     return null;
   }
 

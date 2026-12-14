@@ -2,6 +2,24 @@ import { reportClientError } from '../lib/clientErrorReporter';
 import React from 'react';
 import { portalLoading } from '../lib/portalLoading';
 
+const CHUNK_ERROR_RE =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+const RELOAD_FLAG = 'rodovar_chunk_reload_at';
+
+/** Sistema foi atualizado e o navegador ainda tem a versão antiga: recarrega uma vez sozinho. */
+export function reloadIfStaleBuild(message: string): boolean {
+  if (!CHUNK_ERROR_RE.test(message)) return false;
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_FLAG) || 0);
+    if (Date.now() - last < 30_000) return false;
+    sessionStorage.setItem(RELOAD_FLAG, String(Date.now()));
+  } catch {
+    // sem sessionStorage: recarrega mesmo assim
+  }
+  window.location.reload();
+  return true;
+}
+
 interface PortalErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
@@ -27,6 +45,7 @@ export class PortalErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown): void {
     portalLoading.finishInitialization();
+    if (reloadIfStaleBuild((error as any)?.message || String(error))) return;
     console.error('RODOVAR Portal initialization error:', error);
     reportClientError(`Tela quebrou: ${(error as any)?.message || String(error)}`);
   }

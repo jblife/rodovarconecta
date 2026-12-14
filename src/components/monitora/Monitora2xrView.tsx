@@ -5,7 +5,8 @@ import {
   AlarmClock, AlertTriangle, Bell, CalendarClock, Check, ChevronRight, Construction, ExternalLink, FileWarning, Flame, HardHat, Loader2, MapPin, MessageCircle, Package, Phone, Radar, Search, Trash2, Truck, User, X,
 } from 'lucide-react';
 import type { Employee, MenuSection } from '../../types';
-import { apiMonitoramentoAction, getAuthHeaders } from '../../lib/serverApi';
+import { apiDownloadFreightAttachment, apiMonitoramentoAction, apiUploadFreightAttachment, getAuthHeaders } from '../../lib/serverApi';
+import { prepareMobileUploadFile } from '../../lib/mobileFileHelper';
 import { monStageLabel, monStageShort } from '../../lib/freightJourney';
 import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
 import { MonitoraBadges } from './MonitoraBadges';
@@ -46,6 +47,11 @@ interface Row {
   viagemProtocolo: string;
   documentosPendentes: string[];
   valorContratadoCentavos: number;
+  chegadaMonitoramentoIso?: string;
+  documentosViagem?: { id: string; category: string; fileName: string; em: string }[];
+  emissaoConcluida?: boolean;
+  chegadaMonitoramentoEm?: string;
+  chegadaExpedicaoEm?: string;
   monitora: FreightMonitora;
   alertas: MonitoraAlert[];
   historico: { em: string; por: string; texto: string }[];
@@ -124,11 +130,10 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
 
   const lista = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const prioRank = (r: Row) => (r.monitora.prioridade === 'URGENTE' ? 0 : r.monitora.prioridade === 'ALTA' ? 1 : 2);
     return (rows || [])
       .filter((r) => (!etapa || r.situacaoMonitoramento === etapa) && (!meus || r.responsavelId === currentUser.id) && (!soAlerta || r.alertas.length))
       .filter((r) => !t || [r.protocol, r.cliente, r.motorista, r.placa, r.origem, r.destino, r.viagemProtocolo].some((v) => String(v || '').toLowerCase().includes(t)))
-      .sort((a, b) => prioRank(a) - prioRank(b) || b.alertas.filter((x) => x.severity === 'alta').length - a.alertas.filter((x) => x.severity === 'alta').length || FILA_ETAPAS.indexOf(a.situacaoMonitoramento as any) - FILA_ETAPAS.indexOf(b.situacaoMonitoramento as any));
+      .sort((a, b) => String(b.chegadaMonitoramentoIso || '').localeCompare(String(a.chegadaMonitoramentoIso || '')));
   }, [rows, etapa, q, meus, soAlerta, currentUser.id]);
 
   const counts = useMemo(() => {
@@ -276,6 +281,8 @@ function QueueCard({ r, active, pulse, onClick }: { r: Row; active: boolean; pul
         </div>
         <div className="mt-0.5 text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
           <span className="font-bold text-emerald-300">{brl(r.valorContratadoCentavos)}</span>
+          {r.chegadaExpedicaoEm && <span title="Chegou na Expedição">📥 Expedição {r.chegadaExpedicaoEm}</span>}
+          {r.chegadaMonitoramentoEm && <span className="font-bold text-sky-300" title="Chegou no Monitoramento">🛰 Monitoramento {r.chegadaMonitoramentoEm}</span>}
           {(r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor) && (
             <span className="flex items-center gap-1"><HardHat className="w-3 h-3" />{r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor}</span>
           )}
@@ -366,7 +373,7 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
                 {aguardando && <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${ok ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950'}`}>{ok ? 'Contato OK para a coleta' : 'Falta o contato do cliente'}</span>}
               </div>
               <div className="mt-1 text-sm font-bold text-white truncate">{r.clienteContato || (ok ? r.cliente : 'Não informado no frete')}</div>
-              {tel && <div className="text-xs text-slate-400">{tel}</div>}
+              {tel && !digits(r.clienteContato || '').includes(digits(tel)) && <div className="text-xs text-slate-400">{tel}</div>}
               {tel && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <a href={`tel:${digits(tel)}`} className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-3.5 h-3.5" /> Ligar cliente</a>
@@ -377,13 +384,20 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
           );
         })()}
 
-        <div className="grid grid-cols-2 gap-2">
-          {r.motoristaTelefone && <a href={`tel:${digits(r.motoristaTelefone)}`} className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-4 h-4" /> Ligar</a>}
-          {r.motoristaTelefone && <a href={wa(r.motoristaTelefone)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-4 h-4" /> WhatsApp</a>}
+        <div className="rounded-2xl border border-sky-400/25 bg-sky-500/[0.06] p-3">
+          <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">Contato do motorista</div>
+          <div className="mt-1 text-sm font-bold text-white truncate">{r.motorista || 'Motorista não informado'}</div>
+          {r.motoristaTelefone && <div className="text-xs text-slate-400">{r.motoristaTelefone}</div>}
+          {r.motoristaTelefone && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <a href={`tel:${digits(r.motoristaTelefone)}`} className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-black hover:bg-white/10"><Phone className="w-3.5 h-3.5" /> Ligar motorista</a>
+              <a href={wa(r.motoristaTelefone)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black hover:bg-emerald-500/25"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp</a>
+            </div>
+          )}
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
-          <Info icon={User} label="Motorista">{r.motorista || '—'}{r.motoristaTelefone && <div className="text-xs text-slate-400">{r.motoristaTelefone}</div>}</Info>
+          <Info icon={User} label="Transportador">{r.transportador || '—'}</Info>
           <Info icon={Truck} label="Veículo">{[r.placa, r.placaCarreta].filter(Boolean).join(' + ') || '—'}<div className="text-xs text-slate-400">{[r.veiculoNecessario, r.transportador].filter(Boolean).join(' · ')}</div></Info>
           <Info icon={MapPin} label={`Coleta · ${brDay(r.dataColetaIso)} ${r.janelaColeta}`}>{r.origem}<div className="text-xs text-slate-400">{r.enderecoColeta}</div></Info>
           <Info icon={MapPin} label={`Entrega · ${brDay(r.entregaPrevistaIso)} ${r.janelaEntrega}`}>{r.destino}<div className="text-xs text-slate-400">{r.enderecoEntrega}</div></Info>
@@ -392,6 +406,8 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
         </div>
         {!!r.documentosPendentes.length && <div className="flex items-center gap-2 text-xs font-bold rounded-xl px-3 py-2 bg-violet-500/15 text-violet-300"><FileWarning className="w-4 h-4" /> Aguardando: {r.documentosPendentes.join(', ')}</div>}
         {r.orientacoes && <div className="text-xs text-slate-400 bg-white/[0.03] rounded-xl p-3 border border-white/5"><b className="text-slate-300">Orientações:</b> {r.orientacoes}</div>}
+
+        {r.emissaoConcluida && <DocsViagem r={r} onChanged={onChanged} />}
 
         <StageChanger key={`s-${r.id}-${r.situacaoMonitoramento}`} r={r} onChanged={onChanged} />
 
@@ -418,6 +434,53 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
   );
 }
 
+/** Documentos emitidos pela Emissão: baixar e confirmar que foram enviados ao motorista. */
+function DocsViagem({ r, onChanged }: { r: Row; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const enviado = r.monitora.docsEnviadosMotoristaEm;
+  const confirmar = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await req(`/api/monitora2xr/${r.id}/docs-enviados`, {});
+      onChanged();
+    } catch (e: any) {
+      setErr(e.message || 'Falha ao confirmar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const docs = r.documentosViagem || [];
+  return (
+    <div className={`rounded-2xl border p-3 space-y-2 ${enviado ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-violet-400/40 bg-violet-500/10'}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-black uppercase tracking-wider text-violet-200">Documentos da viagem (Emissão concluída)</div>
+        {enviado && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white">Enviado ao motorista</span>}
+      </div>
+      {docs.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {docs.map((d) => (
+            <button key={d.id} type="button" onClick={() => void apiDownloadFreightAttachment(r.id, d.id, d.fileName)} className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-white hover:bg-white/20">
+              ⬇ {d.category === 'MDFE' ? 'MDF-e' : d.category === 'CTE' ? 'CT-e' : 'CIOT'} · {d.fileName}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="text-[11px] text-slate-300">A Emissão registrou os números, mas não anexou os arquivos.</div>
+      )}
+      {enviado ? (
+        <div className="text-[11px] text-emerald-200">Enviado em {enviado} por {r.monitora.docsEnviadosMotoristaPor}.</div>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => void confirmar()} className="w-full py-2 rounded-xl bg-violet-500 text-white text-xs font-black hover:brightness-110 disabled:opacity-50">
+          {busy ? 'Salvando...' : 'Confirmar: documentos enviados ao motorista'}
+        </button>
+      )}
+      {err && <div className="text-[11px] font-bold text-red-300">{err}</div>}
+    </div>
+  );
+}
+
 /** Mudar a etapa do frete direto daqui (mesma regra do Fretes Ativos, com registro no histórico). */
 function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
   const idx = FILA_ETAPAS.indexOf(r.situacaoMonitoramento as any);
@@ -427,23 +490,38 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
   const [obs, setObs] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [endereco, setEndereco] = useState('');
+  const [nfs, setNfs] = useState('');
+  const [nfFiles, setNfFiles] = useState<File[]>([]);
+  const precisaEndereco = FILA_ETAPAS.indexOf(target as any) >= 3 && String(r.enderecoEntrega || '').trim().length < 10;
+  const vaiParaEmissao = target === 'AGUARDANDO_EMISSAO';
   const submit = async () => {
     if (!target || target === r.situacaoMonitoramento) return setMsg({ ok: false, text: 'Escolha uma etapa diferente da atual.' });
+    if (precisaEndereco && endereco.trim().length < 10) return setMsg({ ok: false, text: 'Informe o endereço detalhado de entrega (rua, número, bairro, cidade).' });
+    if (vaiParaEmissao && !nfFiles.length) return setMsg({ ok: false, text: 'Anexe a nota fiscal recebida do motorista (foto ou PDF) para a Emissão fazer os documentos.' });
     setBusy(true);
     setMsg(null);
     try {
+      for (const file of nfFiles) {
+        const prepared = await prepareMobileUploadFile(file, { maxBytes: 10 * 1024 * 1024 });
+        const up = await apiUploadFreightAttachment(r.id, { category: 'NOTA_FISCAL', fileName: prepared.fileName, label: `Nota fiscal — ${prepared.fileName}`, dataUrl: prepared.dataUrl, conferido: true });
+        if (!up.ok) throw new Error(up.error || `Não foi possível anexar ${file.name}.`);
+      }
       const res = await apiMonitoramentoAction(r.id, {
         action: 'AVANCAR_ETAPA',
         targetStage: target as any,
         ultimaLocalizacaoInformada: local.trim() || undefined,
+        enderecoEntrega: endereco.trim() || undefined,
+        notasFiscais: vaiParaEmissao ? nfs.trim() || undefined : undefined,
         observacoes: obs.trim() || undefined,
         baseRevision: Number(r.revision) || 0,
         idempotencyKey: `m2xr-${r.id}-${target}-${Date.now()}`,
       });
       if (!res.ok) throw new Error(res.error || 'Não foi possível mudar a etapa.');
-      setMsg({ ok: true, text: `Etapa alterada para "${monStageLabel(target)}".` });
+      setMsg({ ok: true, text: vaiParaEmissao ? 'Enviado para a Emissão de Documentos. A Emissão já foi avisada.' : `Etapa alterada para "${monStageLabel(target)}".` });
       setLocal('');
       setObs('');
+      setNfFiles([]);
       onChanged();
     } catch (e: any) {
       setMsg({ ok: false, text: e.message });
@@ -477,6 +555,20 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
           </button>
         ))}
       </div>
+      {precisaEndereco && (
+        <input value={endereco} onChange={(e) => setEndereco(e.target.value)} maxLength={240} placeholder="Endereço detalhado de entrega (obrigatório para seguir)" className="w-full rounded-xl bg-amber-500/10 border border-amber-400/40 px-3 py-2 text-base sm:text-xs text-white placeholder:text-amber-200/70 outline-none focus:border-[#FFD400]/60" />
+      )}
+      {vaiParaEmissao && (
+        <div className="rounded-xl border border-violet-400/40 bg-violet-500/10 p-2.5 space-y-2">
+          <div className="text-[10px] font-black uppercase tracking-wider text-violet-200">Nota fiscal para a Emissão (obrigatório)</div>
+          <label className="flex items-center justify-center gap-1.5 w-full rounded-lg border border-dashed border-violet-300/60 px-2 py-2 text-xs font-black text-white cursor-pointer hover:bg-white/5">
+            📎 {nfFiles.length ? `${nfFiles.length} arquivo(s) — trocar` : 'Anexar nota fiscal (foto ou PDF)'}
+            <input type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(e) => { setNfFiles(Array.from(e.target.files || []).slice(0, 10)); e.target.value = ''; }} />
+          </label>
+          {nfFiles.length > 0 && <div className="text-[11px] text-violet-100">{nfFiles.map((f) => f.name).join(', ')}</div>}
+          <input value={nfs} onChange={(e) => setNfs(e.target.value)} maxLength={300} placeholder="Números das notas (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+        </div>
+      )}
       <input value={local} onChange={(e) => setLocal(e.target.value)} maxLength={200} placeholder="Localização informada (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
       <input value={obs} onChange={(e) => setObs(e.target.value)} maxLength={400} placeholder="Observação (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
       <button type="button" disabled={busy || target === r.situacaoMonitoramento} onClick={() => void submit()} className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black hover:brightness-95 disabled:opacity-50">

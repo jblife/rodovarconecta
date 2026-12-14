@@ -780,6 +780,8 @@ export type FreightAttachmentCategory =
   | 'COMERCIAL'
   | 'CTE'
   | 'MDFE'
+  | 'CIOT'
+  | 'NOTA_FISCAL'
   | 'RPA'
   | 'COMPROVANTE_VIDEOCHAMADA'
   | 'COMPROVANTE_ENTREGA'
@@ -831,6 +833,8 @@ export interface UnifiedFreightOccurrence {
   title: string;
   description: string;
   resolved: boolean;
+  /** Como foi encerrada: resolvida de fato, ou sem solução possível (ex.: frete já entregue). */
+  resolutionType?: 'RESOLVIDA' | 'SEM_SOLUCAO';
   resolvedById?: string;
   resolvedByName?: string;
   resolvedAtFormatted?: string;
@@ -1559,6 +1563,11 @@ export interface UnifiedFreightRecord {
   videochamadaDispensa?: VideochamadaStageDispensation;
   videochamadaDispensasHistorico?: VideochamadaStageDispensation[];
   liberadoMonitoramentoEm?: string;
+  /** Mesmo momento em ISO, para ordenar a fila do Monitoramento pela chegada. */
+  liberadoMonitoramentoIso?: string;
+  /** Quando o frete chegou na Expedição (enviado pelo Comercial ou devolvido). */
+  chegadaExpedicaoEm?: string;
+  chegadaExpedicaoIso?: string;
   liberadoMonitoramentoPorId?: string;
   liberadoMonitoramentoPorNome?: string;
   // Situações separadas por setor

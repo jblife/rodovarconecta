@@ -76,6 +76,8 @@ const CATEGORY_LABELS: Record<FreightAttachmentCategory, string> = {
   COMERCIAL: 'Documento comercial',
   CTE: 'CT-e',
   MDFE: 'MDF-e',
+  CIOT: 'CIOT',
+  NOTA_FISCAL: 'Nota fiscal da carga',
   RPA: 'RPA',
   ORDEM_CARREGAMENTO: 'Ordem de Coleta Assinada',
   COMPROVANTE_VIDEOCHAMADA: 'Comprovação da Videochamada',

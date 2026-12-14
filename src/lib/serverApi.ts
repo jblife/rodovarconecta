@@ -1405,7 +1405,8 @@ export async function apiRegisterFreightOccurrence(
 
 export async function apiResolveFreightOccurrence(
   freightId: string,
-  occId: string
+  occId: string,
+  options?: { semSolucao?: boolean; nota?: string }
 ): Promise<{
   ok: boolean;
   status: number;
@@ -1420,7 +1421,8 @@ export async function apiResolveFreightOccurrence(
     {
       method: 'POST',
       credentials: 'include',
-      headers: getAuthHeaders(),
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semSolucao: options?.semSolucao === true, nota: options?.nota }),
     }
   );
   const data = await safeParseJson(res);

@@ -751,6 +751,31 @@ export function registerLogisticsCenterRoutes(app: Express, ctx: FreightRouteCon
     res.status(201).json({ ok: true, transferencia: t });
   });
 
+  // Volume marcado como FALTA na conferência que apareceu depois: entra no galpão de destino da transferência
+  app.post('/api/centro-logistico/volumes/:id/chegada-tardia', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
+    const u = req.sessionUser as Employee;
+    const v = findVolume(req, res);
+    if (!v) return;
+    const t = v.transferenciaId ? S.transferencias.find((x) => x.id === v.transferenciaId) : undefined;
+    if (v.status !== 'FALTA' || !t) {
+      res.status(409).json({ error: 'Este volume não está marcado como falta em uma transferência.' });
+      return;
+    }
+    const sp = formatSaoPauloDateTime();
+    const occ = occupancy(t.destino);
+    v.unidade = t.destino;
+    v.entradaEmIso = sp.iso;
+    v.entradaEmFormatado = sp.formatted;
+    v.endereco = suggestAddress(t.destino, v.destino, occ);
+    v.status = 'ARMAZENADO';
+    v.eventos.push(ev(u, 'TRANSFERENCIA_CHEGADA', `Chegou depois em ${lcUnit(t.destino).nome} (estava como falta na ${t.codigo}). Endereço ${v.endereco}.`));
+    t.faltas = t.faltas.filter((id) => id !== v.id);
+    if (!t.faltas.length && !t.avariados.length) t.status = 'RECEBIDA';
+    save();
+    notify(t.origem, u, `${t.codigo}: volume localizado`, `${v.codigo} (${v.cliente}) chegou depois em ${lcUnit(t.destino).nome} e foi guardado em ${v.endereco}.`, `${t.id}:tardia:${v.id}`, []);
+    res.json({ ok: true, row: view(v), transferencia: t });
+  });
+
   app.post('/api/centro-logistico/transferencias/:id/receber', requireApprovedSession, guard, opGuard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const t = S.transferencias.find((x) => x.id === req.params.id);

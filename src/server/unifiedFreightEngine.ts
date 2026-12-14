@@ -64,6 +64,7 @@ import type {
 } from '../types/index.ts';
 import {
   canOperateMonitoring,
+  canOperateEmission,
   canAccessComercialFreights,
   canAccessExpedicaoFreights,
   canAccessFinanceiroFreights,
@@ -1798,7 +1799,7 @@ export function pushFreightNotification(params: {
   title: string;
   subtitle: string;
   dotColor?: 'red' | 'yellow' | 'blue';
-  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro' | 'emissao_documentos' | 'centro_logistico';
+  targetSection: 'fretes_comercial' | 'fretes_expedicao' | 'fretes_ativos' | 'financeiro' | 'emissao_documentos' | 'centro_logistico' | 'monitora_2xr';
   targetId: string;
   dedupeKey?: string;
 }): void {
@@ -2878,6 +2879,8 @@ export function canUserAccessFreightRecord(
   const hasMonitoramento = canAccessMonitoramentoFreights(user);
   const hasTeam = canViewFreightTeam(user);
   if (user.accessProfile === 'FINANCEIRO') return true;
+  // Emissão de Documentos: vê e anexa documentos dos fretes que estão (ou passaram) pela fila dela
+  if (freight.emissaoDocumentos && canOperateEmission(user)) return true;
 
   if (!hasComercial && !hasExpedicao && !hasMonitoramento) return false;
 

@@ -2,7 +2,7 @@ import './lib/cryptoPolyfill';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { appQueryClient } from './lib/freightQueryCache';
 import { GlobalLoading } from './components/GlobalLoading';
-import { PortalErrorBoundary } from './components/PortalErrorBoundary';
+import { PortalErrorBoundary, reloadIfStaleBuild } from './components/PortalErrorBoundary';
 import { createRoot } from 'react-dom/client';
 import { lazy, Suspense } from 'react';
 import App from './App.tsx';
@@ -16,6 +16,11 @@ import { getAuthHeaders, setAuthTokens } from './lib/serverApi';
 // Modo offline (cache das consultas + fila das ações) e envio dos erros de tela para a Auditoria
 installOfflineMode(() => getAuthHeaders(), (csrf) => setAuthTokens(csrf));
 installClientErrorReporter(() => { const h = getAuthHeaders(); delete h['Content-Type']; return h; });
+window.addEventListener('vite:preloadError', (event: any) => {
+  if (reloadIfStaleBuild(String(event?.payload?.message || 'Failed to fetch dynamically imported module'))) {
+    event.preventDefault();
+  }
+});
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD && window.isSecureContext) {

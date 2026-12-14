@@ -1701,11 +1701,11 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
     }
   };
 
-  const handleResolveOccurrence = async (occId: string) => {
+  const handleResolveOccurrence = async (occId: string, options?: { semSolucao?: boolean }) => {
     if (!selectedFreight) return;
     setOccBusy(true);
     try {
-      const res = await apiResolveFreightOccurrence(selectedFreight.id, occId);
+      const res = await apiResolveFreightOccurrence(selectedFreight.id, occId, options);
       if (!res.ok || !res.freight) {
         reportError(sanitizeApiErrorMessage(res.error, 'Erro ao resolver ocorrência.'));
         return;
@@ -1715,7 +1715,10 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
         ocorrencias: res.ocorrencias,
         historico: res.historico,
       });
-      showToast('Ocorrência marcada como resolvida.', { type: 'success', title: 'Concluído' });
+      showToast(
+        options?.semSolucao ? 'Ocorrência marcada como sem solução.' : 'Ocorrência marcada como resolvida.',
+        { type: 'success', title: 'Concluído' }
+      );
     } catch (err) {
       reportError(sanitizeApiErrorMessage(err, 'Erro ao resolver ocorrência.'));
     } finally {
@@ -3564,7 +3567,11 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                                   {occ.severity}
                                 </span>
                                 <span className="text-[10px] font-bold text-gray-500">
-                                  {occ.resolved ? 'RESOLVIDA' : 'ABERTA'}
+                                  {occ.resolved
+                                    ? occ.resolutionType === 'SEM_SOLUCAO'
+                                      ? 'SEM SOLUÇÃO'
+                                      : 'RESOLVIDA'
+                                    : 'ABERTA'}
                                 </span>
                               </div>
                               <p className="font-extrabold text-[#15191D] mt-1 break-words">{occ.title}</p>
@@ -3597,14 +3604,24 @@ export const FretesAtivosView: React.FC<FretesAtivosViewProps> = ({
                               </p>
                             </div>
                             {!occ.resolved && (
-                              <button
-                                type="button"
-                                disabled={occBusy}
-                                onClick={() => void handleResolveOccurrence(occ.id)}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer shrink-0"
-                              >
-                                Resolver
-                              </button>
+                              <div className="flex flex-col gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={occBusy}
+                                  onClick={() => void handleResolveOccurrence(occ.id)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                                >
+                                  Resolver
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={occBusy}
+                                  onClick={() => void handleResolveOccurrence(occ.id, { semSolucao: true })}
+                                  className="bg-gray-500 hover:bg-gray-600 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer"
+                                >
+                                  Sem solução
+                                </button>
+                              </div>
                             )}
                           </div>
                         </div>

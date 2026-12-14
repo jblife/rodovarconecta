@@ -235,6 +235,8 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
       janelaEntregaFim: String(body.janelaEntregaFim ?? '18:00').trim().slice(0, 5),
       comercialResponsavelId: user.id,
       comercialResponsavelNome: user.name,
+      chegadaExpedicaoEm: confirmAndSendToExpedicao ? sp.formatted : undefined,
+      chegadaExpedicaoIso: confirmAndSendToExpedicao ? sp.iso : undefined,
       expedicaoResponsavelId: confirmAndSendToExpedicao && assignedExpUser ? assignedExpUser.id : null,
       expedicaoResponsavelNome:
         confirmAndSendToExpedicao && assignedExpUser ? assignedExpUser.name : null,
@@ -802,6 +804,8 @@ export function registerFreightCommercialRoutes(app: Express, ctx: FreightRouteC
         }
 
         freight.situacaoComercial = 'AGUARDANDO_EXPEDICAO';
+        freight.chegadaExpedicaoEm = sp.formatted;
+        freight.chegadaExpedicaoIso = sp.iso;
         freight.devolvidoParaCorrecao = false;
         freight.motivoDevolucao = undefined;
 

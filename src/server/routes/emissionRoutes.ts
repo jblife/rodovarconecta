@@ -18,7 +18,8 @@ import {
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
 import { applyMerchandiseCheck } from '../merchandiseCheck.ts';
 
-function emissionRow(f: UnifiedFreightRecord) {
+type NfAnexo = { id: string; fileName: string; em: string; por: string };
+function emissionRow(f: UnifiedFreightRecord, nfAnexos: NfAnexo[] = []) {
   const e = f.emissaoDocumentos!;
   return {
     id: f.id,
@@ -51,11 +52,17 @@ function emissionRow(f: UnifiedFreightRecord) {
     propostaValorMercadoriaCentavos: f.propostaValorMercadoriaCentavos || 0,
     valorNotaFiscalCentavos: f.valorNotaFiscalCentavos || 0,
     divergenciaMercadoria: f.divergenciaMercadoria || null,
+    notasFiscaisAnexos: nfAnexos,
   };
 }
 
 export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): void {
   const { requireApprovedSession, freightsIndex, getOrCreateSubDoc, appendHistoryEntry, persistFreightAndSubDoc, pushFreightNotification, getAllServerUsers } = ctx;
+  const nfOf = (f: UnifiedFreightRecord): NfAnexo[] =>
+    (getOrCreateSubDoc(f.id).anexos || [])
+      .filter((a) => a.category === 'NOTA_FISCAL')
+      .map((a) => ({ id: a.id, fileName: a.fileName, em: a.uploadedAtFormatted, por: a.uploadedByName }));
+  const rowOf = (f: UnifiedFreightRecord) => emissionRow(f, nfOf(f));
 
   // Fila: pendentes (mais antigo primeiro) e concluídos nas últimas 48 h
   app.get('/api/emissao/fila', requireApprovedSession, (req: AuthenticatedRequest, res) => {
@@ -74,7 +81,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
           Date.parse(f.emissaoDocumentos!.concluidaEmIso) >= cutoff ||
           needsBaixa(f.emissaoDocumentos, f.situacaoMonitoramento)
       )
-      .map(emissionRow)
+      .map(rowOf)
       .sort(
         (a, b) =>
           (a.pendentes.length ? 0 : a.baixaPendente ? 1 : 2) - (b.pendentes.length ? 0 : b.baixaPendente ? 1 : 2) ||
@@ -97,7 +104,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
       return;
     }
     if (e.baixa) {
-      res.json({ ok: true, row: emissionRow(freight) });
+      res.json({ ok: true, row: rowOf(freight) });
       return;
     }
     if (!isEmissionComplete(e)) {
@@ -134,7 +141,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
     if (freight.monitoramentoResponsavelId && ativos.has(freight.monitoramentoResponsavelId)) pushFreightNotification({ recipientId: freight.monitoramentoResponsavelId, title: baixaTitle, subtitle: baixaSub, targetSection: 'fretes_ativos', targetId: freight.id, dedupeKey: `baixa:${freight.id}:mon` });
     if (freight.comercialResponsavelId && ativos.has(freight.comercialResponsavelId)) pushFreightNotification({ recipientId: freight.comercialResponsavelId, title: baixaTitle, subtitle: baixaSub, targetSection: 'fretes_comercial', targetId: freight.id, dedupeKey: `baixa:${freight.id}:com` });
     for (const u of getAllServerUsers()) if (u.active && u.approvalStatus === 'APROVADO' && String(u.accessProfile || '').toUpperCase() === 'FINANCEIRO') pushFreightNotification({ recipientId: u.id, title: baixaTitle, subtitle: baixaSub, targetSection: 'financeiro', targetId: freight.id, dedupeKey: `baixa:${freight.id}:fin:${u.id}` });
-    res.json({ ok: true, row: emissionRow(freight) });
+    res.json({ ok: true, row: rowOf(freight) });
   });
 
   // Assumir o frete (fica com o nome de quem está emitindo)
@@ -147,6 +154,11 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
     const freight = freightsIndex.get(String(req.params.id)) as UnifiedFreightRecord | undefined;
     if (!freight?.emissaoDocumentos) {
       res.status(404).json({ error: 'Frete não está na fila da Emissão.' });
+      return;
+    }
+    const dono = freight.emissaoDocumentos.responsavelId;
+    if (dono && dono !== user.id && user.accessLevel !== 'ADMINISTRADOR' && emissionPendingDocs(freight.emissaoDocumentos).length > 0) {
+      res.status(409).json({ error: `Em tratamento por ${freight.emissaoDocumentos.responsavelNome || 'outra pessoa'}. Só ela pode emitir os documentos deste frete.`, code: 'EMISSION_LOCKED' });
       return;
     }
     const sp = formatSaoPauloDateTime();
@@ -164,7 +176,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
       summary: `${user.name} assumiu a emissão dos documentos do frete ${freight.protocol}.`,
     });
     persistFreightAndSubDoc(freight, sub);
-    res.json({ ok: true, row: emissionRow(freight) });
+    res.json({ ok: true, row: rowOf(freight) });
   });
 
   /** Fecha a alteração de um documento: conclusão da emissão, histórico, gravação e aviso ao Monitoramento. */
@@ -202,9 +214,9 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         pushFreightNotification({
           recipientId: id,
           title: `Documentos emitidos — liberar viagem ${f.protocol}`,
-          subtitle: `CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'} • CIOT ${em.docs.CIOT.numero || '(dispensado)'}. Avance para "Em transporte".`,
+          subtitle: `CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'} • CIOT ${em.docs.CIOT.numero || '(dispensado)'}. Baixe os documentos no MONITORA 2XR, envie ao motorista e avance para "Em transporte".`,
           dotColor: 'blue',
-          targetSection: 'fretes_ativos',
+          targetSection: 'monitora_2xr',
           targetId: f.id,
           dedupeKey: `emissao-ok:${f.id}:${em.concluidaEmIso}`,
         });
@@ -227,6 +239,10 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
     }
     if (freight.situacaoOperacional === 'CANCELADO' || freight.situacaoOperacional === 'CONCLUIDO') {
       res.status(409).json({ error: 'Frete encerrado: documentos não podem mais ser alterados aqui.' });
+      return;
+    }
+    if (e.responsavelId && e.responsavelId !== user.id && user.accessLevel !== 'ADMINISTRADOR') {
+      res.status(409).json({ error: `Em tratamento por ${e.responsavelNome || 'outra pessoa'}. Só ela pode alterar os documentos deste frete.`, code: 'EMISSION_LOCKED' });
       return;
     }
     const doc = String(req.body?.doc || '') as EmissionDocType;
@@ -317,6 +333,6 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         aplicadoEm.push(sib.protocol);
       }
     }
-    res.json({ ok: true, row: emissionRow(freight), mdfeAplicadoEm: aplicadoEm });
+    res.json({ ok: true, row: rowOf(freight), mdfeAplicadoEm: aplicadoEm });
   });
 }

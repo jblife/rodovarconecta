@@ -84,6 +84,14 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
     return () => window.clearTimeout(t);
   }, [q]);
 
+  const chegadaTardia = async (id: string, codigo: string) => {
+    try {
+      const r = await lcReq<{ row: { endereco: string } }>(`/api/centro-logistico/volumes/${id}/chegada-tardia`, {});
+      done(`${codigo} recebido e guardado em ${r.row.endereco}.`);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Falha ao registrar a chegada.');
+    }
+  };
   const done = (msg: string) => {
     setModal('');
     setReceber(null);
@@ -478,6 +486,16 @@ export function CentroLogisticoView({ currentUser }: { currentUser: Employee }) 
                       <button key={v.id} type="button" onClick={() => setVolumeId(v.id)} className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${t.faltas.includes(v.id) ? 'bg-red-50 border-red-200 text-red-700' : t.avariados.includes(v.id) ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>{v.codigo} · {v.cliente}</button>
                     ))}
                   </div>
+                  {canOperate && t.destino === unit && t.faltas.length > 0 && (
+                    <div className="mt-2 rounded-xl border border-red-200 bg-red-50 p-2 space-y-1.5">
+                      <p className="text-[11px] font-bold text-red-800">Volume marcado como falta. Se ele chegou depois, registre aqui para guardar em {lcUnit(t.destino).nome}:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {t.volumes.filter((v) => t.faltas.includes(v.id)).map((v) => (
+                          <button key={v.id} type="button" onClick={() => void chegadaTardia(v.id, v.codigo)} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-black inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> {v.codigo} chegou — guardar</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {(t.fotosSaida.length > 0 || t.fotosChegada.length > 0) && <div className="flex flex-wrap gap-1.5 mt-2">{[...t.fotosSaida, ...t.fotosChegada].map((f) => <LcPhoto key={f} id={f} className="w-14 h-14" />)}</div>}
                 </article>
               );
