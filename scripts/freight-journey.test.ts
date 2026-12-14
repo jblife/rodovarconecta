@@ -21,7 +21,7 @@ test('Linha do tempo: onde está, próximo passo e quem cuida', () => {
   const docs = freightJourney({ situacaoMonitoramento: 'AGUARDANDO_EMISSAO', emissaoDocumentos: { responsavelNome: 'Emília' } });
   assert.equal(docs.atual, 3);
   assert.equal(docs.quem, 'Emília');
-  const pronto = freightJourney({ situacaoMonitoramento: 'AGUARDANDO_EMISSAO', monitoramentoResponsavelNome: 'Jairo', emissaoDocumentos: { responsavelNome: 'Emília', docs: { CTE: { status: 'EMITIDO', numero: '1' }, MDFE: { status: 'EMITIDO', numero: '2' }, CIOT: { status: 'DISPENSADO', motivo: 'Frota própria' } } } as any });
+  const pronto = freightJourney({ situacaoMonitoramento: 'AGUARDANDO_EMISSAO', monitoramentoResponsavelNome: 'Jairo', emissaoDocumentos: { responsavelNome: 'Emília', docs: { CTE: { status: 'EMITIDO', numero: '1' }, MDFE: { status: 'EMITIDO', numero: '2' }, CIOT: { status: 'DISPENSADO', motivo: 'Frota própria' }, RPA: { status: 'DISPENSADO', motivo: 'Frota própria' } } } as any });
   assert.equal(pronto.quem, 'Jairo');
   assert.match(pronto.proximo, /Em viagem/);
   const fin = freightJourney({ situacaoMonitoramento: 'FINALIZADO', situacaoFinanceira: 'ADIANTAMENTO_PAGO' });

@@ -146,7 +146,7 @@ test('tempo real: avisos vão só para a pessoa certa e mudanças em rajada vira
 test('fluxo entre setores conta a Emissão de Documentos', async () => {
   const { computeSectorFlow } = await import('../src/server/routes/sectorFlowRoutes');
   const emitted = { status: 'EMITIDO' };
-  const fullEmission: any = { docs: { CTE: emitted, MDFE: emitted, CIOT: emitted } };
+  const fullEmission: any = { docs: { CTE: emitted, MDFE: emitted, CIOT: emitted, RPA: emitted } };
   const fr = (situacaoOperacional: string, situacaoMonitoramento: string, emissaoDocumentos?: any): any => ({ situacaoOperacional, situacaoMonitoramento, emissaoDocumentos });
   const s = computeSectorFlow(
     [

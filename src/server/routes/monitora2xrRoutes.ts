@@ -123,7 +123,7 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
       documentosPendentes: f.situacaoMonitoramento === 'AGUARDANDO_EMISSAO' ? emissionPendingDocs(f.emissaoDocumentos) : [],
       valorContratadoCentavos: Number(f.valorContratadoCentavos || 0),
       documentosViagem: (sub.anexos || [])
-        .filter((a) => a.category === 'CTE' || a.category === 'MDFE' || a.category === 'CIOT')
+        .filter((a) => a.category === 'CTE' || a.category === 'MDFE' || a.category === 'CIOT' || a.category === 'RPA')
         .map((a) => ({ id: a.id, category: a.category, fileName: a.fileName, em: a.uploadedAtFormatted })),
       emissaoConcluida: Boolean(f.emissaoDocumentos?.concluidaEmIso),
       chegadaMonitoramentoIso: chegadaMonitoramentoIso(f),

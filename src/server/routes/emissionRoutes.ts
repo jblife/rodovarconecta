@@ -17,6 +17,7 @@ import {
 } from '../../lib/documentEmission.ts';
 import { formatSaoPauloDateTime } from '../saoPauloTime.ts';
 import { applyMerchandiseCheck } from '../merchandiseCheck.ts';
+import { lerDocumentoFiscal, type FiscalDocCampos } from '../fiscalDocumentReader.ts';
 
 type NfAnexo = { id: string; fileName: string; em: string; por: string };
 function emissionRow(f: UnifiedFreightRecord, nfAnexos: NfAnexo[] = []) {
@@ -54,6 +55,51 @@ function emissionRow(f: UnifiedFreightRecord, nfAnexos: NfAnexo[] = []) {
     divergenciaMercadoria: f.divergenciaMercadoria || null,
     notasFiscaisAnexos: nfAnexos,
   };
+}
+
+type Conferencia = { item: string; lido: string; esperado: string; ok: boolean | null };
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const reais = (c?: number) => (c ? (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '');
+
+/** Confere o que foi lido no documento com o que o sistema tem do frete. ok=null: só informativo. */
+function conferirComFrete(doc: EmissionDocType, c: FiscalDocCampos, f: UnifiedFreightRecord): Conferencia[] {
+  const out: Conferencia[] = [];
+  const placaFrete = String(f.placaVeiculo || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  if (c.placa) {
+    const placasFrete = [placaFrete, String(f.placaCarreta || '').replace(/[^A-Z0-9]/gi, '').toUpperCase()].filter(Boolean);
+    out.push({ item: 'Placa', lido: c.placa, esperado: placaFrete || '(sem placa no frete)', ok: placasFrete.length ? placasFrete.includes(c.placa.toUpperCase()) : null });
+  }
+  const cpfFrete = String(f.motoristaCpf || '').replace(/\D/g, '');
+  if (c.motoristaCpf && cpfFrete) {
+    out.push({ item: 'CPF do motorista', lido: c.motoristaCpf, esperado: f.motoristaCpf || '', ok: c.motoristaCpf.replace(/\D/g, '') === cpfFrete });
+  } else if (c.motoristaNome) {
+    const a = semAcento(c.motoristaNome);
+    const b = semAcento(f.motoristaNome || '');
+    out.push({ item: 'Motorista', lido: c.motoristaNome, esperado: f.motoristaNome || '(sem motorista no frete)', ok: b ? a === b || a.includes(b) || b.includes(a) : null });
+  }
+  const cteNum = f.emissaoDocumentos?.docs.CTE.status === 'EMITIDO' ? String(Number(f.emissaoDocumentos.docs.CTE.numero)) : '';
+  if (doc !== 'CTE' && c.ctes?.length) {
+    out.push({ item: 'CT-e vinculado', lido: c.ctes.join(', '), esperado: cteNum || '(CT-e ainda não registrado)', ok: cteNum ? c.ctes.includes(cteNum) : null });
+  }
+  if (doc === 'CTE') {
+    const nfsFrete = (String(f.emissaoDocumentos?.notasFiscais || '').match(/\d{3,9}/g) || []).map((n) => String(Number(n)));
+    if (c.notasFiscais?.length || nfsFrete.length) {
+      const faltam = nfsFrete.filter((n) => !(c.notasFiscais || []).includes(n));
+      out.push({ item: 'Notas fiscais', lido: (c.notasFiscais || []).join(', ') || '(nenhuma)', esperado: nfsFrete.join(', ') || '(Monitoramento não informou os números)', ok: nfsFrete.length ? faltam.length === 0 : null });
+    }
+    if (c.tomador) out.push({ item: 'Tomador', lido: c.tomador, esperado: f.clienteNomeFantasia || f.cliente || '', ok: null });
+    if (c.origem || c.destino) out.push({ item: 'Rota', lido: [c.origem, c.destino].filter(Boolean).join(' → '), esperado: [f.origemCidadeUf, f.destinoCidadeUf].filter(Boolean).join(' → '), ok: null });
+  }
+  if ((doc === 'RPA' || doc === 'CIOT') && c.valorFreteCentavos) {
+    const contratado = Number(f.valorContratadoCentavos || 0);
+    // Viagem consolidada: o RPA/CIOT cobre a viagem inteira, não dá para comparar com um frete só
+    out.push({ item: 'Valor do frete (motorista)', lido: reais(c.valorFreteCentavos), esperado: contratado ? reais(contratado) + (f.viagemId ? ' (só este frete)' : '') : '(sem valor no frete)', ok: contratado && !f.viagemId ? contratado === c.valorFreteCentavos : null });
+  }
+  if (doc === 'RPA' && (c.adiantamentoCentavos || c.saldoCentavos)) {
+    out.push({ item: 'Adiantamento / saldo', lido: `${reais(c.adiantamentoCentavos) || '—'} / ${reais(c.saldoCentavos) || '—'}`, esperado: f.condicoesPagamento || '', ok: null });
+  }
+  if (doc === 'CTE' && c.valorFreteCentavos) out.push({ item: 'Valor do serviço (CT-e)', lido: reais(c.valorFreteCentavos), esperado: f.valorCobradoClienteCentavos ? reais(Number(f.valorCobradoClienteCentavos)) : '', ok: null });
+  return out;
 }
 
 export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): void {
@@ -214,7 +260,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         pushFreightNotification({
           recipientId: id,
           title: `Documentos emitidos — liberar viagem ${f.protocol}`,
-          subtitle: `CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'} • CIOT ${em.docs.CIOT.numero || '(dispensado)'}. Baixe os documentos no MONITORA 2XR, envie ao motorista e avance para "Em transporte".`,
+          subtitle: `CT-e ${em.docs.CTE.numero || '(dispensado)'} • MDF-e ${em.docs.MDFE.numero || '(dispensado)'} • CIOT ${em.docs.CIOT.numero || '(dispensado)'} • RPA ${em.docs.RPA?.status === 'EMITIDO' ? (em.docs.RPA.origem === 'SISTEMA' ? 'do sistema' : `nº ${em.docs.RPA.numero}`) : '(dispensado)'}. Baixe os documentos no MONITORA 2XR, envie ao motorista e avance para "Em transporte".`,
           dotColor: 'blue',
           targetSection: 'monitora_2xr',
           targetId: f.id,
@@ -223,6 +269,29 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
       }
     }
   };
+
+  // Leitura automática do arquivo anexado: número, série, chave (e valor da carga no CT-e).
+  // Só lê e devolve os dados: quem confirma a emissão continua sendo a pessoa da Emissão.
+  app.post('/api/emissao/:id/ler-documento', requireApprovedSession, async (req: AuthenticatedRequest, res) => {
+    const user = req.sessionUser as Employee;
+    if (!canOperateEmission(user)) {
+      res.status(403).json({ error: 'Sem permissão para a Emissão de Documentos.' });
+      return;
+    }
+    const freight = freightsIndex.get(String(req.params.id)) as UnifiedFreightRecord | undefined;
+    if (!freight?.emissaoDocumentos) {
+      res.status(404).json({ error: 'Frete não está na fila da Emissão.' });
+      return;
+    }
+    const doc = String(req.body?.doc || '') as EmissionDocType;
+    const dataUrl = String(req.body?.dataUrl || '');
+    if (!EMISSION_DOC_TYPES.includes(doc) || !dataUrl) {
+      res.status(400).json({ error: 'Documento ou arquivo inválido.' });
+      return;
+    }
+    const leitura = await lerDocumentoFiscal(doc, String(req.body?.fileName || ''), dataUrl);
+    res.json({ ...leitura, conferencia: leitura.ok ? conferirComFrete(doc, leitura.campos, freight) : [] });
+  });
 
   // Emitir, dispensar ou reabrir um documento
   app.post('/api/emissao/:id/documento', requireApprovedSession, (req: AuthenticatedRequest, res) => {
@@ -268,6 +337,7 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         numero,
         serie: serie || undefined,
         chave: chave || undefined,
+        origem: doc === 'RPA' ? (req.body?.origem === 'SISTEMA' ? 'SISTEMA' : 'ARQUIVO') : undefined,
         emitidoEmIso: sp.iso,
         emitidoEmFormatado: sp.formatted,
         emitidoPorId: user.id,

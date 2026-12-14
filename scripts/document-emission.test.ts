@@ -7,12 +7,20 @@ import { boardStatus } from '../src/lib/tvBoardStatus';
 const u = (over: any) => ({ id: 'x', name: 'x', email: '', avatar: '', active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', ...over });
 const base = { iso: '2026-12-01T13:00:00.000Z', formatted: '01/12/2026 10:00', byId: 'm1', byName: 'Monitor' };
 
-test('Emissão: terceiro exige CT-e, MDF-e e CIOT; frota própria dispensa o CIOT', () => {
+test('Emissão: terceiro exige CT-e, MDF-e, CIOT e RPA; frota própria dispensa CIOT e RPA', () => {
   const terceiro = newEmissionRecord({ ...base, modalidade: 'TRANSPORTADOR_TERCEIRIZADO' });
-  assert.deepEqual(emissionPendingDocs(terceiro), ['CTE', 'MDFE', 'CIOT']);
+  assert.deepEqual(emissionPendingDocs(terceiro), ['CTE', 'MDFE', 'CIOT', 'RPA']);
   const propria = newEmissionRecord({ ...base, modalidade: 'FROTA_PROPRIA' });
   assert.deepEqual(emissionPendingDocs(propria), ['CTE', 'MDFE']);
   assert.equal(propria.docs.CIOT.status, 'DISPENSADO');
+  assert.equal(propria.docs.RPA?.status, 'DISPENSADO');
+  // Emissão concluída antes do RPA entrar: não volta a ficar pendente
+  const antiga: any = { ...terceiro, concluidaEmIso: '2026-12-04T03:26:03.728Z', docs: { CTE: { status: 'EMITIDO', numero: '1' }, MDFE: { status: 'EMITIDO', numero: '2' }, CIOT: { status: 'EMITIDO', numero: '123456789012' } } };
+  assert.deepEqual(emissionPendingDocs(antiga), []);
+  // Em andamento sem RPA: o RPA fica pendente
+  assert.deepEqual(emissionPendingDocs({ ...antiga, concluidaEmIso: undefined }), ['RPA']);
+  assert.equal(validateEmissionInput('RPA', { numero: '1919' }), null);
+  assert.equal(validateEmissionInput('RPA', { numero: 'SISTEMA' }), null);
   assert.equal(ciotRequired('MOTORISTA_AUTONOMO'), true);
   assert.equal(isEmissionComplete(null), false);
   propria.docs.CTE = { status: 'EMITIDO', numero: '123' };

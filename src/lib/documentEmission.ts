@@ -2,13 +2,22 @@
 // O Monitoramento só libera a viagem ("Em transporte") quando todos estão emitidos ou dispensados.
 import type { EmissionDocRecord, EmissionDocType, FreightDocumentEmission, FreightExecutionModality } from '../types/index.ts';
 
-export const EMISSION_DOC_TYPES: readonly EmissionDocType[] = ['CTE', 'MDFE', 'CIOT'];
+export const EMISSION_DOC_TYPES: readonly EmissionDocType[] = ['CTE', 'MDFE', 'CIOT', 'RPA'];
 
 export const EMISSION_DOC_LABEL: Record<EmissionDocType, string> = {
   CTE: 'CT-e',
   MDFE: 'MDF-e (Manifesto)',
   CIOT: 'CIOT',
+  RPA: 'RPA (recibo do motorista)',
 };
+
+/** Registro de um documento. Emissões concluídas antes do RPA entrar na Emissão não pedem RPA. */
+export function emissionDoc(e: FreightDocumentEmission, d: EmissionDocType): EmissionDocRecord {
+  const r = e.docs?.[d];
+  if (r) return r;
+  if (d === 'RPA' && e.concluidaEmIso) return { status: 'DISPENSADO', motivo: 'Emissão concluída antes do RPA entrar na Emissão' };
+  return { status: 'PENDENTE' };
+}
 
 /** CIOT só é exigido de terceiro, autônomo ou veículo contratado; frota própria é dispensada. */
 export const ciotRequired = (modalidade?: FreightExecutionModality | string) => modalidade !== 'FROTA_PROPRIA';
@@ -16,7 +25,7 @@ export const ciotRequired = (modalidade?: FreightExecutionModality | string) => 
 /** Documentos que ainda faltam emitir. */
 export function emissionPendingDocs(e?: FreightDocumentEmission | null): EmissionDocType[] {
   if (!e) return [...EMISSION_DOC_TYPES];
-  return EMISSION_DOC_TYPES.filter((d) => !e.docs?.[d] || e.docs[d].status === 'PENDENTE');
+  return EMISSION_DOC_TYPES.filter((d) => emissionDoc(e, d).status === 'PENDENTE');
 }
 
 export const isEmissionComplete = (e?: FreightDocumentEmission | null) => !!e && emissionPendingDocs(e).length === 0;
@@ -43,6 +52,10 @@ export function newEmissionRecord(params: {
       CIOT: ciotRequired(params.modalidade)
         ? pending()
         : { status: 'DISPENSADO', motivo: 'Frota própria — CIOT não exigido', emitidoEmIso: params.iso, emitidoEmFormatado: params.formatted, emitidoPorNome: 'Sistema' },
+      // Frota própria: motorista é funcionário, não tem RPA
+      RPA: ciotRequired(params.modalidade)
+        ? pending()
+        : { status: 'DISPENSADO', motivo: 'Frota própria — RPA não exigido', emitidoEmIso: params.iso, emitidoEmFormatado: params.formatted, emitidoPorNome: 'Sistema' },
     },
   };
 }
@@ -53,6 +66,10 @@ export function validateEmissionInput(doc: EmissionDocType, input: { numero?: st
   const chave = String(input.chave || '').replace(/\D/g, '');
   if (doc === 'CIOT') {
     if (!/^[0-9A-Za-z/.-]{6,30}$/.test(numero)) return 'Informe o código do CIOT (6 a 30 caracteres).';
+    return null;
+  }
+  if (doc === 'RPA') {
+    if (!/^[0-9A-Za-z/.-]{1,30}$/.test(numero)) return 'Informe o número do contrato / RPA.';
     return null;
   }
   if (!/^\d{1,9}$/.test(numero)) return `Informe o número do ${EMISSION_DOC_LABEL[doc]} (somente números, até 9 dígitos).`;

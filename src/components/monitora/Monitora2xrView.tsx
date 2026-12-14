@@ -462,7 +462,7 @@ function DocsViagem({ r, onChanged }: { r: Row; onChanged: () => void }) {
         <div className="flex flex-wrap gap-1.5">
           {docs.map((d) => (
             <button key={d.id} type="button" onClick={() => void apiDownloadFreightAttachment(r.id, d.id, d.fileName)} className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-white hover:bg-white/20">
-              ⬇ {d.category === 'MDFE' ? 'MDF-e' : d.category === 'CTE' ? 'CT-e' : 'CIOT'} · {d.fileName}
+              ⬇ {d.category === 'MDFE' ? 'MDF-e' : d.category === 'CTE' ? 'CT-e' : d.category === 'RPA' ? 'RPA' : 'CIOT'} · {d.fileName}
             </button>
           ))}
         </div>
@@ -493,20 +493,29 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
   const [endereco, setEndereco] = useState('');
   const [nfs, setNfs] = useState('');
   const [nfFiles, setNfFiles] = useState<File[]>([]);
+  // Notas já anexadas numa tentativa anterior e a versão do frete depois delas
+  const [nfJaAnexada, setNfJaAnexada] = useState<{ revision: number } | null>(null);
   const precisaEndereco = FILA_ETAPAS.indexOf(target as any) >= 3 && String(r.enderecoEntrega || '').trim().length < 10;
   const vaiParaEmissao = target === 'AGUARDANDO_EMISSAO';
   const submit = async () => {
     if (!target || target === r.situacaoMonitoramento) return setMsg({ ok: false, text: 'Escolha uma etapa diferente da atual.' });
     if (precisaEndereco && endereco.trim().length < 10) return setMsg({ ok: false, text: 'Informe o endereço detalhado de entrega (rua, número, bairro, cidade).' });
-    if (vaiParaEmissao && !nfFiles.length) return setMsg({ ok: false, text: 'Anexe a nota fiscal recebida do motorista (foto ou PDF) para a Emissão fazer os documentos.' });
+    if (vaiParaEmissao && !nfFiles.length && !nfJaAnexada) return setMsg({ ok: false, text: 'Anexe a nota fiscal recebida do motorista (foto ou PDF) para a Emissão fazer os documentos.' });
     setBusy(true);
     setMsg(null);
     try {
+      // Cada anexo aumenta a versão do frete no servidor: a mudança de etapa
+      // precisa ir com a versão devolvida pelo último anexo, não a da lista.
+      let revision = Math.max(Number(r.revision) || 0, nfJaAnexada?.revision ?? 0);
       for (const file of nfFiles) {
         const prepared = await prepareMobileUploadFile(file, { maxBytes: 10 * 1024 * 1024 });
         const up = await apiUploadFreightAttachment(r.id, { category: 'NOTA_FISCAL', fileName: prepared.fileName, label: `Nota fiscal — ${prepared.fileName}`, dataUrl: prepared.dataUrl, conferido: true });
         if (!up.ok) throw new Error(up.error || `Não foi possível anexar ${file.name}.`);
+        if (typeof up.freight?.revision === 'number') revision = up.freight.revision;
       }
+      // Já anexadas: se a mudança de etapa falhar, a nova tentativa não anexa de novo.
+      if (nfFiles.length) setNfJaAnexada({ revision });
+      setNfFiles([]);
       const res = await apiMonitoramentoAction(r.id, {
         action: 'AVANCAR_ETAPA',
         targetStage: target as any,
@@ -514,14 +523,14 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
         enderecoEntrega: endereco.trim() || undefined,
         notasFiscais: vaiParaEmissao ? nfs.trim() || undefined : undefined,
         observacoes: obs.trim() || undefined,
-        baseRevision: Number(r.revision) || 0,
+        baseRevision: revision,
         idempotencyKey: `m2xr-${r.id}-${target}-${Date.now()}`,
       });
       if (!res.ok) throw new Error(res.error || 'Não foi possível mudar a etapa.');
       setMsg({ ok: true, text: vaiParaEmissao ? 'Enviado para a Emissão de Documentos. A Emissão já foi avisada.' : `Etapa alterada para "${monStageLabel(target)}".` });
       setLocal('');
       setObs('');
-      setNfFiles([]);
+      setNfJaAnexada(null);
       onChanged();
     } catch (e: any) {
       setMsg({ ok: false, text: e.message });
@@ -566,6 +575,7 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
             <input type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(e) => { setNfFiles(Array.from(e.target.files || []).slice(0, 10)); e.target.value = ''; }} />
           </label>
           {nfFiles.length > 0 && <div className="text-[11px] text-violet-100">{nfFiles.map((f) => f.name).join(', ')}</div>}
+          {nfJaAnexada && !nfFiles.length && <div className="text-[11px] text-emerald-200">Nota fiscal já anexada ao frete. É só aplicar de novo.</div>}
           <input value={nfs} onChange={(e) => setNfs(e.target.value)} maxLength={300} placeholder="Números das notas (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
         </div>
       )}

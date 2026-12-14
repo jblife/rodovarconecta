@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Clock, FileText, MinusCircle } from 'lucide-react';
 import type { FreightDocumentEmission } from '../types';
-import { EMISSION_DOC_LABEL, EMISSION_DOC_TYPES, emissionPendingDocs, emissionWaitMinutes, formatWait } from '../lib/documentEmission';
+import { EMISSION_DOC_LABEL, EMISSION_DOC_TYPES, emissionDoc, emissionPendingDocs, emissionWaitMinutes, formatWait } from '../lib/documentEmission';
 
 /** Situação da Emissão de Documentos (CT-e, MDF-e, CIOT) de um frete, para o Monitoramento acompanhar. */
 export function EmissionStatusBox({ emissao, blocking }: { emissao?: FreightDocumentEmission | null; blocking?: boolean }) {
@@ -19,14 +19,14 @@ export function EmissionStatusBox({ emissao, blocking }: { emissao?: FreightDocu
           {done ? `Concluída em ${formatWait(emissionWaitMinutes(emissao))}` : `Aguardando há ${formatWait(emissionWaitMinutes(emissao))}`}
         </span>
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         {EMISSION_DOC_TYPES.map((d) => {
-          const r = emissao.docs[d];
+          const r = emissionDoc(emissao, d);
           return (
             <div key={d} className="rounded-lg bg-white border border-gray-200 px-2 py-1.5">
               <p className="font-extrabold text-[#15191D] flex items-center gap-1">
                 {r.status === 'EMITIDO' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : r.status === 'DISPENSADO' ? <MinusCircle className="w-3 h-3 text-gray-500" /> : <Clock className="w-3 h-3 text-amber-600" />}
-                {EMISSION_DOC_LABEL[d].replace(' (Manifesto)', '')}
+                {EMISSION_DOC_LABEL[d].replace(' (Manifesto)', '').replace(' (recibo do motorista)', '')}
               </p>
               <p className="text-[10px] text-gray-600 truncate">
                 {r.status === 'EMITIDO' ? `Nº ${r.numero}` : r.status === 'DISPENSADO' ? 'Dispensado' : 'Pendente'}

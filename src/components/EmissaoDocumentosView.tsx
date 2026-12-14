@@ -4,13 +4,14 @@
 import { ViagemBadge } from './viagens/ViagemBadge';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, FileCheck2, FileX2, MapPin, MinusCircle, Package, RefreshCw, RotateCcw, Timer, Truck, User, X } from 'lucide-react';
-import type { EmissionDocType, Employee, FreightDocumentEmission } from '../types';
-import { apiDownloadFreightAttachment, apiUploadFreightAttachment, getAuthHeaders } from '../lib/serverApi';
+import type { EmissionDocType, Employee, FreightDocumentEmission, UnifiedFreightRecord } from '../types';
+import { apiDownloadFreightAttachment, apiFetchFreightDetails, apiUploadFreightAttachment, getAuthHeaders } from '../lib/serverApi';
+import { RpaModal } from './RpaModal';
 import { prepareMobileUploadFile } from '../lib/mobileFileHelper';
 import { DivergenciaMercadoriaAlert } from './ui/DivergenciaMercadoriaAlert';
 import type { DivergenciaMercadoria } from '../lib/merchandiseDivergence';
 import { FREIGHTS_UPDATED_EVENT } from '../lib/freightQueryCache';
-import { EMISSION_DOC_LABEL, EMISSION_DOC_TYPES, formatWait } from '../lib/documentEmission';
+import { EMISSION_DOC_LABEL, EMISSION_DOC_TYPES, emissionDoc, formatWait } from '../lib/documentEmission';
 
 interface EmissionRow {
   id: string;
@@ -54,23 +55,57 @@ const MODALIDADE: Record<string, string> = {
   VEICULO_CONTRATADO: 'Veículo contratado',
 };
 
-/** Arquivos da nota fiscal que o Monitoramento anexou: a Emissão baixa e usa para fazer os documentos. */
+/** Arquivos da nota fiscal que o Monitoramento anexou: a Emissão baixa e usa para fazer os documentos.
+ *  Arquivos repetidos (mesmo nome) aparecem uma vez só, com a contagem. */
 function NotasFiscaisArquivos({ row, compact }: { row: EmissionRow; compact?: boolean }) {
   const nfs = row.notasFiscaisAnexos || [];
+  const grupos = useMemo(() => {
+    const m = new Map<string, { id: string; fileName: string; em: string; por: string; vezes: number }>();
+    for (const n of nfs) {
+      const g = m.get(n.fileName);
+      if (g) g.vezes += 1;
+      else m.set(n.fileName, { ...n, vezes: 1 });
+    }
+    return [...m.values()];
+  }, [nfs]);
   if (!nfs.length) {
     return compact ? null : <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">O Monitoramento não anexou o arquivo da nota fiscal neste frete.</p>;
   }
-  return (
-    <div className={compact ? 'flex flex-wrap gap-1.5' : 'rounded-2xl border border-yellow-300 bg-yellow-50 p-3 space-y-2'}>
-      {!compact && <p className="text-xs font-black text-[#080B0D]">Nota fiscal recebida do motorista ({nfs.length})</p>}
-      <div className="flex flex-wrap gap-1.5">
-        {nfs.map((n) => (
-          <button key={n.id} type="button" onClick={() => void apiDownloadFreightAttachment(row.id, n.id, n.fileName)} className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-white border border-yellow-400 text-[#080B0D] hover:bg-yellow-100">
-            ⬇ NF · {n.fileName}
+  const baixar = (g: { id: string; fileName: string }) => void apiDownloadFreightAttachment(row.id, g.id, g.fileName);
+  if (compact) {
+    const vis = grupos.slice(0, 2);
+    return (
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="shrink-0 text-[10px] font-black uppercase tracking-wide text-amber-800 bg-yellow-100 border border-yellow-300 rounded-md px-1.5 py-0.5">
+          📎 {grupos.length} NF
+        </span>
+        {vis.map((g) => (
+          <button key={g.id} type="button" title={g.fileName} onClick={(e) => { e.stopPropagation(); baixar(g); }} className="min-w-0 max-w-[45%] truncate text-[10px] font-bold px-2 py-0.5 rounded-md bg-white border border-yellow-300 text-[#080B0D] hover:bg-yellow-50">
+            ⬇ {g.fileName}
           </button>
         ))}
+        {grupos.length > vis.length && <span className="shrink-0 text-[10px] font-bold text-gray-500">+{grupos.length - vis.length}</span>}
       </div>
-      {!compact && <p className="text-[10px] text-gray-600">Anexada por {nfs[0].por} em {nfs[0].em}.</p>}
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-yellow-300 bg-yellow-50 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-black text-[#080B0D]">Nota fiscal recebida do motorista ({grupos.length} {grupos.length === 1 ? 'arquivo' : 'arquivos'})</p>
+        <p className="text-[10px] text-gray-600">Anexada por {nfs[0].por} em {nfs[0].em}</p>
+      </div>
+      <ul className="divide-y divide-yellow-200 rounded-xl border border-yellow-200 bg-white overflow-hidden">
+        {grupos.map((g) => (
+          <li key={g.id}>
+            <button type="button" title={g.fileName} onClick={() => baixar(g)} className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-yellow-50">
+              <span className="shrink-0 text-[10px] font-black text-amber-800">NF</span>
+              <span className="flex-1 min-w-0 truncate text-[11px] font-bold text-[#080B0D]">{g.fileName}</span>
+              {g.vezes > 1 && <span className="shrink-0 text-[9px] font-black uppercase text-gray-500 bg-gray-100 rounded px-1.5 py-0.5">enviado {g.vezes}×</span>}
+              <span className="shrink-0 text-[10px] font-black text-[#080B0D]">⬇ Baixar</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -88,6 +123,11 @@ const reaisParaCentavos = (v: string) => {
 };
 const centavosBRL = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+type Conferencia = { item: string; lido: string; esperado: string; ok: boolean | null };
+type LeituraApi = { ok: boolean; numero?: string; serie?: string; chave?: string; valorCargaCentavos?: number; fonte?: 'XML' | 'PDF'; erro?: string; avisos?: string[]; conferencia?: Conferencia[] };
+type Leitura = { estado: 'lendo' | 'ok' | 'erro'; fonte?: 'XML' | 'PDF'; erro?: string; avisos: string[]; conferencia?: Conferencia[] };
+const docCurto = (d: EmissionDocType) => EMISSION_DOC_LABEL[d].replace(' (Manifesto)', '').replace(' (recibo do motorista)', '');
+
 async function postJson(url: string, body: unknown) {
   const r = await fetch(url, { method: 'POST', credentials: 'include', headers: getAuthHeaders(), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -95,15 +135,61 @@ async function postJson(url: string, body: unknown) {
   return j;
 }
 
-function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: EmissionDocType; onSaved: () => void; readOnly?: boolean }) {
-  const rec = row.emissao.docs[doc];
+function DocForm({ row, doc, onSaved, readOnly, issuedBy }: { row: EmissionRow; doc: EmissionDocType; onSaved: () => void; readOnly?: boolean; issuedBy?: string }) {
+  const rec = emissionDoc(row.emissao, doc);
   const [anexo, setAnexo] = useState('');
   const [anexoBusy, setAnexoBusy] = useState(false);
+  const [numero, setNumero] = useState('');
+  const [serie, setSerie] = useState('');
+  const [chave, setChave] = useState('');
+  const [valorCarga, setValorCarga] = useState('');
+  /** Resultado da leitura automática do arquivo anexado. */
+  const [leitura, setLeitura] = useState<Leitura | null>(null);
+  const [editarManual, setEditarManual] = useState(false);
+  /** RPA: frete completo para gerar o RPA do próprio sistema. */
+  const [rpaFreight, setRpaFreight] = useState<UnifiedFreightRecord | null>(null);
+  const [rpaAberto, setRpaAberto] = useState(false);
+  const abrirRpaSistema = async () => {
+    setErr('');
+    const r = await apiFetchFreightDetails(row.id);
+    if (!r.ok || !r.freight) return setErr(r.error || 'Não foi possível carregar o frete para gerar o RPA.');
+    setRpaFreight(r.freight);
+    setRpaAberto(true);
+  };
+  const lerArquivo = async (fileName: string, dataUrl: string) => {
+    if (rec.status !== 'PENDENTE') return;
+    setLeitura({ estado: 'lendo', avisos: [] });
+    try {
+      const r: LeituraApi = await postJson(`/api/emissao/${encodeURIComponent(row.id)}/ler-documento`, { doc, fileName, dataUrl });
+      if (!r.ok) {
+        setLeitura({ estado: 'erro', erro: r.erro || 'Não consegui ler os dados do arquivo.', avisos: r.avisos || [] });
+        setEditarManual(true);
+        return;
+      }
+      setNumero(r.numero || '');
+      setSerie(r.serie || '');
+      setChave(r.chave || '');
+      if (r.valorCargaCentavos) setValorCarga((r.valorCargaCentavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
+      setMode('emitir');
+      setEditarManual(!r.numero);
+      setLeitura({ estado: 'ok', fonte: r.fonte, avisos: r.avisos || [], conferencia: r.conferencia || [] });
+    } catch (e) {
+      setLeitura({ estado: 'erro', erro: e instanceof Error ? e.message : 'Não consegui ler os dados do arquivo.', avisos: [] });
+      setEditarManual(true);
+    }
+  };
   const anexar = async (file?: File) => {
     if (!file) return;
     setAnexoBusy(true);
     setAnexo('');
     try {
+      // XML do documento: só serve para ler os dados (o arquivo para o motorista é o PDF)
+      if (/\.xml$/i.test(file.name) || file.type.includes('xml')) {
+        const texto = await file.text();
+        setAnexo(`XML lido: ${file.name}. Anexe também o PDF para o Monitoramento enviar ao motorista.`);
+        await lerArquivo(file.name, `data:text/xml;charset=utf-8,${encodeURIComponent(texto)}`);
+        return;
+      }
       const prepared = await prepareMobileUploadFile(file, { maxBytes: 10 * 1024 * 1024 });
       const res = await apiUploadFreightAttachment(row.id, {
         category: doc,
@@ -114,32 +200,31 @@ function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: Emiss
       });
       if (!res.ok) throw new Error(res.error || 'Falha ao anexar.');
       setAnexo(`Anexado: ${prepared.fileName}`);
+      await lerArquivo(prepared.fileName, prepared.dataUrl);
     } catch (e) {
       setAnexo(e instanceof Error ? e.message : 'Falha ao anexar.');
     } finally {
       setAnexoBusy(false);
     }
   };
-  const [numero, setNumero] = useState('');
-  const [serie, setSerie] = useState('');
-  const [chave, setChave] = useState('');
-  const [valorCarga, setValorCarga] = useState('');
   const [motivo, setMotivo] = useState('');
   const [mode, setMode] = useState<'emitir' | 'dispensar'>('emitir');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const canReopen = rec.status !== 'PENDENTE' && row.monitoramento === 'AGUARDANDO_EMISSAO';
 
-  const send = async (acao: 'EMITIR' | 'DISPENSAR' | 'REABRIR') => {
+  const send = async (acao: 'EMITIR' | 'DISPENSAR' | 'REABRIR', extra?: { numero: string; origem: 'SISTEMA' }) => {
     setBusy(true);
     setErr('');
     try {
-      await postJson(`/api/emissao/${encodeURIComponent(row.id)}/documento`, { doc, acao, numero, serie, chave, motivo, valorCargaCentavos: doc === 'CTE' ? reaisParaCentavos(valorCarga) : undefined });
+      await postJson(`/api/emissao/${encodeURIComponent(row.id)}/documento`, { doc, acao, numero: extra?.numero ?? numero, serie, chave, motivo, origem: extra?.origem, valorCargaCentavos: doc === 'CTE' ? reaisParaCentavos(valorCarga) : undefined });
       setNumero('');
       setSerie('');
       setChave('');
       setValorCarga('');
       setMotivo('');
+      setLeitura(null);
+      setEditarManual(false);
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Falha ao salvar.');
@@ -162,7 +247,7 @@ function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: Emiss
 
       {rec.status === 'EMITIDO' && (
         <div className="text-[11px] text-gray-700 space-y-0.5">
-          <p><strong>Nº {rec.numero}</strong>{rec.serie ? ` · Série ${rec.serie}` : ''}</p>
+          <p><strong>{doc === 'RPA' && rec.origem === 'SISTEMA' ? 'RPA gerado pelo sistema' : `${doc === 'RPA' ? 'Contrato' : 'Nº'} ${rec.numero}`}</strong>{rec.serie ? ` · Série ${rec.serie}` : ''}</p>
           {rec.chave && <p className="font-mono text-[10px] break-all">{rec.chave}</p>}
           <p className="text-gray-500">{rec.emitidoPorNome} · {rec.emitidoEmFormatado}</p>
         </div>
@@ -173,12 +258,51 @@ function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: Emiss
 
       {!readOnly && (
         <label className="flex items-center justify-center gap-1.5 w-full rounded-lg border border-dashed border-gray-400 bg-white px-2 py-1.5 text-[10px] font-black text-gray-700 cursor-pointer hover:bg-gray-50">
-          <FileCheck2 className="w-3.5 h-3.5" /> {anexoBusy ? 'Enviando...' : `Anexar arquivo do ${EMISSION_DOC_LABEL[doc].replace(' (Manifesto)', '')}`}
-          <input type="file" accept="application/pdf,image/*" className="hidden" disabled={anexoBusy} onChange={(e) => { void anexar(e.target.files?.[0]); e.target.value = ''; }} />
+          <FileCheck2 className="w-3.5 h-3.5" /> {anexoBusy ? (leitura?.estado === 'lendo' ? 'Lendo os dados...' : 'Enviando...') : doc === 'RPA' ? 'Anexar RPA de fora (PDF)' : `Anexar ${docCurto(doc)} (PDF ou XML)`}
+          <input type="file" accept={doc === 'RPA' ? 'application/pdf,image/*' : 'application/pdf,image/*,.xml,text/xml,application/xml'} className="hidden" disabled={anexoBusy} onChange={(e) => { void anexar(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
       )}
-      {anexo && <p className="text-[10px] font-bold text-gray-700">{anexo}</p>}
-      {rec.status === 'PENDENTE' && !readOnly && (
+      {anexo && <p className="text-[10px] font-bold text-gray-700 break-all">{anexo}</p>}
+      {rec.status === 'PENDENTE' && !readOnly && leitura?.estado === 'ok' && (
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-[11px] text-emerald-900 space-y-0.5">
+          <p className="font-black">✓ Dados lidos do {leitura.fonte === 'XML' ? 'XML' : 'PDF'} — confira e confirme</p>
+          <p><strong>{doc === 'CIOT' ? 'CIOT' : 'Nº'} {numero || '—'}</strong>{serie ? ` · Série ${serie}` : ''}</p>
+          {chave && <p className="font-mono text-[10px] break-all">{chave}</p>}
+          {doc === 'CTE' && valorCarga && <p>Valor da carga: R$ {valorCarga}</p>}
+          {!!leitura.conferencia?.length && (
+            <ul className="mt-1 space-y-0.5 border-t border-emerald-200 pt-1">
+              {leitura.conferencia.map((c) => (
+                <li key={c.item} className={c.ok === false ? 'text-red-700 font-bold' : c.ok ? 'text-emerald-800' : 'text-gray-700'} title={c.esperado ? `No sistema: ${c.esperado}` : undefined}>
+                  {c.ok === false ? '✗' : c.ok ? '✓' : '•'} {c.item}: {c.lido}
+                  {c.ok === false && <span className="block pl-3 font-normal">No sistema: {c.esperado}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {leitura.avisos.map((a) => <p key={a} className="text-amber-800">⚠ {a}</p>)}
+        </div>
+      )}
+      {rec.status === 'PENDENTE' && !readOnly && leitura?.estado === 'erro' && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900 space-y-1">
+          <p className="font-black">Não deu para ler automaticamente</p>
+          <p>{leitura.erro} Digite os dados à mão abaixo.</p>
+          <button type="button" onClick={() => setLeitura(null)} className="text-[10px] font-black px-2 py-0.5 rounded-md border border-amber-400 bg-white hover:bg-amber-100">Ignorar</button>
+        </div>
+      )}
+      {doc === 'RPA' && rec.status === 'PENDENTE' && !readOnly && leitura?.estado !== 'ok' && (
+        <div className="rounded-lg border border-[#080B0D]/20 bg-gray-50 p-2 space-y-1.5">
+          <p className="text-[10px] font-bold text-gray-700">Padrão: RPA do próprio sistema, com os dados do frete e do motorista.</p>
+          <button type="button" onClick={() => void abrirRpaSistema()} className="w-full rounded-lg bg-[#080B0D] text-[#FFD400] font-black text-xs py-1.5 hover:brightness-110">Gerar RPA do sistema</button>
+          {rpaFreight && (
+            <button type="button" disabled={busy} onClick={() => void send('EMITIR', { numero: 'SISTEMA', origem: 'SISTEMA' })} className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs py-1.5">
+              {busy ? 'Salvando...' : 'Confirmar: usei o RPA do sistema'}
+            </button>
+          )}
+          <p className="text-[10px] text-gray-500">Ou anexe o RPA de outro sistema (ex.: GW) logo acima: os dados são lidos sozinhos.</p>
+        </div>
+      )}
+      {rpaAberto && rpaFreight && <RpaModal freight={rpaFreight} issuedBy={issuedBy || ''} onClose={() => setRpaAberto(false)} />}
+      {rec.status === 'PENDENTE' && !readOnly && (doc !== 'RPA' || leitura) && (
         <>
           <div className="flex gap-1 text-[10px] font-extrabold">
             <button type="button" onClick={() => setMode('emitir')} className={`px-2 py-1 rounded-lg border ${mode === 'emitir' ? 'bg-[#080B0D] text-[#FFD400] border-[#080B0D]' : 'bg-white text-gray-600 border-gray-300'}`}>Registrar emissão</button>
@@ -186,17 +310,23 @@ function DocForm({ row, doc, onSaved, readOnly }: { row: EmissionRow; doc: Emiss
           </div>
           {mode === 'emitir' ? (
             <div className="grid grid-cols-3 gap-1.5">
-              <input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder={doc === 'CIOT' ? 'Código do CIOT' : 'Número'} className={`${doc === 'CIOT' ? 'col-span-3' : 'col-span-2'} rounded-lg border border-gray-300 px-2 py-1.5 text-xs`} />
-              {doc !== 'CIOT' && <input value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Série" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />}
-              {doc !== 'CIOT' && <input value={chave} onChange={(e) => setChave(e.target.value)} placeholder="Chave de acesso (44 dígitos) — opcional" className="col-span-3 rounded-lg border border-gray-300 px-2 py-1.5 text-[11px] font-mono" />}
+              {leitura?.estado === 'ok' && !editarManual ? (
+                <button type="button" onClick={() => setEditarManual(true)} className="col-span-3 text-[10px] font-bold text-gray-600 hover:text-[#080B0D] text-left">Corrigir à mão</button>
+              ) : (
+              <>
+              <input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder={doc === 'CIOT' ? 'Código do CIOT' : doc === 'RPA' ? 'Nº do contrato / RPA' : 'Número'} className={`${doc === 'CIOT' || doc === 'RPA' ? 'col-span-3' : 'col-span-2'} rounded-lg border border-gray-300 px-2 py-1.5 text-xs`} />
+              {doc !== 'CIOT' && doc !== 'RPA' && <input value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Série" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />}
+              {doc !== 'CIOT' && doc !== 'RPA' && <input value={chave} onChange={(e) => setChave(e.target.value)} placeholder="Chave de acesso (44 dígitos) — opcional" className="col-span-3 rounded-lg border border-gray-300 px-2 py-1.5 text-[11px] font-mono" />}
               {doc === 'CTE' && (
                 <label className="col-span-3 text-[10px] font-bold text-gray-600">
                   Valor da carga no CT-e (soma das notas){row.propostaValorMercadoriaCentavos ? ` · proposta ${row.propostaNumero}: ${centavosBRL(row.propostaValorMercadoriaCentavos)}` : ''}
                   <input value={valorCarga} onChange={(e) => setValorCarga(e.target.value)} inputMode="decimal" placeholder="Ex.: 185.000,00" className="mt-0.5 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-normal" />
                 </label>
               )}
+              </>
+              )}
               <button type="button" disabled={busy || !numero.trim()} onClick={() => void send('EMITIR')} className="col-span-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs py-1.5">
-                {busy ? 'Salvando...' : `Confirmar ${EMISSION_DOC_LABEL[doc].replace(' (Manifesto)', '')} emitido`}
+                {busy ? 'Salvando...' : `Confirmar ${docCurto(doc)} ${doc === 'RPA' ? 'registrado' : 'emitido'}`}
               </button>
             </div>
           ) : (
@@ -408,10 +538,10 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
                 <NotasFiscaisArquivos row={r} compact />
                 <div className="flex flex-wrap gap-1.5">
                   {EMISSION_DOC_TYPES.map((d) => {
-                    const st = r.emissao.docs[d].status;
+                    const st = emissionDoc(r.emissao, d).status;
                     return (
                       <span key={d} className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${st === 'EMITIDO' ? 'bg-emerald-100 text-emerald-800' : st === 'DISPENSADO' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-900'}`}>
-                        {EMISSION_DOC_LABEL[d].replace(' (Manifesto)', '')}: {st === 'EMITIDO' ? `nº ${r.emissao.docs[d].numero}` : st === 'DISPENSADO' ? 'dispensado' : 'pendente'}
+                        {docCurto(d)}: {st === 'EMITIDO' ? (emissionDoc(r.emissao, d).origem === 'SISTEMA' ? 'do sistema' : `nº ${emissionDoc(r.emissao, d).numero}`) : st === 'DISPENSADO' ? 'dispensado' : 'pendente'}
                       </span>
                     );
                   })}
@@ -474,9 +604,9 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
 
             <NotasFiscaisArquivos row={open} />
             <DivergenciaMercadoriaAlert divergencia={open.divergenciaMercadoria} />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {EMISSION_DOC_TYPES.map((d) => (
-                <DocForm key={d} row={open} doc={d} onSaved={() => void load()} />
+                <DocForm key={d} row={open} doc={d} issuedBy={currentUser.name} onSaved={() => void load()} />
               ))}
             </div>
 
@@ -486,7 +616,7 @@ export function EmissaoDocumentosView({ currentUser }: { currentUser: Employee }
               </p>
             ) : (
               <p className="text-[11px] text-gray-600">
-                O CIOT só é exigido de terceiro, autônomo ou veículo contratado. Frota própria já vem dispensada. Quando os 3 estiverem prontos, o Monitoramento é avisado na hora.
+                CIOT e RPA só são exigidos de terceiro, autônomo ou veículo contratado. Frota própria já vem dispensada. Anexe o PDF de cada documento: número, série e chave são lidos sozinhos. Quando os 4 estiverem prontos, o Monitoramento é avisado na hora.
               </p>
             )}
           </div>

@@ -850,7 +850,7 @@ export interface UnifiedFreightOccurrence {
 export type MandatoryFreightDocType = 'CTE' | 'MDFE' | 'RPA';
 
 /** Documentos que o setor Emissão emite depois do carregamento. */
-export type EmissionDocType = 'CTE' | 'MDFE' | 'CIOT';
+export type EmissionDocType = 'CTE' | 'MDFE' | 'CIOT' | 'RPA';
 export type EmissionDocStatus = 'PENDENTE' | 'EMITIDO' | 'DISPENSADO';
 
 export interface EmissionDocRecord {
@@ -861,6 +861,8 @@ export interface EmissionDocRecord {
   chave?: string;
   /** Motivo da dispensa. */
   motivo?: string;
+  /** RPA: gerado pelo próprio sistema ou arquivo de fora (ex.: GW Sistemas). */
+  origem?: 'SISTEMA' | 'ARQUIVO';
   emitidoEmIso?: string;
   emitidoEmFormatado?: string;
   emitidoPorId?: string;
@@ -876,7 +878,8 @@ export interface FreightDocumentEmission {
   notasFiscais?: string;
   responsavelId?: string;
   responsavelNome?: string;
-  docs: Record<EmissionDocType, EmissionDocRecord>;
+  /** RPA entrou na Emissão em 13/12/2026: registros antigos não têm a chave (use emissionDoc). */
+  docs: Record<Exclude<EmissionDocType, 'RPA'>, EmissionDocRecord> & { RPA?: EmissionDocRecord };
   concluidaEmIso?: string;
   concluidaEmFormatado?: string;
   concluidaPorNome?: string;
