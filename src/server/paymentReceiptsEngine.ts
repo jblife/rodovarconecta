@@ -1522,7 +1522,8 @@ export function registerPaymentReceiptRoutes(
     };
     paymentStoreState.freights[idx] = updated;
     markPaymentDirty(updated.id);
-    appendServerAuditLog(user.id, user.name, user.accessLevel, 'CANHOTO_WHATSAPP_CONFIRMADO', `Canhoto do frete ${current.code} recebido pelo WhatsApp e confirmado por ${user.name}. Saldo liberado sem anexo.${obs ? ` Obs: ${obs}` : ''}`, req.ip);
+    const semCanhoto = req.body?.semCanhoto === true;
+    appendServerAuditLog(user.id, user.name, user.accessLevel, semCanhoto ? 'CANHOTO_IGNORADO' : 'CANHOTO_WHATSAPP_CONFIRMADO', semCanhoto ? `Saldo do frete ${current.code} liberado sem canhoto: ${user.name} ignorou o canhoto e confirmou só o pagamento.` : `Canhoto do frete ${current.code} recebido pelo WhatsApp e confirmado por ${user.name}. Saldo liberado sem anexo.${obs ? ` Obs: ${obs}` : ''}`, req.ip);
     syncPaymentReceiptToUnifiedFreight({
       freightId: updated.id,
       freightCode: updated.code,

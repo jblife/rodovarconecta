@@ -12,7 +12,7 @@ const TONE: Record<Tone, string> = {
 
 export function MonitoraBadges({ monitora, className = '' }: { monitora?: FreightMonitora | null; className?: string }) {
   if (!monitora) return null;
-  const items = [progBadge('chapa', monitora.chapa), progBadge('munk', monitora.munk)].filter(Boolean) as { label: string; tone: Tone }[];
+  const items = [progBadge('chapa', monitora.chapa), progBadge('munk', monitora.munk), progBadge('guindaste', monitora.guindaste)].filter(Boolean) as { label: string; tone: Tone }[];
   const pendentes = (monitora.lembretes || []).filter((l) => !l.feito).length;
   const prio = monitora.prioridade && monitora.prioridade !== 'NORMAL' ? monitora.prioridade : '';
   if (!items.length && !pendentes && !prio) return null;

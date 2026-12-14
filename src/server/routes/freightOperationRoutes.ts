@@ -1313,7 +1313,10 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         freight.monitoramentoResponsavelNome = monOperator!.name;
         freight.situacaoOperacional = 'LIBERADO_MONITORAMENTO';
         freight.situacaoComercial = 'EM_MONITORAMENTO';
-        freight.situacaoMonitoramento = 'NOVO_PARA_CARREGAR';
+        // Voltando de uma correção pedida pelo Monitoramento: retoma a etapa em que o frete estava
+        const etapaRetomada = freight.etapaAntesDevolucao;
+        freight.situacaoMonitoramento = etapaRetomada || 'NOVO_PARA_CARREGAR';
+        freight.etapaAntesDevolucao = undefined;
         freight.liberadoMonitoramentoEm = sp.formatted;
         freight.liberadoMonitoramentoIso = sp.iso;
         freight.liberadoMonitoramentoPorId = user.id;
@@ -1334,7 +1337,7 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           actorName: user.name,
           actorSector: 'Expedição',
           eventType: 'LIBERACAO_MONITORAMENTO',
-          summary: `Frete ${freight.protocol} aprovado e liberado para o Monitoramento (${monOperator!.name}) por ${user.name} em ${sp.formatted}. Condição financeira: ${freight.condicoesPagamento || paymentModeStr} (${formatBRLFromCentavos(freight.valorContratadoCentavos)}).`,
+          summary: `Frete ${freight.protocol} ${etapaRetomada ? 'corrigido pela Expedição e devolvido' : 'aprovado e liberado'} para o Monitoramento (${monOperator!.name}) por ${user.name} em ${sp.formatted}.${etapaRetomada ? ` Retoma a etapa em que estava.` : ''} Condição financeira: ${freight.condicoesPagamento || paymentModeStr} (${formatBRLFromCentavos(freight.valorContratadoCentavos)}).`,
         });
 
         appendServerAuditLog(
@@ -1382,10 +1385,12 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
         // “Novo frete para carregar — #[número] — [origem] → [destino]”
         pushFreightNotification({
           recipientId: monOperator!.id,
-          title: `Novo frete para carregar — ${freight.protocol} — ${freight.origemCidadeUf} → ${freight.destinoCidadeUf}`,
-          subtitle: `Cliente: ${freight.cliente} • Motorista: ${freight.motoristaNome} (${freight.placaVeiculo}) • Liberado por ${user.name}`,
-          dotColor: 'blue',
-          targetSection: 'fretes_ativos',
+          title: etapaRetomada
+            ? `Expedição corrigiu — ${freight.protocol}: confira os dados e anexe os documentos`
+            : `Novo frete para carregar — ${freight.protocol} — ${freight.origemCidadeUf} → ${freight.destinoCidadeUf}`,
+          subtitle: `Cliente: ${freight.cliente} • Motorista: ${freight.motoristaNome} (${freight.placaVeiculo}) • ${etapaRetomada ? 'Corrigido' : 'Liberado'} por ${user.name}`,
+          dotColor: etapaRetomada ? 'red' : 'blue',
+          targetSection: etapaRetomada ? 'monitora_2xr' : 'fretes_ativos',
           targetId: freight.id,
           dedupeKey: `mon-release:${freight.id}:${freight.revision}`,
         });
@@ -2157,6 +2162,17 @@ export function registerFreightOperationRoutes(app: Express, ctx: FreightRouteCo
           return;
         }
 
+        const etapaAtual = String(freight.situacaoMonitoramento || '') as MonitoringFreightStatus;
+        if (['CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE', 'FINALIZADO', 'CANCELADO'].includes(etapaAtual)) {
+          res.status(400).json({
+            error: 'A carga já saiu para viagem (ou o frete foi encerrado): não dá para devolver à Expedição. Registre uma ocorrência.',
+            code: 'RETURN_NOT_ALLOWED',
+          });
+          return;
+        }
+        // Guarda a etapa: quando a Expedição corrigir e liberar de novo, o frete volta para ela (não recomeça)
+        if (['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO'].includes(etapaAtual)) freight.etapaAntesDevolucao = etapaAtual;
+        else freight.etapaAntesDevolucao = undefined;
         freight.devolvidoParaCorrecao = true;
         freight.motivoDevolucao = cleanObs;
         freight.situacaoOperacional = 'EM_PREPARACAO';

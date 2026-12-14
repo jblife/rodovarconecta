@@ -120,7 +120,7 @@ function Road() {
 type Filter = 'todos' | 'route' | 'pickup' | 'prep' | 'done';
 
 /** Chapa e munk programados no MONITORA 2XR (aparecem na hora no painel). */
-const tvProg = (m?: FreightMonitora | null) => (m ? ([progBadge('chapa', m.chapa), progBadge('munk', m.munk)].filter(Boolean) as { label: string; tone: string }[]) : []);
+const tvProg = (m?: FreightMonitora | null) => (m ? ([progBadge('chapa', m.chapa), progBadge('munk', m.munk), progBadge('guindaste', m.guindaste)].filter(Boolean) as { label: string; tone: string }[]) : []);
 
 export function TvBoardView() {
   const [rows, setRows] = useState<Row[]>([]);

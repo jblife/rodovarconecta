@@ -17,7 +17,7 @@ test('Pagamento confirmado avisa Comercial, Expedição e Monitoramento; canhoto
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rodovar-pay-test-'));
   process.env.RODOVAR_DATA_ROOT = root;
   const user = (id: string, accessProfile: any): any => ({ id, name: id, login: id, active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', department: 'Logística', accessProfile });
-  const users = [user('com1', 'COMERCIAL'), user('exp', 'EXPEDICAO'), user('mon', 'MONITORAMENTO'), user('fin', 'FINANCEIRO')];
+  const users = [user('com1', 'COMERCIAL'), user('exp', 'EXPEDICAO'), user('mon', 'MONITORAMENTO'), user('fin', 'FINANCEIRO'), user('emi', 'EMISSAO')];
   const engine = await import('../src/server/unifiedFreightEngine');
   const app = express();
   app.use(express.json({ limit: '5mb' }));
@@ -46,6 +46,18 @@ test('Pagamento confirmado avisa Comercial, Expedição e Monitoramento; canhoto
       ok(await call('exp', `/api/meus-fretes/${f.id}/expedicao-action`, { action, monitoramentoResponsavelId: 'mon', baseRevision: cur.revision }));
     }
 
+
+    // Monitoramento leva até a viagem: o adiantamento nasce no Financeiro quando o caminhão sai (regra atual)
+    ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Av. Entrega, 100, Centro, Recife - PE' }));
+    for (const targetStage of ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']) {
+      if (targetStage === 'AGUARDANDO_EMISSAO') ok(await call('mon', `/api/meus-fretes/${f.id}/attachments`, { category: 'NOTA_FISCAL', label: 'NF 1', fileName: 'nf-1.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }));
+      ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage }));
+    }
+    for (const [doc, numero] of [['CTE', '5600'], ['MDFE', '320'], ['CIOT', '123456789012'], ['RPA', 'SISTEMA']]) {
+      ok(await call('emi', `/api/emissao/${f.id}/documento`, { doc, acao: 'EMITIR', numero, serie: '1', origem: doc === 'RPA' ? 'SISTEMA' : undefined }));
+    }
+    ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage: 'CARREGADO_EM_TRANSPORTE' }));
+
     // Pagamento confirmado pelo Financeiro → aviso para os 3 responsáveis
     engine.syncPaymentReceiptToUnifiedFreight({ freightId: f.id, freightCode: f.protocol, cliente: 'Cliente Pagamento', installmentType: 'ADIANTAMENTO', eventKind: 'PAYMENT_CONFIRMED', actor: users[3], receipt: { id: 'rcpt-1', title: 'Adiantamento', originalFileName: 'a.pdf', storageFileName: 'a.pdf', mimeType: 'application/pdf', sizeBytes: 1, sizeLabel: '1 B' } as any });
     for (const uid of ['com1', 'exp', 'mon']) {
@@ -62,6 +74,10 @@ test('Pagamento confirmado avisa Comercial, Expedição e Monitoramento; canhoto
     assert.equal(wa.freight.saldoBloqueio, null);
     const liberado = ok(await call('com1', '/api/meus-fretes/notifications')).notifications.filter((n: any) => n.targetId === f.id && /Saldo liberado/.test(n.title));
     assert.equal(liberado.length, 1, 'Comercial avisado da liberação do saldo');
+    // Ignorar canhoto e pagar só o saldo: também libera, e fica registrado
+    const sem = ok(await call('fin', `/api/pagamentos/fretes/${f.id}/canhoto-whatsapp`, { semCanhoto: true, observacao: 'Saldo pago sem canhoto (canhoto ignorado pelo Financeiro)' }));
+    assert.equal(sem.freight.saldoBloqueio, null);
+    assert.match(sem.freight.canhotoWhatsappObs, /sem canhoto/);
   } finally {
     await new Promise<void>((r) => server.close(() => r()));
   }

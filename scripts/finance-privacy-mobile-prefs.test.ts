@@ -288,6 +288,21 @@ test('fluxo integrado: redação financeira na API, upload WebP/PNG mobile, ocor
       assert.equal(resAction.status, 200);
     }
 
+    // Monitoramento leva até a viagem: o adiantamento nasce no Financeiro quando o caminhão sai (regra atual)
+    const passo = async (uid: string, url: string, body: any, nome: string) => {
+      const r = await callJson(uid, url, body);
+      assert.ok(r.status < 300, `${nome}: ${JSON.stringify(r.body)}`);
+    };
+    await passo('mon1', `/api/meus-fretes/${freightId}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Av. Entrega, 100, Centro, Recife - PE' }, 'endereço');
+    for (const targetStage of ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']) {
+      if (targetStage === 'AGUARDANDO_EMISSAO') await passo('mon1', `/api/meus-fretes/${freightId}/attachments`, { category: 'NOTA_FISCAL', label: 'NF 1', fileName: 'nf-1.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }, 'nota fiscal');
+      await passo('mon1', `/api/meus-fretes/${freightId}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage }, targetStage);
+    }
+    for (const [doc, numero] of [['CTE', '5600'], ['MDFE', '320'], ['CIOT', '123456789012'], ['RPA', 'SISTEMA']]) {
+      await passo('emp-admin-master', `/api/emissao/${freightId}/documento`, { doc, acao: 'EMITIR', numero, serie: '1', origem: doc === 'RPA' ? 'SISTEMA' : undefined }, doc);
+    }
+    await passo('mon1', `/api/meus-fretes/${freightId}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage: 'CARREGADO_EM_TRANSPORTE' }, 'em viagem');
+
     // 3. Occurrence with attachment on Monitoramento
     const occRes = await callJson('mon1', `/api/meus-fretes/${freightId}/occurrences`, {
       title: 'Comprovante de pesagem na balança',

@@ -65,15 +65,15 @@ export function CnpjLookupHint({ value, onFound }: { value: string; onFound?: (r
 }
 
 /** CEP → endereço completo. Preenche logradouro, bairro e cidade/UF; a pessoa só põe o número. */
-export function CepAddressHelper({ onAddress, compact }: { onAddress: (endereco: string, parts: { cep: string; logradouro: string; numero: string; bairro: string; cidade: string; uf: string }) => void; compact?: boolean }) {
+export function CepAddressHelper({ onAddress, compact, escuro }: { onAddress: (endereco: string, parts: { cep: string; logradouro: string; numero: string; bairro: string; cidade: string; uf: string }) => void; compact?: boolean; escuro?: boolean }) {
   const [cep, setCep] = useState('');
   const [numero, setNumero] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const buscar = async () => {
+  const buscar = async (alvo = cep) => {
     setBusy(true);
     setMsg('');
-    const r = await lookupCEP(cep);
+    const r = await lookupCEP(alvo);
     setBusy(false);
     if (!r) {
       setMsg('CEP não encontrado.');
@@ -83,6 +83,29 @@ export function CepAddressHelper({ onAddress, compact }: { onAddress: (endereco:
     onAddress(endereco, { ...r, numero });
     setMsg(`✓ ${r.cidade}/${r.uf}`);
   };
+  if (escuro)
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-white/[0.04] border border-white/10 p-1.5">
+        <MapPin className="w-3.5 h-3.5 text-[#FFD400]" />
+        <input
+          value={cep}
+          onChange={(e) => {
+            const v = onlyDigits(e.target.value).slice(0, 8);
+            setCep(v.replace(/^(\d{5})(\d)/, '$1-$2'));
+            if (v.length === 8) void buscar(v); // busca sozinho ao completar o CEP
+          }}
+          placeholder="CEP"
+          inputMode="numeric"
+          aria-label="CEP"
+          className="w-28 px-2 py-1.5 rounded-lg bg-black/30 border border-white/10 text-base sm:text-xs font-mono text-white outline-none focus:border-[#FFD400]/60"
+        />
+        <input value={numero} onChange={(e) => setNumero(e.target.value.slice(0, 10))} placeholder="Nº" aria-label="Número" className="w-16 px-2 py-1.5 rounded-lg bg-black/30 border border-white/10 text-base sm:text-xs text-white outline-none focus:border-[#FFD400]/60" />
+        <button type="button" disabled={busy || onlyDigits(cep).length !== 8} onClick={() => void buscar()} className="px-2.5 py-1.5 rounded-lg bg-[#FFD400] text-[#070B10] text-[10px] font-black disabled:opacity-40">
+          {busy ? 'Buscando…' : 'Preencher pelo CEP'}
+        </button>
+        {msg && <span className={`text-[10px] font-bold ${msg.startsWith('✓') ? 'text-emerald-300' : 'text-red-300'}`}>{msg}</span>}
+      </div>
+    );
   return (
     <div className={`mt-1.5 flex flex-wrap items-center gap-1.5 ${compact ? '' : 'rounded-lg bg-slate-50 border border-slate-200 p-1.5'}`}>
       <MapPin className="w-3.5 h-3.5 text-slate-500" />

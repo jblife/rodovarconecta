@@ -175,11 +175,11 @@ export function registerMonitora2xrRoutes(app: Express, ctx: FreightRouteContext
     persistFreightAndSubDoc(f, sub);
   };
 
-  // Chapa ou munk: solicitar, agendar, confirmar, concluir, cancelar (ou remover)
+  // Chapa, munk ou guindaste: solicitar, agendar, confirmar, concluir, cancelar (ou remover)
   app.post('/api/monitora2xr/:id/programacao/:tipo', requireApprovedSession, guard, (req: AuthenticatedRequest, res) => {
     const u = req.sessionUser as Employee;
     const tipo = String(req.params.tipo) as ProgTipo;
-    if (tipo !== 'chapa' && tipo !== 'munk') {
+    if (tipo !== 'chapa' && tipo !== 'munk' && tipo !== 'guindaste') {
       res.status(400).json({ error: 'Tipo inválido.' });
       return;
     }

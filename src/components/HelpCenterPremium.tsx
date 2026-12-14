@@ -100,7 +100,7 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: true,
     question: 'Como pedir a localização do motorista em tempo real?',
     answer:
-      'Em Fretes Ativos (ou no MONITORA 2XR), toque em "GPS do motorista" no frete e envie o link pelo WhatsApp. O motorista abre o link, toca em "Permitir e ativar localização" e o caminhão aparece no mapa do frete, com velocidade e cidade, atualizando sozinho. O link precisa ser o endereço com cadeado (https): o portal já gera o certo. O cliente vê só o caminhão e a cidade no rastreio, nunca o telefone do motorista. Para parar, use "Desativar" no mesmo lugar.',
+      'No MONITORA 2XR, toque no frete e, no quadro "Rastreio do motorista", em "Ativar rastreio e gerar link do motorista" e depois "Enviar no WhatsApp" (em Fretes Ativos o botão é "GPS do motorista"). O motorista abre o link, toca em "Permitir e ativar localização" e o caminhão aparece no mapa do frete, com velocidade e cidade, atualizando sozinho. O link precisa ser o endereço com cadeado (https): o portal já gera o certo. O cliente vê só o caminhão e a cidade no rastreio, nunca o telefone do motorista. Para parar, use "Desativar" no mesmo lugar.',
   },
   {
     id: 'faq-gps-problemas',
@@ -220,7 +220,23 @@ const FAQ_ITEMS: FaqItem[] = [
     featured: true,
     question: 'Por que não consigo pagar o saldo de um frete?',
     answer:
-      'O saldo só é liberado depois que o canhoto (comprovante de entrega) é anexado e conferido no frete. Enquanto isso, o botão de pagamento mostra o motivo do bloqueio. Anexe o canhoto na aba Documentos do frete ou direto na tela de comprovante do Financeiro, marque como conferido e o saldo fica liberado. Toda tentativa bloqueada e toda conferência ficam registradas na auditoria.',
+      'O saldo só é liberado depois que o canhoto (comprovante de entrega) é anexado e conferido no frete. Enquanto isso, o botão de pagamento mostra o motivo do bloqueio. Anexe o canhoto na aba Documentos do frete ou direto na tela de comprovante do Financeiro, marque como conferido e o saldo fica liberado. Toda tentativa bloqueada e toda conferência ficam registradas na auditoria. Se o canhoto não vier, o Financeiro pode tocar em "Ignorar canhoto e pagar" no card: o saldo é liberado e fica registrado quem ignorou o canhoto.',
+  },
+  {
+    id: 'faq-financeiro-cards',
+    category: 'Fretes e Operações',
+    featured: true,
+    question: 'Como funciona o novo card do Financeiro?',
+    answer:
+      'Cada frete é um card com as cores da RODOVAR. Em cima: protocolo, situação (Pagar adiantamento, Em viagem, Pagar saldo, Atrasado ou Pago integral), cliente e rota. No meio: quem recebe, com a chave PIX, e as duas parcelas lado a lado: adiantamento e saldo, cada uma com valor, vencimento e o botão Ver comprovante quando já foi paga. A barra verde mostra quanto já foi pago. Embaixo vem o próximo passo em amarelo (Pagar adiantamento, Confirmar entrega, Anexar canhoto, Ignorar canhoto e pagar, ou Pagar saldo) e os atalhos WhatsApp, Comprovante, Detalhes e Canhoto. O adiantamento chega ao Financeiro quando o caminhão sai para a viagem. No celular, o card ocupa a tela inteira e os botões são grandes para o dedo.',
+  },
+  {
+    id: 'faq-financeiro-whatsapp',
+    category: 'Fretes e Operações',
+    featured: false,
+    question: 'Como mando o comprovante de pagamento para o motorista pelo WhatsApp?',
+    answer:
+      'Depois de pagar e guardar o comprovante (adiantamento ou saldo), toque em WhatsApp no card. No celular (iPhone ou Android) abre a tela de compartilhar já com o arquivo: escolha o WhatsApp e a conversa do motorista. No computador, o comprovante é baixado e abre a conversa do WhatsApp com o motorista com a mensagem pronta; é só anexar o arquivo baixado. O sistema manda o comprovante mais recente (o do saldo, se já foi pago).',
   },
   {
     id: 'faq-margem',
@@ -367,6 +383,8 @@ interface TrainingScenario {
   duration: string;
   steps: string[];
   expectedResult: string;
+  /** Prints da tela tirados do ambiente de demonstração (public/assets/treinamento/). */
+  imagens?: { src: string; legenda: string }[];
 }
 
 /** Perguntas e respostas rápidas por tela do treinamento. */
@@ -408,8 +426,12 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
     { q: 'O cliente pode participar?', a: 'Nesta versão, o cliente é escolhido como assunto da reunião (aparece na Pauta). A chamada é só para funcionários com acesso ao portal.' },
   ],
   monitora_2xr: [
+    { q: 'O caminhão não aparece no mapa. O que faço?', a: 'Veja o quadro "Rastreio do motorista": se está em "Aguardando o motorista autorizar", reenvie o link pelo WhatsApp. Se está "Sem sinal", o motorista fechou a página ou bloqueou o celular: peça para abrir o link de novo.' },
+    { q: 'De onde vem o clima do mapa?', a: 'Da previsão numérica Open-Meteo, para o horário combinado em cada parada. Se o horário já passou, mostra o tempo de agora. A previsão alcança até 16 dias.' },
+    { q: 'O que significam 🦺, 🚛 e 🏗️ no mapa?', a: '🦺 é chapa/ajudantes, 🚛 é munk e 🏗️ é guindaste, na parada onde foram programados (programe nos quadros Chapa, Munk e Guindaste do frete). Amarelo = a programar, azul = agendado, verde = confirmado.' },
+    { q: 'O motorista precisa instalar algum aplicativo?', a: 'Não. Ele só abre o link no navegador do celular e toca em "Permitir". O link precisa ser https (com cadeado): o portal já gera o certo.' },
     { q: 'Como pago chapa e ajudantes separados?', a: 'No campo Chapa, escolha "Cada um recebe o seu" e preencha nome, função, valor e PIX de cada pessoa. Com "Uma pessoa recebe por todos", sai um pagamento só.' },
-    { q: 'Quando o Financeiro vê o pagamento do chapa ou Munk?', a: 'Quando o frete fica Entregue. Aparece um pagamento separado com final -CH ou -MK.' },
+    { q: 'Quando o Financeiro vê o pagamento do chapa, munk ou guindaste?', a: 'Quando o frete fica Entregue. Aparece um pagamento separado com final -CH (chapa), -MK (munk) ou -GD (guindaste).' },
   ],
   mensagens: [
     { q: 'Como mando figurinha?', a: 'Toque na carinha ao lado do campo de texto e escolha uma figurinha RODOVAR ou um emoji de transporte.' },
@@ -428,6 +450,9 @@ const TRAINING_FAQ: Partial<Record<MenuSection, { q: string; a: string }[]>> = {
     { q: 'Chegou transferência faltando volume, e agora?', a: 'Em "Conferir chegada", marque cada volume como Chegou, Avariado ou Falta. A transferência fica "recebida com divergência" e a unidade de origem é avisada na hora.' },
   ],
   emissao_documentos: [
+    { q: 'Como o sistema preenche os dados sozinho?', a: 'Ao anexar o PDF ou o XML, o sistema lê a chave de acesso de 44 dígitos (que traz modelo, série e número) e os dados do documento: valor da carga, placa, motorista, notas fiscais e CT-es vinculados. Depois confere com o frete e mostra ✓ ou ✗.' },
+    { q: 'Posso anexar foto do documento?', a: 'Pode anexar, mas foto não dá para ler automaticamente: digite os dados à mão. Prefira o PDF ou o XML do sistema emissor.' },
+    { q: 'Quando uso o RPA do sistema e quando anexo o de fora?', a: 'O padrão é o RPA do sistema, que já sai com os dados do frete. Se o RPA foi feito em outro sistema (ex.: GW), anexe o PDF: contrato, valores e CT-es são lidos sozinhos.' },
     { q: 'Quando um frete aparece na minha fila?', a: 'Assim que o Monitoramento marca o caminhão como "Carregado — aguardando emissão". Você recebe um aviso vermelho no sino com o protocolo do frete.' },
     { q: 'O que significam as cores do cronômetro?', a: 'Tempo que o caminhão está carregado esperando os documentos: verde até 30 min, amarelo até 1 h e vermelho acima de 1 h.' },
     { q: 'Quando o CIOT é exigido?', a: 'Para terceiro, autônomo ou veículo contratado. Para frota própria o CIOT já vem dispensado automaticamente.' },
@@ -657,7 +682,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
           '5. Quando chegar o aviso "Documentos emitidos — liberar viagem", avance para "Em transporte" e siga até "Entregue" / "Finalizado" com o comprovante conferido.',
           '6. Em caso de imprevisto na estrada, abra a aba "Ocorrências", escolha a severidade, anexe evidência e salve.',
         ],
-        expectedResult: 'Linha do tempo atualizada em tempo real, viagem liberada só com os 3 documentos e histórico operacional completo.',
+        expectedResult: 'Linha do tempo atualizada em tempo real, viagem liberada só com os 4 documentos (CT-e, MDF-e, CIOT e RPA) e histórico operacional completo.',
       },
       {
         id: 'fati-2',
@@ -780,29 +805,154 @@ const TRAINING_MODULES: TrainingPageModule[] = [
     ],
   },
   {
+    section: 'monitora_2xr',
+    title: 'MONITORA 2XR (mapa inteligente e rastreio ao vivo)',
+    category: 'Fretes & Logística',
+    sectorBadge: 'Monitoramento',
+    objective: 'Acompanhar cada frete do carregamento à entrega em uma tela só: fila ao vivo, mapa com a rota, clima e chapa, caminhão em tempo real pelo GPS do motorista e a equipe do frete em foto.',
+    scenarios: [
+      {
+        id: 'm2x-mapa',
+        title: 'Cenário 1: Abrir o frete e ler o Mapa inteligente',
+        level: 'Essencial',
+        duration: '2 min',
+        steps: [
+          '1. Abra "MONITORA 2XR" e toque no frete na fila (use as etapas no topo ou a busca para achar rápido).',
+          '2. Acima da fila aparece o Mapa inteligente: a linha amarela é a rota pela estrada, 📦 é a coleta e 🏁 cada entrega.',
+          '3. Em cada parada aparece o clima previsto para o horário combinado (☀️ 🌧️ ⛈️ e a temperatura), 🦺 se tem chapa, 🚛 se tem munk e 🏗️ se tem guindaste. A cor diz a situação: amarelo a programar, azul agendado, verde confirmado.',
+          '4. Embaixo do mapa, os cartões do roteiro mostram cidade, horário, chance de chuva e a chegada estimada (já contando as pausas da Lei do Motorista).',
+          '5. No canto, o selo do clima resume a rota: verde tempo bom, amarelo atenção, vermelho risco. Use ⤢ para abrir o mapa em tela cheia.',
+        ],
+        expectedResult: 'Em segundos você vê o caminho todo, o tempo em cada ponto e o que está programado em cada parada, sem abrir outra tela.',
+        imagens: [
+          { src: '/assets/treinamento/monitora-mapa.jpg', legenda: 'Mapa inteligente: rota, caminhão ao vivo, clima e roteiro' },
+          { src: '/assets/treinamento/monitora-tela-cheia.jpg', legenda: 'Mapa em tela cheia' },
+        ],
+      },
+      {
+        id: 'm2x-gps',
+        title: 'Cenário 2: Ligar o rastreio do motorista (ele autoriza pelo link)',
+        level: 'Essencial',
+        duration: '3 min',
+        steps: [
+          '1. No quadro "Rastreio do motorista", toque em "Ativar rastreio e gerar link do motorista".',
+          '2. Toque em "Enviar no WhatsApp": a mensagem já vai pronta com o link para o telefone do motorista. Sem telefone, use "Copiar link".',
+          '3. Os três passos mostram onde está: 🔗 Link criado → ✋ Motorista autorizou → 📡 Posição ao vivo.',
+          '4. O motorista abre o link, lê o que será compartilhado e toca em "Permitir". Ele pode pausar ou parar quando quiser.',
+          '5. Quando fica "AO VIVO", o caminhão aparece no mapa e o mapa desce até ele (efeito de aproximação). O botão "Seguindo" faz o mapa acompanhar o caminhão a cada posição nova.',
+          '6. Para encerrar, toque em "Parar": o link deixa de funcionar.',
+        ],
+        expectedResult: 'Caminhão no mapa em tempo real, com velocidade, endereço e o rastro azul do que já andou.',
+        imagens: [{ src: '/assets/treinamento/monitora-rastreio.jpg', legenda: 'Rastreio do motorista ao vivo e equipe do frete em foto' }],
+      },
+      {
+        id: 'm2x-local',
+        title: 'Cenário 3: Localização automática nas etapas',
+        level: 'Operacional',
+        duration: '1 min',
+        steps: [
+          '1. Com o rastreio ao vivo, a "Última posição" do frete é atualizada sozinha pelo GPS. Não precisa digitar.',
+          '2. Em "Mudar etapa do frete" aparece "📡 Localização automática pelo GPS" com o endereço atual: ela vai junto no registro da etapa.',
+          '3. Só escreva no campo de localização se quiser corrigir o que o GPS mostrou.',
+        ],
+        expectedResult: 'Cada etapa fica registrada com o lugar certo, sem digitação.',
+      },
+      {
+        id: 'm2x-etapas',
+        title: 'Cenário 4: Avançar as etapas até a entrega (sem pular)',
+        level: 'Essencial',
+        duration: '4 min',
+        steps: [
+          '1. Em "Mudar etapa do frete", só a próxima etapa fica liberada: o sistema não deixa pular.',
+          '2. Ao terminar o carregamento, escolha "Carregado, aguardando documentos" e anexe a foto ou o PDF da nota fiscal (obrigatório). Os números das notas são opcionais.',
+          '3. Toque em "Aplicar": o frete vai para a fila da Emissão, que recebe aviso no sino.',
+          '4. Quando a Emissão termina, você recebe "Documentos emitidos — liberar viagem". No frete aparece "Documentos da viagem": baixe cada arquivo e confirme o envio ao motorista.',
+          '5. Avance para "Em viagem", depois "Descarregando" e "Entregue".',
+        ],
+        expectedResult: 'Frete andando etapa por etapa, com a Emissão e o Comercial avisados em cada passagem.',
+        imagens: [{ src: '/assets/treinamento/monitora-etapa.jpg', legenda: 'Mudar etapa: só a próxima fica liberada; nota fiscal obrigatória para a Emissão' }],
+      },
+      {
+        id: 'm2x-equipe',
+        title: 'Cenário 5: Quem cuida do frete (equipe em foto)',
+        level: 'Essencial',
+        duration: '1 min',
+        steps: [
+          '1. No topo do frete aparecem as fotos do Comercial (anel azul), da Expedição (anel roxo) e de quem acompanha no Monitoramento (anel amarelo).',
+          '2. O 👁 verde na foto de quem acompanha indica que o rastreio está ao vivo.',
+          '3. Passe o mouse na foto para ver o nome completo. Sem foto cadastrada, aparecem as iniciais: cada um pode pôr a sua foto em "Meu Perfil".',
+        ],
+        expectedResult: 'Você sabe na hora com quem falar sobre o frete.',
+      },
+    ],
+  },
+  {
     section: 'emissao_documentos',
-    title: 'Emissão de Documentos (CT-e, MDF-e e CIOT)',
+    title: 'Emissão de Documentos (CT-e, MDF-e, CIOT e RPA)',
     category: 'Financeiro & Docs',
     sectorBadge: 'Emissão de Documentos',
     objective: 'Emitir os documentos fiscais da viagem assim que o caminhão carrega, no menor tempo possível, para o Monitoramento liberar a viagem.',
     scenarios: [
       {
         id: 'emi-1',
-        title: 'Cenário 1: Assumir um frete carregado e emitir CT-e, MDF-e e CIOT',
+        title: 'Cenário 1: Assumir um frete carregado e baixar a nota fiscal',
         level: 'Essencial',
-        duration: '5 min',
+        duration: '2 min',
         steps: [
           '1. Abra "Emissão de Documentos". A fila mostra os caminhões carregados, do que espera há mais tempo para o mais novo.',
           '2. Confira o cronômetro: verde até 30 min, amarelo até 1 h, vermelho acima de 1 h.',
-          '3. Clique em "Assumir" para ficar responsável pelo frete.',
-          '4. Em CT-e e MDF-e, informe número, série e a chave de acesso de 44 dígitos e salve.',
-          '5. Em CIOT, informe o código (terceiro, autônomo ou contratado). Frota própria já vem dispensada.',
+          '3. No card, "📎 NF" mostra quantos arquivos de nota fiscal o Monitoramento mandou. Arquivo repetido aparece uma vez só, com "enviado 2×".',
+          '4. Clique em "Emitir documentos" e depois em "Assumir" para ficar responsável pelo frete.',
+          '5. Na lista "Nota fiscal recebida do motorista", clique em "⬇ Baixar" em cada nota e emita os documentos no sistema emissor.',
         ],
-        expectedResult: 'Documentos prontos, frete sai da fila e o Monitoramento recebe "Documentos emitidos — liberar viagem".',
+        expectedResult: 'Você fica como responsável e tem as notas em mãos para emitir CT-e, MDF-e, CIOT e RPA.',
+        imagens: [{ src: '/assets/treinamento/emissao-fila.jpg', legenda: 'Fila da Emissão: card com cronômetro, notas fiscais e o que falta emitir' }],
+      },
+      {
+        id: 'emi-auto',
+        title: 'Cenário 2: Anexar o PDF e deixar o sistema preencher tudo',
+        level: 'Essencial',
+        duration: '3 min',
+        steps: [
+          '1. Em cada documento (CT-e, MDF-e, CIOT), clique em "Anexar … (PDF ou XML)" e escolha o arquivo que o emissor gerou.',
+          '2. Aguarde "Lendo os dados…": número, série, chave de 44 dígitos e, no CT-e, o valor da carga aparecem sozinhos na caixa verde.',
+          '3. Confira a lista da caixa verde: ✓ verde = bate com o frete (placa, motorista, CT-e vinculado, notas fiscais); ✗ vermelho = diferente do sistema, com o valor certo embaixo.',
+          '4. Se estiver tudo certo, clique em "Confirmar … emitido". Para mudar algo, use "Corrigir à mão".',
+          '5. Arquivo no campo errado (ex.: MDF-e no campo do CT-e) é recusado com aviso. O XML do documento também é aceito e é o mais seguro.',
+        ],
+        expectedResult: 'Cada documento registrado em segundos, sem digitar chave nem valor, e conferido com os dados do frete.',
+        imagens: [{ src: '/assets/treinamento/emissao-leitura.jpg', legenda: 'Caixa verde: dados lidos do PDF e conferência com o frete' }],
+      },
+      {
+        id: 'emi-erro',
+        title: 'Cenário 3: O sistema não conseguiu ler o arquivo',
+        level: 'Operacional',
+        duration: '2 min',
+        steps: [
+          '1. Aparece a caixa amarela "Não deu para ler automaticamente" com o motivo (PDF escaneado, foto, chave não encontrada…).',
+          '2. Os campos ficam abertos: digite número, série e chave à mão.',
+          '3. Clique em "Ignorar" para fechar o aviso e siga normalmente.',
+          '4. Dica: foto não dá para ler. Prefira o PDF ou o XML que o sistema emissor gera.',
+        ],
+        expectedResult: 'O documento é registrado mesmo quando a leitura automática falha.',
+      },
+      {
+        id: 'emi-rpa',
+        title: 'Cenário 4: RPA do motorista — do sistema ou de fora',
+        level: 'Essencial',
+        duration: '3 min',
+        steps: [
+          '1. No quadro "RPA (recibo do motorista)", o padrão é "Gerar RPA do sistema": abre o RPA com os dados do frete, motorista e valores. Imprima ou salve em PDF.',
+          '2. Clique em "Confirmar: usei o RPA do sistema".',
+          '3. Se o RPA foi feito em outro sistema (ex.: GW), clique em "Anexar RPA de fora (PDF)": contrato, valor do frete, adiantamento, saldo e CT-es são lidos sozinhos.',
+          '4. Frota própria já vem com o RPA dispensado.',
+        ],
+        expectedResult: 'RPA registrado; com CT-e, MDF-e, CIOT e RPA prontos, o Monitoramento é avisado para liberar a viagem.',
+        imagens: [{ src: '/assets/treinamento/emissao-detalhe.jpg', legenda: 'Frete aberto: nota fiscal para baixar e os quatro documentos (CT-e, MDF-e, CIOT e RPA)' }],
       },
       {
         id: 'emi-2',
-        title: 'Cenário 2: Dispensar um documento ou corrigir um número errado',
+        title: 'Cenário 5: Dispensar um documento ou corrigir um número errado',
         level: 'Conferência & Exclusão',
         duration: '3 min',
         steps: [
@@ -814,7 +964,7 @@ const TRAINING_MODULES: TrainingPageModule[] = [
       },
       {
         id: 'emi-3',
-        title: 'Cenário 3: Carga entregue — encerrar o MDF-e e dar baixa no CT-e',
+        title: 'Cenário 6: Carga entregue — encerrar o MDF-e e dar baixa no CT-e',
         level: 'Operacional',
         duration: '3 min',
         steps: [
@@ -2342,6 +2492,18 @@ export const HelpCenterPremium: React.FC<HelpCenterPremiumProps> = ({
                       );
                     })}
                   </ol>
+                  {!!sc.imagens?.length && (
+                    <div style={{ display: 'grid', gap: 10, gridTemplateColumns: sc.imagens.length > 1 ? 'repeat(auto-fit, minmax(260px, 1fr))' : '1fr', margin: '4px 0 10px' }}>
+                      {sc.imagens.map((im) => (
+                        <figure key={im.src} style={{ margin: 0, border: '1px solid #e3e8ef', borderRadius: 14, overflow: 'hidden', background: '#10151c' }}>
+                          <a href={im.src} target="_blank" rel="noreferrer" title="Abrir o print em tamanho grande">
+                            <img src={im.src} alt={im.legenda} loading="lazy" style={{ display: 'block', width: '100%', height: 'auto' }} />
+                          </a>
+                          <figcaption style={{ padding: '8px 12px', fontSize: 12, color: '#cbd5e1', background: '#10151c' }}>{im.legenda}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  )}
                   <p className="hc2-expected"><CheckCircle2 size={14} /> Resultado esperado: {sc.expectedResult}</p>
                 </div>
               );

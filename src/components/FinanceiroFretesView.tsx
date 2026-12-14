@@ -84,6 +84,7 @@ import {
   usePWAInstall,
 } from '../lib/pwaShareTarget';
 import { ReceberComprovanteModal } from './ReceberComprovanteModal';
+import { FinanceFreightCard } from './financeiro/FinanceFreightCard';
 import { BankCombobox } from './BankCombobox';
 import { emitPortalToast, inferToastTypeFromMessage } from './ui/GlobalToastViewport';
 import { isValidBank } from '../data/brazilianBanks';
@@ -1712,6 +1713,85 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
     });
   };
 
+  // Saldo sem canhoto: o Financeiro ignora o canhoto e confirma só o pagamento
+  const handlePagarSemCanhoto = async (freight: FreightRecord) => {
+    if (!canExecutePayment) return;
+    const ok = window.confirm(
+      `Pagar o saldo do frete ${freight.code} sem o canhoto?\n\nO sistema registra que o canhoto foi ignorado por ${currentUser.name} e abre o pagamento do saldo.`
+    );
+    if (!ok) return;
+    try {
+      const r = await fetch(`/api/pagamentos/fretes/${encodeURIComponent(freight.id)}/canhoto-whatsapp`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ semCanhoto: true, observacao: 'Saldo pago sem canhoto (canhoto ignorado pelo Financeiro)' }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Não foi possível liberar o saldo sem canhoto.');
+      await fetchServerPaymentData();
+      openPaymentModal((j.freight as FreightRecord) || freight, 'SALDO');
+    } catch (e) {
+      triggerToast(e instanceof Error ? e.message : 'Falha ao liberar o saldo sem canhoto.');
+    }
+  };
+
+  // Comprovante de pagamento pelo WhatsApp: no celular abre o compartilhar (com o arquivo);
+  // no computador baixa o arquivo e abre a conversa com o motorista para anexar.
+  const [whatsBusyId, setWhatsBusyId] = useState<string | null>(null);
+  const handleComprovanteWhatsapp = async (freight: FreightRecord) => {
+    const saldo = !!freight.docs.comprovanteSaldo;
+    const docFile = freight.docs.comprovanteSaldo || freight.docs.comprovanteAdiantamento;
+    if (!docFile) {
+      triggerToast('Este frete ainda não tem comprovante de pagamento.');
+      return;
+    }
+    setWhatsBusyId(freight.id);
+    try {
+      let blob: Blob | null = null;
+      const raw = docFile.dataUrl || (await getFileDataFromIndexedDB(docFile.id));
+      if (raw && raw.startsWith('data:')) {
+        blob = await (await fetch(raw)).blob();
+      } else if (raw) {
+        const url = new URL(raw, window.location.origin);
+        if (url.origin !== window.location.origin) throw new Error('Endereço de documento não autorizado.');
+        const resp = await fetch(url.href, { headers: getAuthHeaders(), credentials: 'include' });
+        if (!resp.ok) throw new Error('Não foi possível baixar o comprovante.');
+        blob = await resp.blob();
+      }
+      if (!blob) throw new Error('Arquivo do comprovante indisponível.');
+      const file = new File([blob], docFile.fileName || `comprovante-${freight.code}.pdf`, { type: blob.type || 'application/pdf' });
+      const parcela = saldo ? 'saldo' : 'adiantamento';
+      const valor = saldo ? freight.valorSaldo : freight.valorAdiantamento;
+      const texto = `RODOVAR — Comprovante de pagamento do ${parcela} do frete ${freight.code} (${freight.origem} → ${freight.destino}): ${formatCurrencyBRL(valor)}.`;
+      const nav: any = navigator;
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        try {
+          await nav.share({ files: [file], text: texto, title: `Comprovante ${freight.code}` });
+          triggerToast('Comprovante compartilhado', 'Escolha o WhatsApp e a conversa do motorista.');
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      const tel = String(freight.motoristaTelefone || '').replace(/\D/g, '');
+      const numero = tel ? (tel.startsWith('55') ? tel : `55${tel}`) : '';
+      window.open(`https://wa.me/${numero}?text=${encodeURIComponent(texto + ' (arquivo em anexo)')}`, '_blank', 'noopener');
+      triggerToast('Comprovante baixado', 'Anexe o arquivo na conversa do WhatsApp que abriu.');
+    } catch (e) {
+      triggerToast(e instanceof Error ? e.message : 'Falha ao preparar o comprovante.');
+    } finally {
+      setWhatsBusyId(null);
+    }
+  };
+
   const handleDownloadDocument = (freight: FreightRecord, docFile: FreightDocumentFile, resolvedDataUrl: string | null) => {
     if (resolvedDataUrl) {
       const a = document.createElement('a');
@@ -2378,7 +2458,7 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
                         </div>
                         <UnitUnavailableBadge unit={frete.unidadeOperacional} compact className="mb-1" />
                         <p className="font-extrabold text-[#15191D]">
-                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{pixBloqueiaPagamento(frete.pixPendencia) && <span title={frete.pixPendencia?.status === 'ABERTA' ? 'PIX ou conta errado: aguardando o Monitoramento corrigir' : 'PIX corrigido: aguardando a sua conferência'} className={`ml-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black align-middle ${frete.pixPendencia?.status === 'ABERTA' ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`}>{frete.pixPendencia?.status === 'ABERTA' ? 'PIX errado' : 'PIX corrigido · conferir'}</span>}{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} •{' '}
+                          {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{pixBloqueiaPagamento(frete.pixPendencia) && <span title={frete.pixPendencia?.status === 'ABERTA' ? 'PIX ou conta errado: aguardando o Monitoramento corrigir' : 'PIX corrigido: aguardando a sua conferência'} className={`ml-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black align-middle ${frete.pixPendencia?.status === 'ABERTA' ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`}>{frete.pixPendencia?.status === 'ABERTA' ? 'PIX errado' : 'PIX corrigido · conferir'}</span>}{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'GUINDASTE' ? 'Guindaste' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} •{' '}
                           <span className="font-semibold text-gray-500 text-xs">
                             {formatIsoDateBr(frete.dataCarregamento || frete.createdAtDate)}
                           </span>
@@ -2723,284 +2803,32 @@ export const FinanceiroFretesView: React.FC<FinanceiroFretesViewProps> = ({
         </div>
 
         {/* MOBILE STACKED CARDS (< 768px) */}
-        <div className="rv-finance-cards">{paginatedFreights.length === 0 && <p className="p-8 text-center text-sm text-gray-500">Nenhum frete corresponde aos filtros selecionados.</p>}
-          {paginatedFreights.map((frete) => {
-            const isPendingAdiant = frete.status === 'Pendente Adiantamento';
-            const isAdiantPagoOrSaldo =
-              frete.status === 'Adiantamento Pago' || frete.status === 'Pendente Saldo';
-            const isAguardandoEntrega = frete.status === 'Aguardando Entrega';
-            const isPago = frete.status === 'Pago';
-            const adiantAlert = evaluateFreightAdiantamentoAlert(frete);
-            const saldoAlert = evaluateFreightSaldoAlert(frete);
-            const mobileCardTone =
-              adiantAlert.level === 'ADIANTAMENTO_ATRASADO_6H' ||
-              saldoAlert.level === 'SALDO_ATRASADO_24H'
-                ? 'bg-red-50/90 border-l-4 border-l-[#C81E1E]'
-                : saldoAlert.level === 'PENDENTE_SALDO'
-                ? 'bg-amber-50/90 border-l-4 border-l-[#FFD400]'
-                : 'bg-white';
-
-            return (
-              <div key={frete.id} className={`p-3.5 space-y-2.5 ${mobileCardTone}`}>
-                <div className="flex items-center justify-between gap-2 pb-1 border-b border-gray-100">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <CarrierBrandLogo brand={frete.empresaMarca || 'RODOVAR'} size="lg" className="shrink-0 max-w-full" />
-                    <span className="px-2 py-0.5 rounded bg-[#11151C] text-[#FACC15] font-black text-[10px] whitespace-nowrap shrink-0">
-                      {getUnitShortTag(frete.unidadeOperacional)}
-                    </span>
-                    <UnitUnavailableBadge unit={frete.unidadeOperacional} compact />
-                  </div>
-                  <span className="text-[11px] font-black text-gray-500 tabular-nums">
-                    {frete.code}<ViagemBadge protocolo={frete.viagemProtocolo} />{pixBloqueiaPagamento(frete.pixPendencia) && <span title={frete.pixPendencia?.status === 'ABERTA' ? 'PIX ou conta errado: aguardando o Monitoramento corrigir' : 'PIX corrigido: aguardando a sua conferência'} className={`ml-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-black align-middle ${frete.pixPendencia?.status === 'ABERTA' ? 'bg-red-600 text-white' : 'bg-sky-600 text-white'}`}>{frete.pixPendencia?.status === 'ABERTA' ? 'PIX errado' : 'PIX corrigido · conferir'}</span>}{frete.pagamentoParte && <span title={`Pagamento separado: ${frete.pagamentoParte.label}${frete.pagamentoParte.cidadeUf ? ' — ' + frete.pagamentoParte.cidadeUf : ''}`} className="ml-1 inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800 align-middle">Parte {frete.pagamentoParte.numero}/{frete.pagamentoParte.total}</span>}{frete.pagamentoApoio && <span title={`Pagamento separado gerado na entrega: ${frete.pagamentoApoio.label}`} className="ml-1 inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900 align-middle">{frete.pagamentoApoio.tipo === 'MUNK' ? 'Munk' : frete.pagamentoApoio.tipo === 'AJUDANTE' ? 'Ajudante' : frete.pagamentoApoio.tipo === 'EQUIPE' ? 'Chapa + ajudantes' : 'Chapa'}</span>} • {frete.dataCarregamento || frete.createdAtDate}
-                  </span>
-                </div>
-
-                <div className="flex items-start justify-between gap-2 min-w-0">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-extrabold text-[#15191D] break-words">
-                      {frete.cliente}
-                    </h3>
-                    <p className="text-xs text-[#15191D] font-bold mt-0.5 break-words">
-                      {frete.origem} ➔ {frete.destino}
-                    </p>
-                    <p className="text-[11px] text-gray-500 font-semibold mt-0.5 break-words">
-                      Motorista: {frete.motoristaNome || frete.favorecido}
-                    </p>
-                  </div>
-
-                  {/* Mobile Status Pill */}
-                  {adiantAlert.level === 'ADIANTAMENTO_ATRASADO_6H' ? (
-                    <span className="bg-[#C81E1E] text-white font-black text-[10.5px] px-2.5 py-1 rounded-full shrink-0">
-                      Adiant. &gt; 6h
-                    </span>
-                  ) : saldoAlert.level === 'SALDO_ATRASADO_24H' ? (
-                    <span className="bg-[#C81E1E] text-white font-black text-[10.5px] px-2.5 py-1 rounded-full shrink-0">
-                      Saldo &gt; 24h
-                    </span>
-                  ) : (
-                    <>
-                      {isPendingAdiant && (
-                        <span className="bg-[#FACC15] text-[#080B0D] font-extrabold text-[10.5px] px-2.5 py-1 rounded-full shrink-0">
-                          Pendente Adiant.
-                        </span>
-                      )}
-                      {isAdiantPagoOrSaldo && (
-                        <span
-                          className={`font-extrabold text-[10.5px] px-2.5 py-1 rounded-full shrink-0 ${
-                            saldoAlert.level === 'PENDENTE_SALDO' ||
-                            frete.status === 'Pendente Saldo'
-                              ? 'bg-[#FFD400] text-[#080B0D] border border-amber-500'
-                              : 'bg-[#1D4ED8] text-white'
-                          }`}
-                        >
-                          {frete.status === 'Pendente Saldo' ||
-                          saldoAlert.level === 'PENDENTE_SALDO'
-                            ? 'Pendente Saldo'
-                            : 'Adiantamento Pago'}
-                        </span>
-                      )}
-                      {isAguardandoEntrega && (
-                        <span className="bg-[#0284C7] text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-full shrink-0">
-                          Aguardando Entrega
-                        </span>
-                      )}
-                      {isPago && (
-                        <span className="bg-[#15803D] text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-full shrink-0">
-                          Pago Integral
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-gray-50 rounded-xl p-2.5 border border-gray-100">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-[11px] text-gray-500 break-words">
-                      Coleta: {formatIsoDateBr(frete.dataColeta)} | Entrega: {formatIsoDateBr(frete.dataEntrega)}
-                    </p>
-                    <p className="font-bold text-[#15191D] mt-0.5 tabular-nums break-words">
-                      Regra {frete.regraLabel}: Total {formatProtectedCurrency(frete.valorTotal)}
-                    </p>
-                    <p className="text-[11px] text-gray-700 tabular-nums break-words">
-                      Adiant.: {formatProtectedCurrency(frete.valorAdiantamento)} ({frete.percentualAdiantamento}%) • Saldo:{' '}
-                      {formatProtectedCurrency(frete.valorSaldo)} ({frete.percentualSaldo}%)
-                    </p>
-                    {(frete.vencimentoAdiantamentoIso || frete.vencimentoSaldoIso) && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {renderInstallmentDeadlineBadge(
-                          'Venc. Adiant.',
-                          frete.vencimentoAdiantamentoIso,
-                          frete.adiantamentoPago,
-                          false,
-                          6
-                        )}
-                        {renderInstallmentDeadlineBadge(
-                          'Venc. Saldo',
-                          frete.vencimentoSaldoIso || frete.entregaConfirmadaEm,
-                          frete.saldoPago,
-                          saldoAlert.level === 'PENDENTE_SALDO',
-                          24
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {canSeeFinancialStatsAndValues && showMonetaryValues && (
-                  <div className="rv-payment-progress" aria-label="Progresso de pagamento">
-                    <progress
-                      max={frete.valorTotal || 1}
-                      value={Math.min(
-                        frete.valorTotal,
-                        (frete.adiantamentoPago ? frete.valorAdiantamento : 0) +
-                          (frete.saldoPago ? frete.valorSaldo : 0)
-                      )}
-                    />
-                    <span>{frete.status}</span>
-                  </div>
-                )}
-
-                {/* Docs row */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {frete.docs.cte && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDocPreview(frete, frete.docs.cte!)}
-                      className="bg-[#15803D] text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>CT-e</span>
-                      <FileText className="w-3 h-3" />
-                    </button>
-                  )}
-                  {frete.docs.mdfe && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDocPreview(frete, frete.docs.mdfe!)}
-                      className="bg-[#15803D] text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>MDF-e</span>
-                      <Paperclip className="w-3 h-3" />
-                    </button>
-                  )}
-                  {frete.docs.rpa && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDocPreview(frete, frete.docs.rpa!)}
-                      className="bg-[#15803D] text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>RPA</span>
-                      <Paperclip className="w-3 h-3" />
-                    </button>
-                  )}
-                  {frete.docs.comprovanteAdiantamento && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleOpenDocPreview(frete, frete.docs.comprovanteAdiantamento!)
-                      }
-                      className="bg-emerald-700 text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md cursor-pointer"
-                    >
-                      ✅ Comp. Adiant.
-                    </button>
-                  )}
-                  {frete.docs.comprovanteSaldo && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDocPreview(frete, frete.docs.comprovanteSaldo!)}
-                      className="bg-emerald-800 text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md cursor-pointer"
-                    >
-                      ✅ Comp. Saldo
-                    </button>
-                  )}
-                  {frete.docs.comprovanteEntrega && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDocPreview(frete, frete.docs.comprovanteEntrega!)}
-                      className="bg-emerald-700 text-white font-extrabold text-[10.5px] px-2.5 py-1 rounded-md cursor-pointer"
-                    >
-                      ✅ Canhoto
-                    </button>
-                  )}
-                </div>
-
-                {/* Mobile Action Buttons (100% Touch >= 44px) */}
-                <div className="pt-1 flex flex-wrap items-center gap-2">
-                  {isPendingAdiant && canExecutePayment && (
-                    <button
-                      type="button"
-                      onClick={() => openPaymentModal(frete, 'ADIANTAMENTO')}
-                      className="w-full min-h-[44px] bg-[#11151C] hover:bg-black text-[#FACC15] font-extrabold text-xs py-2.5 px-3 rounded-xl shadow-xs cursor-pointer"
-                    >
-                      Realizar Pagamento
-                    </button>
-                  )}
-                  {(isAdiantPagoOrSaldo || isAguardandoEntrega) && !frete.entregaConfirmada && (
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmDelivery(frete)}
-                      className="flex-1 min-w-[130px] min-h-[44px] bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2 px-2.5 rounded-xl cursor-pointer"
-                    >
-                      Confirmar Entrega
-                    </button>
-                  )}
-                  {(isAdiantPagoOrSaldo || isAguardandoEntrega) && canExecutePayment && (
-                    <button
-                      type="button"
-                      onClick={() => openPaymentModal(frete, 'SALDO')}
-                      className="flex-1 min-w-[120px] min-h-[44px] bg-white text-[#15191D] border border-gray-300 font-extrabold text-xs py-2 px-2.5 rounded-xl shadow-2xs cursor-pointer"
-                    >
-                      Pagar Saldo
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={uploadingCanhotoFreightId === frete.id}
-                    onClick={() => triggerCanhotoUpload(frete)}
-                    className="flex-1 min-w-[130px] min-h-[44px] bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-300 font-extrabold text-xs py-2 px-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-60"
-                  >
-                    {uploadingCanhotoFreightId === frete.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    ) : (
-                      <Upload className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{frete.docs.comprovanteEntrega ? 'Atualizar Canhoto' : 'Anexar Canhoto'}</span>
-                  </button>
-                  {canExecutePayment && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShareModalDraft(null);
-                        setShareModalFreightId(frete.id);
-                        setIsShareModalOpen(true);
-                      }}
-                      className="flex-1 min-w-[130px] min-h-[44px] bg-[#FFD400] hover:bg-yellow-400 text-[#080B0D] font-extrabold text-xs py-2 px-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
-                    >
-                      <Share2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Comprovante</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedOrderDetails(frete)}
-                    className="flex-1 min-w-[130px] min-h-[44px] bg-[#11151C] hover:bg-black text-[#FACC15] font-extrabold text-xs py-2 px-2.5 rounded-xl shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span>Ver Detalhes</span>
-                  </button>
-                  {canDeleteFreight(currentUser, null) && (<button
-                    type="button"
-                    onClick={() => setConfirmDeleteFreight(frete)}
-                    className="min-w-[44px] min-h-[44px] bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold text-xs py-2 px-3 rounded-xl shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    title="Excluir frete permanentemente"
-                    aria-label={`Excluir frete ${frete.code}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Excluir</span>
-                  </button>)}
-                </div>
-              </div>
-            );
-          })}
+        <div className="rv-finance-cards rv-fincards-grid">{paginatedFreights.length === 0 && <p className="p-8 text-center text-sm text-gray-500">Nenhum frete corresponde aos filtros selecionados.</p>}
+          {paginatedFreights.map((frete) => (
+            <FinanceFreightCard
+              key={frete.id}
+              frete={frete}
+              fmt={(v) => formatProtectedCurrency(v)}
+              showValues={canSeeFinancialStatsAndValues}
+              canPay={canExecutePayment}
+              canDelete={canDeleteFreight(currentUser, null)}
+              uploadingCanhoto={uploadingCanhotoFreightId === frete.id}
+              busyWhats={whatsBusyId === frete.id}
+              onPay={openPaymentModal}
+              onPaySemCanhoto={(f) => void handlePagarSemCanhoto(f)}
+              onConfirmDelivery={(f) => void handleConfirmDelivery(f)}
+              onCanhoto={triggerCanhotoUpload}
+              onOpenDoc={(f, d) => void handleOpenDocPreview(f, d)}
+              onWhatsapp={(f) => void handleComprovanteWhatsapp(f)}
+              onReceiveReceipt={(f) => {
+                setShareModalDraft(null);
+                setShareModalFreightId(f.id);
+                setIsShareModalOpen(true);
+              }}
+              onDetails={setSelectedOrderDetails}
+              onDelete={openDeleteModal}
+            />
+          ))}
         </div>
 
         {/* Barra de Paginação Escalável (janelas de 25 registros para bases 50k+) */}

@@ -2797,6 +2797,13 @@ export const MeusFretesExpedicaoView: React.FC<MeusFretesExpedicaoViewProps> = (
             })()}
 
             <DivergenciaMercadoriaAlert divergencia={selectedFreight.divergenciaMercadoria} />
+            {selectedFreight.situacaoMonitoramento === 'DEVOLVIDO_EXPEDICAO' && (
+              <div className="mx-4 mt-3 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-xs text-red-900" role="alert">
+                <p className="font-black uppercase tracking-wide">Devolvido pelo Monitoramento para correção</p>
+                {selectedFreight.motivoDevolucao && <p className="mt-1"><strong>Motivo:</strong> {selectedFreight.motivoDevolucao}</p>}
+                <p className="mt-1 text-red-800">Corrija o cadastro e clique em "Liberar para Monitoramento": o frete volta para a etapa em que estava, e o Monitoramento confere e anexa os documentos.</p>
+              </div>
+            )}
             <PixPendenciaAlert pendencia={selectedFreight.pixPendencia} freightId={selectedFreight.id} protocol={selectedFreight.protocol} userId={currentUser.id} mode="operacao" motoristaNome={selectedFreight.motoristaNome} motoristaTelefone={selectedFreight.motoristaTelefone} />
 
             {/* Modal Sub-navigation Tabs */}

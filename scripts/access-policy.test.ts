@@ -113,7 +113,7 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     // Regra: o frete nunca pula etapa (Aguardando coleta ➔ No local de coleta é recusado)
     const pulo=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'NO_LOCAL_COLETA'});
     assert.equal(pulo.status,409);assert.equal(pulo.body.code,'STAGE_SKIP_BLOCKED');assert.equal(pulo.body.proximaEtapa,'EM_DESLOCAMENTO_COLETA');
-    for(const targetStage of ['EM_DESLOCAMENTO_COLETA','NO_LOCAL_COLETA','AGUARDANDO_EMISSAO']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage,notasFiscais:'NF 123'}));
+    for(const targetStage of ['EM_DESLOCAMENTO_COLETA','NO_LOCAL_COLETA','AGUARDANDO_EMISSAO']){ if(targetStage==='AGUARDANDO_EMISSAO') ok(await call('mon','/'+id+'/attachments',{category:'NOTA_FISCAL',label:'NF 123',fileName:'nf-123.pdf',dataUrl:'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64')})); ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage,notasFiscais:'NF 123'})); }
     // Monitoramento ➔ Emissão ➔ Monitoramento: sem CT-e, MDF-e e CIOT a viagem não sai
     const blocked=await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage:'CARREGADO_EM_TRANSPORTE'});
     assert.equal(blocked.status,409);assert.equal(blocked.body.code,'EMISSION_PENDING');
@@ -123,7 +123,8 @@ test('frete único: Comercial → Expedição → Monitoramento; carteira, restr
     assert.equal(fila.rows[0].emissao.notasFiscais,'NF 123');
     ok(await emit('emi',{doc:'CTE',acao:'EMITIR',numero:'5649',serie:'1'}));
     ok(await emit('emi',{doc:'MDFE',acao:'EMITIR',numero:'321'}));
-    const last=ok(await emit('emi',{doc:'CIOT',acao:'DISPENSAR',motivo:'Contratação sem CIOT exigido'}));
+    ok(await emit('emi',{doc:'CIOT',acao:'DISPENSAR',motivo:'Contratação sem CIOT exigido'}));
+    const last=ok(await emit('emi',{doc:'RPA',acao:'EMITIR',numero:'SISTEMA',origem:'SISTEMA'}));
     assert.deepEqual(last.row.pendentes,[]);
     assert.equal(ok(await call('mon','/'+id)).freight.cteControle.numero,'5649');
     for(const targetStage of ['CARREGADO_EM_TRANSPORTE','NO_LOCAL_ENTREGA']) ok(await call('mon','/'+id+'/monitoramento-action',{action:'AVANCAR_ETAPA',targetStage}));

@@ -1,7 +1,9 @@
-// MONITORA 2XR: programação de chapa e munk, lembretes e alertas do frete em monitoramento.
+// MONITORA 2XR: programação de chapa, munk e guindaste, lembretes e alertas do frete em monitoramento.
 // Gravado no próprio frete (campo `monitora`), por isso aparece na hora no Painel TV e no Fretes Ativos.
 
-export type ProgTipo = 'chapa' | 'munk';
+export type ProgTipo = 'chapa' | 'munk' | 'guindaste';
+/** Tudo que o Monitoramento programa no frete, na ordem em que aparece. */
+export const PROG_TIPOS: ProgTipo[] = ['chapa', 'munk', 'guindaste'];
 export type ProgStatus = 'SOLICITAR' | 'AGENDADO' | 'CONFIRMADO' | 'CONCLUIDO' | 'CANCELADO';
 export type ProgLocal = 'COLETA' | 'ENTREGA';
 export type Prioridade = 'NORMAL' | 'ALTA' | 'URGENTE';
@@ -54,6 +56,8 @@ export interface Lembrete {
 export interface FreightMonitora {
   chapa?: ProgItem;
   munk?: ProgItem;
+  /** Guindaste (içamento pesado), programado como o munk. */
+  guindaste?: ProgItem;
   lembretes?: Lembrete[];
   prioridade?: Prioridade;
   /** Monitoramento confirmou que mandou CT-e, MDF-e e CIOT ao motorista. */
@@ -69,7 +73,7 @@ export const PROG_STATUS_LABEL: Record<ProgStatus, string> = {
   CONCLUIDO: 'Concluído',
   CANCELADO: 'Cancelado',
 };
-export const PROG_TIPO_LABEL: Record<ProgTipo, string> = { chapa: 'Chapa', munk: 'Munk' };
+export const PROG_TIPO_LABEL: Record<ProgTipo, string> = { chapa: 'Chapa', munk: 'Munk', guindaste: 'Guindaste' };
 
 /** Fila do monitoramento, na ordem da operação. */
 export const FILA_ETAPAS = ['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO', 'CARREGADO_EM_TRANSPORTE', 'NO_LOCAL_ENTREGA', 'ENTREGUE'] as const;
@@ -94,7 +98,7 @@ export function progBadge(tipo: ProgTipo, item?: ProgItem): { label: string; ton
 }
 
 export interface MonitoraAlert {
-  kind: 'ATRASO' | 'SEM_POSICAO' | 'LEMBRETE' | 'CHAPA' | 'MUNK' | 'OCORRENCIA' | 'OFICINA';
+  kind: 'ATRASO' | 'SEM_POSICAO' | 'LEMBRETE' | 'CHAPA' | 'MUNK' | 'GUINDASTE' | 'OCORRENCIA' | 'OFICINA';
   label: string;
   severity: 'alta' | 'media';
 }
@@ -126,10 +130,10 @@ export function monitoraAlerts(f: AlertInput, now = new Date(), hojeIso = now.to
   for (const l of f.monitora?.lembretes || []) {
     if (!l.feito && Date.parse(l.quandoIso) <= now.getTime()) out.push({ kind: 'LEMBRETE', label: `Lembrete: ${l.texto}`, severity: 'media' });
   }
-  for (const tipo of ['chapa', 'munk'] as ProgTipo[]) {
+  for (const tipo of PROG_TIPOS) {
     const it = f.monitora?.[tipo];
     if (!it || it.status === 'CONCLUIDO' || it.status === 'CANCELADO') continue;
-    const kind = tipo === 'chapa' ? 'CHAPA' : 'MUNK';
+    const kind = tipo === 'chapa' ? 'CHAPA' : tipo === 'munk' ? 'MUNK' : 'GUINDASTE';
     if (it.status === 'SOLICITAR') out.push({ kind, label: `${PROG_TIPO_LABEL[tipo]} ainda não agendado`, severity: 'alta' });
     else {
       const t = Date.parse(it.quandoIso || '');
@@ -203,7 +207,7 @@ export function sanitizeProg(body: any, actorName: string, nowFormatted: string)
 
 export interface ApoioPaymentLeg {
   key: string;
-  tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'EQUIPE';
+  tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'GUINDASTE' | 'EQUIPE';
   label: string;
   favorecido: string;
   pix?: string;
@@ -232,6 +236,11 @@ export function apoioPaymentLegs(mon?: FreightMonitora): ApoioPaymentLeg[] {
   if (munk && munk.status !== 'CANCELADO' && Number(munk.valorCentavos) > 0) {
     const nome = munk.recebedorNome || munk.fornecedor || 'Munk';
     out.push({ key: 'munk', tipo: 'MUNK', label: `Munk · ${nome}`, favorecido: nome, pix: munk.recebedorPix, cents: Number(munk.valorCentavos) });
+  }
+  const gd = mon?.guindaste;
+  if (gd && gd.status !== 'CANCELADO' && Number(gd.valorCentavos) > 0) {
+    const nome = gd.recebedorNome || gd.fornecedor || 'Guindaste';
+    out.push({ key: 'guindaste', tipo: 'GUINDASTE', label: `Guindaste · ${nome}`, favorecido: nome, pix: gd.recebedorPix, cents: Number(gd.valorCentavos) });
   }
   return out;
 }

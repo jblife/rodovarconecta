@@ -47,7 +47,7 @@ test('PIX errado: Financeiro avisa, Monitoramento corrige, Financeiro devolve e 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rodovar-pix-'));
   process.env.RODOVAR_DATA_ROOT = root;
   const user = (id: string, accessProfile: any, department: string): any => ({ id, name: id, login: id, email: `${id}@teste`, active: true, approvalStatus: 'APROVADO', accessLevel: 'FUNCIONARIO', department, accessProfile });
-  const users = [user('com', 'COMERCIAL', 'Comercial'), user('exp', 'EXPEDICAO', 'Expedição'), user('mon', 'MONITORAMENTO', 'Monitoramento'), user('fin', 'FINANCEIRO', 'Financeiro')];
+  const users = [user('com', 'COMERCIAL', 'Comercial'), user('exp', 'EXPEDICAO', 'Expedição'), user('mon', 'MONITORAMENTO', 'Monitoramento'), user('fin', 'FINANCEIRO', 'Financeiro'), user('emi', 'EMISSAO', 'Emissão de Documentos')];
   const engine = await import('../src/server/unifiedFreightEngine');
   const { registerPaymentReceiptRoutes } = await import('../src/server/paymentReceiptsEngine');
   const app = express();
@@ -94,6 +94,17 @@ test('PIX errado: Financeiro avisa, Monitoramento corrige, Financeiro devolve e 
       const cur = ok(await call('exp', `/api/meus-fretes/${fid}`), 'ler').freight;
       ok(await call('exp', `/api/meus-fretes/${fid}/expedicao-action`, { action, monitoramentoResponsavelId: 'mon', baseRevision: cur.revision }), action);
     }
+
+    // Monitoramento leva até a viagem: o adiantamento nasce no Financeiro quando o caminhão sai (regra atual)
+    ok(await call('mon', `/api/meus-fretes/${fid}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Av. Entrega, 100, Centro, Recife - PE' }), 'endereço');
+    for (const targetStage of ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']) {
+      if (targetStage === 'AGUARDANDO_EMISSAO') ok(await call('mon', `/api/meus-fretes/${fid}/attachments`, { category: 'NOTA_FISCAL', label: 'NF 1', fileName: 'nf-1.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }), 'nota fiscal');
+      ok(await call('mon', `/api/meus-fretes/${fid}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage }), targetStage);
+    }
+    for (const [doc, numero] of [['CTE', '5600'], ['MDFE', '320'], ['CIOT', '123456789012'], ['RPA', 'SISTEMA']]) {
+      ok(await call('emi', `/api/emissao/${fid}/documento`, { doc, acao: 'EMITIR', numero, serie: '1', origem: doc === 'RPA' ? 'SISTEMA' : undefined }), doc);
+    }
+    ok(await call('mon', `/api/meus-fretes/${fid}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage: 'CARREGADO_EM_TRANSPORTE' }), 'em viagem');
     const finRec = () => call('fin', '/api/pagamentos/fretes').then((r) => ok(r, 'financeiro').freights.find((x: any) => x.id === fid));
     assert.ok(await finRec(), 'frete chegou ao Financeiro');
 

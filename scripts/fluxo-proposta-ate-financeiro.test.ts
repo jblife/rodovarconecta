@@ -92,6 +92,7 @@ test('Fluxo completo: da Proposta de Frete aprovada até o Financeiro, com alert
     await adv('EM_DESLOCAMENTO_COLETA');
     ok(await call('mon', `/api/meus-fretes/${fid}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Rua do Comércio, 210, Petrolina - PE' }), 'endereço');
     await adv('NO_LOCAL_COLETA');
+    ok(await call('mon', `/api/meus-fretes/${fid}/attachments`, { category: 'NOTA_FISCAL', label: 'NF-e 55120', fileName: 'nf-55120.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }), 'nota fiscal');
     await adv('AGUARDANDO_EMISSAO', { notasFiscais: 'NF-e 55120' });
 
     // 5. Emissão: CT-e com valor da carga bem abaixo da proposta → alerta para o vendedor e a Expedição
@@ -105,6 +106,7 @@ test('Fluxo completo: da Proposta de Frete aprovada até o Financeiro, com alert
     assert.ok(JSON.stringify(hist).includes('divergência'), 'divergência registrada no histórico');
     ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'MDFE', acao: 'EMITIR', numero: '320', serie: '1', chave: digits(44, 2) }), 'mdfe');
     ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'CIOT', acao: 'EMITIR', numero: `${digits(12, 3)}/${digits(4, 4)}` }), 'ciot');
+    ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'RPA', acao: 'EMITIR', numero: 'SISTEMA', origem: 'SISTEMA' }), 'rpa');
 
     // 6. Viagem, entrega com canhoto, baixa e Financeiro
     await adv('CARREGADO_EM_TRANSPORTE', { ultimaLocalizacaoInformada: 'BR-116' });
@@ -116,6 +118,16 @@ test('Fluxo completo: da Proposta de Frete aprovada até o Financeiro, com alert
     ok(await call('emi', `/api/emissao/${fid}/baixa`, { observacao: 'MDF-e encerrado' }), 'baixa');
     const fin = ok(await call('fin', '/api/pagamentos/fretes'), 'financeiro').freights.find((x: any) => x.id === fid);
     assert.ok(fin, 'frete chega ao Financeiro');
+    // Valores certos: R$ 6.000,00 contratado em 70% / 30%
+    assert.equal(fin.valorTotal, 6000);
+    assert.equal(fin.valorAdiantamento, 4200, 'adiantamento 70%');
+    assert.equal(fin.valorSaldo, 1800, 'saldo 30%');
+    assert.equal(fin.adiantamentoPago, false);
+    assert.equal(fin.saldoBloqueio ?? null, null, 'canhoto conferido: saldo não fica travado');
+    // Financeiro avisado do pagamento a fazer
+    const avisosFin = ok(await call('fin', '/api/meus-fretes/notifications'), 'avisos fin').notifications.filter((n: any) => n.targetId === fid);
+    console.log('avisos do Financeiro:', avisosFin.map((n: any) => n.title));
+    assert.ok(avisosFin.length > 0, 'Financeiro recebe aviso do frete');
   } finally {
     await new Promise<void>((r) => server.close(() => r()));
   }

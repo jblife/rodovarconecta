@@ -23,3 +23,19 @@
 .tkm-controls button{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;border:1px solid rgba(15,23,42,.08);background:rgba(255,255,255,.95);color:#0f172a;box-shadow:0 6px 16px -8px rgba(15,23,42,.5);cursor:pointer}
 .tkm-controls button:hover{background:#fff}
 .tkm-attr{position:absolute;right:6px;bottom:4px;z-index:5;font:600 10px/1.4 Inter,system-ui,sans-serif;color:#475569;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:6px;text-decoration:none}
+/* Camada do mapa (ampliada só durante o voo até o caminhão) */
+.tkm-layer{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.tkm-marker{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto}
+/* Tema escuro (MONITORA 2XR) */
+.tkm--dark{background:#0b1118}
+.tkm--dark .tkm-tiles img{filter:invert(1) hue-rotate(185deg) brightness(.92) contrast(.88) saturate(.55)}
+.tkm--dark .tkm-road-casing{stroke:rgba(255,212,0,.22);stroke-width:12}
+.tkm--dark .tkm-road{stroke:#FFD400;stroke-width:4}
+.tkm--dark .tkm-road--straight{stroke:#FFD400;opacity:.7}
+.tkm-road-flow{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-dasharray:2 22;animation:tkm-flow 1.6s linear infinite;opacity:.85}
+@keyframes tkm-flow{to{stroke-dashoffset:-24}}
+.tkm--dark .tkm-trail{stroke:#38bdf8;stroke-width:4.5}
+.tkm--dark .tkm-controls button{background:rgba(15,23,32,.92);color:#e2e8f0;border-color:rgba(255,255,255,.12)}
+.tkm--dark .tkm-controls button:hover{background:#1e293b}
+.tkm--dark .tkm-attr{background:rgba(11,17,24,.75);color:#94a3b8}
+@media (prefers-reduced-motion:reduce){.tkm-road-flow{animation:none}}

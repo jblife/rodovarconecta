@@ -24,7 +24,7 @@ export interface PublicTrackingLink {
 
 const COLLECTION = 'public_tracking_link';
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,64}$/;
-const FREIGHT_PAGES = ['fretes_ativos', 'fretes_comercial', 'fretes_expedicao', 'clientes', 'financeiro', 'painel_tv'];
+const FREIGHT_PAGES = ['fretes_ativos', 'fretes_comercial', 'fretes_expedicao', 'clientes', 'financeiro', 'painel_tv', 'monitora_2xr'];
 
 export const canShareTracking = (u: Employee | undefined) => !!u && (u.accessLevel === 'ADMINISTRADOR' || FREIGHT_PAGES.some((p) => hasPagePermission(u, p as any)));
 

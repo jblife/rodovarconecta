@@ -130,7 +130,7 @@ export async function geocode(cidadeUf: string): Promise<Coord | null> {
 }
 
 const fcCache = new Map<string, { at: number; data: any }>();
-async function forecast(c: Coord): Promise<any | null> {
+export async function forecast(c: Coord): Promise<any | null> {
   const key = `${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
   const hit = fcCache.get(key);
   if (hit && Date.now() - hit.at < 30 * 60_000) return hit.data;

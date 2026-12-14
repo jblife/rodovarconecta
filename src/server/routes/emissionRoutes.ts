@@ -379,10 +379,16 @@ export function registerEmissionRoutes(app: Express, ctx: FreightRouteContext): 
         return;
       }
       e.docs[doc] = { status: 'PENDENTE' };
+      // Substituição: o arquivo antigo sai dos documentos da viagem (fica no frete como "substituído", para auditoria)
+      for (const a of getOrCreateSubDoc(freight.id).anexos || []) {
+        if (a.category !== doc) continue;
+        a.category = 'OUTRO';
+        a.label = `Substituído — ${a.label || a.fileName}`;
+      }
       e.concluidaEmIso = undefined;
       e.concluidaEmFormatado = undefined;
       e.concluidaPorNome = undefined;
-      summary = `${label} reaberto para nova emissão por ${user.name}.`;
+      summary = `${label} reaberto para substituição por ${user.name} (o arquivo anterior saiu dos documentos da viagem).`;
     }
     commitDocChange(freight, user, summary, sp);
 

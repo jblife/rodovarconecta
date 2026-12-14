@@ -489,7 +489,7 @@ export interface FreightRecord {
   /** Parte do pagamento separado (ex.: 2 de 3 — Entrega adicional 1). */
   pagamentoParte?: { numero: number; total: number; label: string; cidadeUf?: string };
   /** Pagamento de chapa, ajudante ou munk programado no MONITORA 2XR (gerado quando o frete fica Entregue). */
-  pagamentoApoio?: { tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'EQUIPE'; label: string; favorecido: string };
+  pagamentoApoio?: { tipo: 'CHAPA' | 'AJUDANTE' | 'MUNK' | 'GUINDASTE' | 'EQUIPE'; label: string; favorecido: string };
   /** Viagem consolidada (VG-001) da qual o frete faz parte. */
   viagemProtocolo?: string;
   /** Financeiro confirmou que recebeu o canhoto pelo WhatsApp (libera o saldo sem anexo). */
@@ -1540,6 +1540,8 @@ export interface UnifiedFreightRecord {
   pendenciaPrincipal?: string;
   devolvidoParaCorrecao: boolean;
   motivoDevolucao?: string;
+  /** Etapa do Monitoramento quando o frete foi devolvido à Expedição: volta para ela quando a Expedição corrigir. */
+  etapaAntesDevolucao?: MonitoringFreightStatus;
   requerReconfirmacaoOperacional: boolean;
   motivoReconfirmacao?: string;
   motivoCancelamento?: string;

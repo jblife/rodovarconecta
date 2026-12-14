@@ -75,6 +75,7 @@ test('Auditoria: fluxo completo e avisos de cada setor', async () => {
     ok(await call('mon', `/api/meus-fretes/${fid}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Av. Industrial, 200, Recife - PE' }), 'endereco');
     await adv('NO_LOCAL_COLETA');
     await novos('5. Monitoramento: chegou na coleta', fid);
+    ok(await call('mon', `/api/meus-fretes/${fid}/attachments`, { category: 'NOTA_FISCAL', label: 'NF-e 41000', fileName: 'nf-41000.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }), 'nota fiscal');
     await adv('AGUARDANDO_EMISSAO', { notasFiscais: 'NF-e 41000' });
     expectTo(await novos('6. Carregado: aguardando documentos', fid), ['emi', 'com'], '6');
 
@@ -84,6 +85,7 @@ test('Auditoria: fluxo completo e avisos de cada setor', async () => {
     ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'CTE', acao: 'EMITIR', numero: '5600', serie: '1', chave: digits(44, 1) }), 'cte');
     ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'MDFE', acao: 'EMITIR', numero: '320', serie: '1', chave: digits(44, 2) }), 'mdfe');
     ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'CIOT', acao: 'EMITIR', numero: `${digits(12, 3)}/${digits(4, 4)}` }), 'ciot');
+    ok(await call('emi', `/api/emissao/${fid}/documento`, { doc: 'RPA', acao: 'EMITIR', numero: 'SISTEMA', origem: 'SISTEMA' }), 'rpa');
     expectTo(await novos('8. Emissão emite CT-e, MDF-e e CIOT', fid), ['mon'], '8');
 
     await adv('CARREGADO_EM_TRANSPORTE', { ultimaLocalizacaoInformada: 'BR-101' });

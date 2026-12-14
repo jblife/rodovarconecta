@@ -386,7 +386,7 @@ export function apoioRecords(
       ...base,
       ...state,
       id,
-      code: `${main.code}-${leg.tipo === 'MUNK' ? 'MK' : 'CH'}`,
+      code: `${main.code}-${leg.tipo === 'MUNK' ? 'MK' : leg.tipo === 'GUINDASTE' ? 'GD' : 'CH'}`,
       pagamentoPaiId: f.id,
       pagamentoApoio: { tipo: leg.tipo, label: leg.label, favorecido: leg.favorecido },
       motoristaNome: leg.favorecido,

@@ -1,5 +1,5 @@
 // MONITORA 2XR: central do Monitoramento. Fila ao vivo, detalhe completo do frete,
-// programação de chapa e munk, lembretes e agenda. Mudanças aparecem no Painel TV e no Fretes Ativos.
+// programação de chapa, munk e guindaste, lembretes e agenda. Mudanças aparecem no Painel TV e no Fretes Ativos.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock, AlertTriangle, Bell, CalendarClock, Check, ChevronRight, Construction, ExternalLink, FileWarning, Flame, HardHat, Loader2, MapPin, MessageCircle, Package, Phone, Radar, Search, Trash2, Truck, User, X,
@@ -8,8 +8,10 @@ import type { Employee, MenuSection } from '../../types';
 import { apiDownloadFreightAttachment, apiMonitoramentoAction, apiUploadFreightAttachment, getAuthHeaders } from '../../lib/serverApi';
 import { prepareMobileUploadFile } from '../../lib/mobileFileHelper';
 import { monStageLabel, monStageShort } from '../../lib/freightJourney';
-import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
+import { FILA_ETAPAS, PROG_STATUS, PROG_STATUS_LABEL, PROG_TIPO_LABEL, PROG_TIPOS, progBadge, type FreightMonitora, type MonitoraAlert, type ProgItem, type ProgTipo, type Prioridade } from '../../lib/monitora2xr';
 import { MonitoraBadges } from './MonitoraBadges';
+import { CepAddressHelper } from '../ui/SmartFields';
+import { EquipeFotos, MapaInteligente, RastreioMotorista, gpsFase, useMonitoraTracking, type MonitoraTracking } from './MonitoraMapa';
 
 interface Row {
   id: string;
@@ -144,9 +146,9 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
 
   const agenda = useMemo(() => {
     const now = Date.now();
-    const items: { at: number; tipo: 'chapa' | 'munk' | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[] = [];
+    const items: { at: number; tipo: ProgTipo | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[] = [];
     for (const r of rows || []) {
-      for (const tipo of ['chapa', 'munk'] as ProgTipo[]) {
+      for (const tipo of PROG_TIPOS) {
         const it = r.monitora[tipo];
         if (it && it.status !== 'CONCLUIDO' && it.status !== 'CANCELADO') {
           const at = it.quandoIso ? Date.parse(it.quandoIso) : now;
@@ -162,10 +164,12 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
     total: (rows || []).filter((r) => r.situacaoMonitoramento !== 'ENTREGUE').length,
     alertas: (rows || []).filter((r) => r.alertas.some((a) => a.severity === 'alta')).length,
     chapa: (rows || []).filter((r) => r.monitora.chapa && !['CONCLUIDO', 'CANCELADO'].includes(r.monitora.chapa.status)).length,
-    munk: (rows || []).filter((r) => r.monitora.munk && !['CONCLUIDO', 'CANCELADO'].includes(r.monitora.munk.status)).length,
+    munk: (rows || []).filter((r) => (['munk', 'guindaste'] as const).some((t) => r.monitora[t] && !['CONCLUIDO', 'CANCELADO'].includes(r.monitora[t]!.status))).length,
     lembretes: agenda.filter((a) => a.tipo === 'lembrete' && a.late).length,
   };
   const selected = rows?.find((r) => r.id === sel) || null;
+  // Mapa e GPS do frete selecionado (refaz o mapa quando muda a programação de chapa/munk ou a etapa)
+  const track = useMonitoraTracking(selected?.id || null, selected ? JSON.stringify([selected.monitora.chapa?.status, selected.monitora.chapa?.local, selected.monitora.munk?.status, selected.monitora.munk?.local, selected.monitora.guindaste?.status, selected.monitora.guindaste?.local, selected.situacaoMonitoramento]) : '');
   const secs = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : 0;
 
   return (
@@ -197,7 +201,7 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
             { l: 'Em operação', v: kpi.total, i: Truck, c: 'text-white', on: () => { setSoAlerta(false); setEtapa(''); } },
             { l: 'Com alerta grave', v: kpi.alertas, i: AlertTriangle, c: 'text-red-400', on: () => setSoAlerta((x) => !x) },
             { l: 'Chapa programado', v: kpi.chapa, i: HardHat, c: 'text-[#FFD400]', on: () => setAba('agenda') },
-            { l: 'Munk programado', v: kpi.munk, i: Construction, c: 'text-sky-300', on: () => setAba('agenda') },
+            { l: 'Munk / guindaste', v: kpi.munk, i: Construction, c: 'text-sky-300', on: () => setAba('agenda') },
             { l: 'Lembretes vencidos', v: kpi.lembretes, i: AlarmClock, c: 'text-orange-300', on: () => setAba('agenda') },
           ].map((k) => (
             <button key={k.l} onClick={k.on} className="text-left rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/25 p-3 transition">
@@ -233,6 +237,18 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
 
           <div className="px-4 sm:px-6 pb-6 grid xl:grid-cols-[minmax(0,1fr)_440px] gap-4">
             <div className="space-y-2 min-w-0">
+              {selected && (
+                <div className="hidden xl:block rounded-3xl border border-white/10 bg-white/[0.02] p-3 mb-2">
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFD400] text-[#070B10] grid place-items-center"><MapPin className="w-5 h-5" /></div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Mapa inteligente</div>
+                      <div className="text-sm font-black text-white truncate">{selected.protocol} · {selected.origem} → {selected.destino}</div>
+                    </div>
+                  </div>
+                  <MapaInteligente track={track} protocolo={selected.protocol} motorista={selected.motorista} />
+                </div>
+              )}
               {!rows ? (
                 <div className="py-16 text-center text-slate-500"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
               ) : !lista.length ? (
@@ -242,13 +258,13 @@ export function Monitora2xrView({ currentUser }: { currentUser: Employee; onNavi
               )}
             </div>
             <div className="hidden xl:block">
-              <div className="sticky top-3">{selected ? <Detail r={selected} onChanged={() => void load(true)} onClose={() => setSel('')} /> : <EmptyDetail />}</div>
+              <div className="sticky top-3">{selected ? <Detail r={selected} track={track} onChanged={() => void load(true)} onClose={() => setSel('')} /> : <EmptyDetail />}</div>
             </div>
           </div>
           {selected && (
             <div className="xl:hidden fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-end overflow-hidden" onClick={() => setSel('')}>
               <div className="w-full max-h-[92dvh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
-                <Detail r={selected} onChanged={() => void load(true)} onClose={() => setSel('')} />
+                <Detail r={selected} track={track} mapaNoDetalhe onChanged={() => void load(true)} onClose={() => setSel('')} />
               </div>
             </div>
           )}
@@ -283,8 +299,8 @@ function QueueCard({ r, active, pulse, onClick }: { r: Row; active: boolean; pul
           <span className="font-bold text-emerald-300">{brl(r.valorContratadoCentavos)}</span>
           {r.chegadaExpedicaoEm && <span title="Chegou na Expedição">📥 Expedição {r.chegadaExpedicaoEm}</span>}
           {r.chegadaMonitoramentoEm && <span className="font-bold text-sky-300" title="Chegou no Monitoramento">🛰 Monitoramento {r.chegadaMonitoramentoEm}</span>}
-          {(r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor) && (
-            <span className="flex items-center gap-1"><HardHat className="w-3 h-3" />{r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor}</span>
+          {(r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor || r.monitora.guindaste?.fornecedor) && (
+            <span className="flex items-center gap-1"><HardHat className="w-3 h-3" />{r.monitora.chapa?.fornecedor || r.monitora.munk?.fornecedor || r.monitora.guindaste?.fornecedor}</span>
           )}
         </div>
         {!!r.alertas.length && (
@@ -310,7 +326,7 @@ function EmptyDetail() {
     <div className="rounded-3xl border border-dashed border-white/15 p-10 text-center">
       <Radar className="w-10 h-10 mx-auto text-slate-600" />
       <p className="mt-3 text-sm font-bold text-slate-400">Escolha um frete na fila</p>
-      <p className="text-xs text-slate-600">Tudo do frete, chapa, munk e lembretes aparecem aqui.</p>
+      <p className="text-xs text-slate-600">Tudo do frete, chapa, munk, guindaste e lembretes aparecem aqui.</p>
     </div>
   );
 }
@@ -327,7 +343,8 @@ function Info({ icon: Icon, label, children }: { icon: any; label: string; child
   );
 }
 
-function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onClose: () => void }) {
+function Detail({ r, track, mapaNoDetalhe, onChanged, onClose }: { r: Row; track: MonitoraTracking; mapaNoDetalhe?: boolean; onChanged: () => void; onClose: () => void }) {
+  const aoVivo = gpsFase(track.gps) === 'AO_VIVO';
   const setPrio = async (p: Prioridade) => {
     try {
       await req(`/api/monitora2xr/${r.id}/prioridade`, { prioridade: p });
@@ -338,18 +355,38 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
   };
   return (
     <div className="rounded-t-3xl xl:rounded-3xl bg-[#0E141B] border border-white/10 overflow-hidden">
-      <div className={`p-4 bg-gradient-to-br ${STAGE_TONE[r.situacaoMonitoramento] || 'from-slate-600 to-slate-800'} relative`}>
-        <button onClick={onClose} className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/20 text-white"><X className="w-4 h-4" /></button>
-        <div className="text-[10px] font-black uppercase tracking-widest text-white/70">{monStageLabel(r.situacaoMonitoramento)}</div>
-        <div className="text-xl font-black text-white">{r.protocol}</div>
-        <div className="text-sm font-bold text-white/90 truncate">{r.cliente}</div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {(['NORMAL', 'ALTA', 'URGENTE'] as Prioridade[]).map((p) => (
-            <button key={p} onClick={() => void setPrio(p)} className={`px-2 py-1 rounded-lg text-[10px] font-black ${(r.monitora.prioridade || 'NORMAL') === p ? 'bg-white text-slate-900' : 'bg-black/20 text-white/80 hover:bg-black/30'}`}>
-              {p === 'URGENTE' ? '🔥 Urgente' : p === 'ALTA' ? 'Alta' : 'Normal'}
-            </button>
-          ))}
-          <button onClick={() => go('fretes_ativos', r.id)} className="ml-auto px-2 py-1 rounded-lg text-[10px] font-black bg-black/25 text-white flex items-center gap-1"><ExternalLink className="w-3 h-3" /> Abrir no Fretes Ativos</button>
+      {/* Capa do frete: preto e amarelo RODOVAR, com a etapa em destaque */}
+      <div className="m2x-capa relative overflow-hidden">
+        <img src="/assets/banner-rodovar-truck.jpg" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#070B10] via-[#070B10]/90 to-[#070B10]/35" />
+        <div className="m2x-capa-faixas" aria-hidden="true" />
+        <div className="m2x-capa-estrada" aria-hidden="true" />
+        <div className="relative p-4 pb-5">
+          <button onClick={onClose} className="absolute top-3 right-3 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white" aria-label="Fechar"><X className="w-4 h-4" /></button>
+          <div className="flex items-center gap-2 pr-10">
+            <span className="text-[11px] font-black tracking-[0.25em] text-[#FFD400]">RODOVAR</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide text-white bg-gradient-to-r ${STAGE_TONE[r.situacaoMonitoramento] || 'from-slate-600 to-slate-800'} shadow`}>{monStageLabel(r.situacaoMonitoramento)}</span>
+          </div>
+          <div className="mt-1.5 text-2xl font-black text-white tracking-tight">{r.protocol}</div>
+          <div className="text-sm font-bold text-white/90 truncate">{r.cliente}</div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-slate-300 min-w-0">
+            <MapPin className="w-3.5 h-3.5 text-[#FFD400] shrink-0" />
+            <span className="truncate">{r.origem} <span className="text-[#FFD400]">→</span> {r.destino}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {(['NORMAL', 'ALTA', 'URGENTE'] as Prioridade[]).map((p) => (
+              <button key={p} onClick={() => void setPrio(p)} className={`px-2 py-1 rounded-lg text-[10px] font-black ${(r.monitora.prioridade || 'NORMAL') === p ? 'bg-[#FFD400] text-[#070B10]' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}>
+                {p === 'URGENTE' ? '🔥 Urgente' : p === 'ALTA' ? 'Alta' : 'Normal'}
+              </button>
+            ))}
+            <button onClick={() => go('fretes_ativos', r.id)} className="ml-auto px-2 py-1 rounded-lg text-[10px] font-black bg-white/10 hover:bg-white/20 text-white flex items-center gap-1"><ExternalLink className="w-3 h-3" /> Abrir no Fretes Ativos</button>
+          </div>
+          {!!track.mapa?.equipe.length && (
+            <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+              <div className="text-[10px] font-black uppercase tracking-widest text-[#FFD400]/80 leading-tight">Equipe<br />do frete</div>
+              <EquipeFotos equipe={track.mapa.equipe} aoVivo={aoVivo} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -384,6 +421,9 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
           );
         })()}
 
+        {mapaNoDetalhe && <div><MapaInteligente compacto track={track} protocolo={r.protocol} motorista={r.motorista} /></div>}
+        <RastreioMotorista track={track} protocolo={r.protocol} motorista={r.motorista} telefone={r.motoristaTelefone} />
+
         <div className="rounded-2xl border border-sky-400/25 bg-sky-500/[0.06] p-3">
           <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">Contato do motorista</div>
           <div className="mt-1 text-sm font-bold text-white truncate">{r.motorista || 'Motorista não informado'}</div>
@@ -409,10 +449,13 @@ function Detail({ r, onChanged, onClose }: { r: Row; onChanged: () => void; onCl
 
         {r.emissaoConcluida && <DocsViagem r={r} onChanged={onChanged} />}
 
-        <StageChanger key={`s-${r.id}-${r.situacaoMonitoramento}`} r={r} onChanged={onChanged} />
+        <StageChanger key={`s-${r.id}-${r.situacaoMonitoramento}`} r={r} onChanged={onChanged} gpsTexto={aoVivo && track.gps?.ultima ? [track.gps.ultima.endereco, [track.gps.ultima.cidade, track.gps.ultima.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ') : ''} />
+
+        <DevolverExpedicao key={`d-${r.id}`} r={r} onChanged={onChanged} />
 
         <ProgCard key={`c-${r.id}`} freightId={r.id} tipo="chapa" item={r.monitora.chapa} onChanged={onChanged} />
         <ProgCard key={`m-${r.id}`} freightId={r.id} tipo="munk" item={r.monitora.munk} onChanged={onChanged} />
+        <ProgCard key={`g-${r.id}`} freightId={r.id} tipo="guindaste" item={r.monitora.guindaste} onChanged={onChanged} />
         <Lembretes key={`l-${r.id}`} r={r} onChanged={onChanged} />
 
         {!!r.historico.length && (
@@ -482,7 +525,51 @@ function DocsViagem({ r, onChanged }: { r: Row; onChanged: () => void }) {
 }
 
 /** Mudar a etapa do frete direto daqui (mesma regra do Fretes Ativos, com registro no histórico). */
-function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
+/** Cadastro errado (motorista, placa, PIX…): devolve à Expedição com o motivo. Ela corrige e o frete volta para esta mesma etapa. */
+const DEVOLVE_ETAPAS = new Set(['NOVO_PARA_CARREGAR', 'EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']);
+function DevolverExpedicao({ r, onChanged }: { r: Row; onChanged: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState('');
+  if (!DEVOLVE_ETAPAS.has(r.situacaoMonitoramento)) return null;
+  const devolver = async () => {
+    setBusy(true);
+    setErro('');
+    try {
+      const res = await apiMonitoramentoAction(r.id, { action: 'DEVOLVER_EXPEDICAO', motivo: motivo.trim(), baseRevision: r.revision });
+      if (!res.ok) throw new Error(res.error || 'Não foi possível devolver.');
+      setAberto(false);
+      setMotivo('');
+      onChanged();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível devolver.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!aberto)
+    return (
+      <button type="button" onClick={() => setAberto(true)} className="w-full rounded-2xl border border-red-500/30 bg-red-500/[0.07] hover:bg-red-500/15 px-3 py-2 text-left">
+        <div className="text-[11px] font-black text-red-300">↩ Cadastro errado? Devolver à Expedição</div>
+        <div className="text-[10.5px] text-slate-400">A Expedição corrige e o frete volta para esta etapa ({monStageShort(r.situacaoMonitoramento)}).</div>
+      </button>
+    );
+  return (
+    <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-3 space-y-2">
+      <div className="text-[11px] font-black uppercase tracking-wide text-red-300">Devolver à Expedição para correção</div>
+      <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} placeholder="O que está errado? Ex.: placa da carreta diferente do documento, PIX do motorista errado…" className="w-full px-2.5 py-2 rounded-lg bg-black/30 border border-white/10 text-xs text-white outline-none focus:border-red-400" />
+      <p className="text-[10.5px] text-slate-400">Depois da correção você recebe aviso no sino, confere os dados e anexa os documentos.</p>
+      {erro && <p className="text-[11px] font-bold text-red-300">{erro}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setAberto(false)} className="ml-auto px-3 py-1.5 rounded-lg text-[11px] font-black text-slate-400">Cancelar</button>
+        <button type="button" disabled={busy || motivo.trim().length < 5} onClick={() => void devolver()} className="px-4 py-1.5 rounded-lg bg-red-500 text-white text-[11px] font-black disabled:opacity-40">{busy ? 'Devolvendo…' : 'Devolver à Expedição'}</button>
+      </div>
+    </div>
+  );
+}
+
+function StageChanger({ r, onChanged, gpsTexto }: { r: Row; onChanged: () => void; gpsTexto?: string }) {
   const idx = FILA_ETAPAS.indexOf(r.situacaoMonitoramento as any);
   const next = idx >= 0 && idx < FILA_ETAPAS.length - 1 ? FILA_ETAPAS[idx + 1] : '';
   const [target, setTarget] = useState<string>(next || r.situacaoMonitoramento);
@@ -519,7 +606,7 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
       const res = await apiMonitoramentoAction(r.id, {
         action: 'AVANCAR_ETAPA',
         targetStage: target as any,
-        ultimaLocalizacaoInformada: local.trim() || undefined,
+        ultimaLocalizacaoInformada: local.trim() || gpsTexto || undefined,
         enderecoEntrega: endereco.trim() || undefined,
         notasFiscais: vaiParaEmissao ? nfs.trim() || undefined : undefined,
         observacoes: obs.trim() || undefined,
@@ -567,6 +654,7 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
       {precisaEndereco && (
         <input value={endereco} onChange={(e) => setEndereco(e.target.value)} maxLength={240} placeholder="Endereço detalhado de entrega (obrigatório para seguir)" className="w-full rounded-xl bg-amber-500/10 border border-amber-400/40 px-3 py-2 text-base sm:text-xs text-white placeholder:text-amber-200/70 outline-none focus:border-[#FFD400]/60" />
       )}
+      {precisaEndereco && <CepAddressHelper escuro onAddress={(e) => setEndereco(e)} />}
       {vaiParaEmissao && (
         <div className="rounded-xl border border-violet-400/40 bg-violet-500/10 p-2.5 space-y-2">
           <div className="text-[10px] font-black uppercase tracking-wider text-violet-200">Nota fiscal para a Emissão (obrigatório)</div>
@@ -579,7 +667,9 @@ function StageChanger({ r, onChanged }: { r: Row; onChanged: () => void }) {
           <input value={nfs} onChange={(e) => setNfs(e.target.value)} maxLength={300} placeholder="Números das notas (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
         </div>
       )}
-      <input value={local} onChange={(e) => setLocal(e.target.value)} maxLength={200} placeholder="Localização informada (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      {gpsTexto && !local && <div className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">📡 Localização automática pelo GPS: <span className="text-white truncate">{gpsTexto}</span></div>}
+      <input value={local} onChange={(e) => setLocal(e.target.value)} maxLength={200} placeholder={gpsTexto ? 'Localização (já vem do GPS; escreva só se quiser corrigir)' : 'Localização informada (opcional)'} className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
+      <CepAddressHelper escuro onAddress={(e) => setLocal(e)} />
       <input value={obs} onChange={(e) => setObs(e.target.value)} maxLength={400} placeholder="Observação (opcional)" className="w-full rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-base sm:text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFD400]/60" />
       <button type="button" disabled={busy || target === r.situacaoMonitoramento} onClick={() => void submit()} className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#FFD400] text-slate-950 text-xs font-black hover:brightness-95 disabled:opacity-50">
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Aplicar: {monStageLabel(target)}
@@ -667,7 +757,7 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       <div className="flex items-center gap-2">
-        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isChapa ? 'bg-[#FFD400]/15 text-[#FFD400]' : 'bg-sky-500/15 text-sky-300'}`}><Icon className="w-4 h-4" /></div>
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isChapa ? 'bg-[#FFD400]/15 text-[#FFD400]' : tipo === 'guindaste' ? 'bg-orange-500/15 text-orange-300' : 'bg-sky-500/15 text-sky-300'}`}><Icon className="w-4 h-4" /></div>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-black">{isChapa ? 'Chapa e ajudantes' : PROG_TIPO_LABEL[tipo]}</div>
           <div className="text-[11px] text-slate-400 truncate">
@@ -681,7 +771,7 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
         <div className="mt-2 text-[11px] text-slate-400 space-y-0.5">
           {(item.quantidade || item.ajudantes || item.fornecedor) && (
             <div>
-              {item.quantidade ? `${item.quantidade} ${isChapa ? 'chapa(s)' : 'munk(s)'}` : ''}
+              {item.quantidade ? `${item.quantidade} ${isChapa ? 'chapa(s)' : tipo === 'guindaste' ? 'guindaste(s)' : 'munk(s)'}` : ''}
               {item.ajudantes ? ` + ${item.ajudantes} ajudante(s)` : ''}
               {item.fornecedor ? `${item.quantidade || item.ajudantes ? ' · ' : ''}${item.fornecedor}` : ''}
             </div>
@@ -754,9 +844,9 @@ function ProgCard({ freightId, tipo, item, onChanged }: { freightId: string; tip
             </>
           ) : (
             <>
-              <input className={inp} placeholder="Qtd. de munks" inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: digits(e.target.value) })} />
-              <input className={inp} placeholder="Valor do munk (R$)" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: money(e.target.value) })} />
-              <input className={inp} placeholder="Empresa do munk" value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
+              <input className={inp} placeholder={tipo === 'guindaste' ? 'Qtd. de guindastes' : 'Qtd. de munks'} inputMode="numeric" value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: digits(e.target.value) })} />
+              <input className={inp} placeholder={tipo === 'guindaste' ? 'Valor do guindaste (R$)' : 'Valor do munk (R$)'} inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: money(e.target.value) })} />
+              <input className={inp} placeholder={tipo === 'guindaste' ? 'Empresa do guindaste' : 'Empresa do munk'} value={f.fornecedor} onChange={(e) => setF({ ...f, fornecedor: e.target.value })} />
               <input className={inp} placeholder="Chave PIX (opcional)" value={f.recebedorPix} onChange={(e) => setF({ ...f, recebedorPix: e.target.value })} />
             </>
           )}
@@ -848,7 +938,7 @@ function Lembretes({ r, onChanged }: { r: Row; onChanged: () => void }) {
   );
 }
 
-function AgendaView({ items, onOpen }: { items: { at: number; tipo: 'chapa' | 'munk' | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[]; onOpen: (id: string) => void }) {
+function AgendaView({ items, onOpen }: { items: { at: number; tipo: ProgTipo | 'lembrete'; row: Row; texto: string; status: string; late: boolean }[]; onOpen: (id: string) => void }) {
   const groups = useMemo(() => {
     const m = new Map<string, typeof items>();
     for (const it of items) {
@@ -857,14 +947,14 @@ function AgendaView({ items, onOpen }: { items: { at: number; tipo: 'chapa' | 'm
     }
     return [...m.entries()];
   }, [items]);
-  const ICON = { chapa: HardHat, munk: Construction, lembrete: Bell };
-  const TONE = { chapa: 'bg-[#FFD400]/15 text-[#FFD400]', munk: 'bg-sky-500/15 text-sky-300', lembrete: 'bg-orange-500/15 text-orange-300' };
+  const ICON = { chapa: HardHat, munk: Construction, guindaste: Construction, lembrete: Bell };
+  const TONE = { chapa: 'bg-[#FFD400]/15 text-[#FFD400]', munk: 'bg-sky-500/15 text-sky-300', guindaste: 'bg-orange-500/15 text-orange-300', lembrete: 'bg-orange-500/15 text-orange-300' };
   if (!items.length)
     return (
       <div className="py-20 text-center">
         <CalendarClock className="w-10 h-10 mx-auto text-slate-600" />
         <p className="mt-3 text-sm font-bold text-slate-400">Nada programado.</p>
-        <p className="text-xs text-slate-600">Programe chapa, munk ou lembretes no detalhe de cada frete.</p>
+        <p className="text-xs text-slate-600">Programe chapa, munk, guindaste ou lembretes no detalhe de cada frete.</p>
       </div>
     );
   return (

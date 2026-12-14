@@ -256,7 +256,7 @@ function DocForm({ row, doc, onSaved, readOnly, issuedBy }: { row: EmissionRow; 
         <p className="text-[11px] text-gray-700">{rec.motivo} <span className="text-gray-500">· {rec.emitidoPorNome}</span></p>
       )}
 
-      {!readOnly && (
+      {!readOnly && rec.status === 'PENDENTE' && (
         <label className="flex items-center justify-center gap-1.5 w-full rounded-lg border border-dashed border-gray-400 bg-white px-2 py-1.5 text-[10px] font-black text-gray-700 cursor-pointer hover:bg-gray-50">
           <FileCheck2 className="w-3.5 h-3.5" /> {anexoBusy ? (leitura?.estado === 'lendo' ? 'Lendo os dados...' : 'Enviando...') : doc === 'RPA' ? 'Anexar RPA de fora (PDF)' : `Anexar ${docCurto(doc)} (PDF ou XML)`}
           <input type="file" accept={doc === 'RPA' ? 'application/pdf,image/*' : 'application/pdf,image/*,.xml,text/xml,application/xml'} className="hidden" disabled={anexoBusy} onChange={(e) => { void anexar(e.target.files?.[0]); e.target.value = ''; }} />
@@ -340,9 +340,19 @@ function DocForm({ row, doc, onSaved, readOnly, issuedBy }: { row: EmissionRow; 
         </>
       )}
       {canReopen && !readOnly && (
-        <button type="button" disabled={busy} onClick={() => void send('REABRIR')} className="text-[10px] font-bold text-gray-600 hover:text-[#080B0D] inline-flex items-center gap-1">
-          <RotateCcw className="w-3 h-3" /> Corrigir (reabrir)
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm(`Substituir o ${docCurto(doc)}?\n\nEle volta para pendente e o arquivo atual sai dos documentos da viagem. Depois anexe o arquivo correto e confirme de novo.`)) void send('REABRIR');
+          }}
+          className="w-full rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10px] font-black py-1.5 inline-flex items-center justify-center gap-1"
+        >
+          <RotateCcw className="w-3 h-3" /> Substituir (em caso de erro)
         </button>
+      )}
+      {rec.status !== 'PENDENTE' && !canReopen && !readOnly && (
+        <p className="text-[10px] font-bold text-gray-500">🔒 Travado: a viagem já foi liberada.</p>
       )}
       {err && <p className="text-[11px] font-bold text-red-700">{err}</p>}
     </div>

@@ -50,13 +50,13 @@ export const MACRO_FLOW_STAGES: Stage[] = [
     who: 'Monitoramento (coleta)',
     icon: Radar,
     tone: 'blue',
-    section: 'fretes_ativos',
-    pageLabel: 'Fretes Ativos',
+    section: 'monitora_2xr',
+    pageLabel: 'MONITORA 2XR',
     status: ['Aguardando ida à coleta', 'Indo para a coleta', 'Na coleta (carregando)', 'Carregado, aguardando documentos'],
     does: [
-      'Acompanha o motorista até a coleta e registra cada etapa com o horário real do evento.',
-      'Quando o caminhão termina de carregar, marca "Carregado — aguardando emissão (CT-e, MDF-e, CIOT)".',
-      'Informa as notas fiscais (NF-e) da carga, que seguem junto para a Emissão.',
+      'No MONITORA 2XR, toca no frete: o Mapa inteligente mostra a rota inteira, o clima em cada parada e se tem chapa ou munk.',
+      'Ativa o rastreio do motorista e manda o link pelo WhatsApp. Quando ele autoriza, o caminhão aparece no mapa ao vivo e a localização do frete passa a ser preenchida sozinha.',
+      'Avança uma etapa por vez (nunca pula). Quando termina de carregar, marca "Carregado — aguardando emissão" e anexa a foto ou o PDF da nota fiscal.',
     ],
     handoff: 'O frete entra na fila da Emissão de Documentos, com cronômetro de espera ligado.',
     notice: 'Todo o setor de Emissão recebe aviso vermelho: "Emitir documentos — RDV-…".',
@@ -73,13 +73,15 @@ export const MACRO_FLOW_STAGES: Stage[] = [
     status: ['Na fila', 'Em emissão', 'Documentos prontos', 'Baixa pendente', 'Baixa registrada'],
     does: [
       'Clica em "Assumir" para ficar responsável pelo frete (evita dois emitindo o mesmo).',
-      'Registra CT-e e MDF-e (número, série e chave de 44 dígitos) e o CIOT, ou dispensa com motivo.',
-      'CIOT só é exigido de terceiro, autônomo ou veículo contratado: frota própria já vem dispensada.',
+      'Baixa a nota fiscal que o Monitoramento mandou e emite CT-e, MDF-e, CIOT e RPA.',
+      'Anexa o PDF (ou XML) de cada documento no campo certo: número, série, chave e valores são lidos sozinhos e conferidos com o frete (placa, motorista, CT-e e notas). É só confirmar.',
+      'RPA: usa o RPA do próprio sistema (padrão) ou anexa o de outro sistema, que também é lido sozinho.',
+      'CIOT e RPA só são exigidos de terceiro, autônomo ou veículo contratado: frota própria já vem dispensada.',
       'Cronômetro da fila: verde até 30 min, amarelo até 1 h, vermelho acima de 1 h.',
       'Depois da entrega, quem emitiu encerra o MDF-e e dá baixa no CT-e (aba "Baixas pendentes" → "Registrar baixa").',
     ],
-    handoff: 'Com os 3 documentos emitidos ou dispensados, o frete volta para o Monitoramento liberar a viagem.',
-    notice: 'O Monitoramento recebe: "Documentos emitidos — liberar viagem RDV-…". O CT-e já alimenta o controle fiscal do Financeiro.',
+    handoff: 'Com os 4 documentos emitidos ou dispensados, o frete volta para o Monitoramento liberar a viagem.',
+    notice: 'O Monitoramento recebe: "Documentos emitidos — liberar viagem RDV-…". Os arquivos ficam no frete para baixar e mandar ao motorista. O CT-e já alimenta o controle fiscal do Financeiro.',
   },
   {
     key: 'monitoramento-viagem',
@@ -88,12 +90,13 @@ export const MACRO_FLOW_STAGES: Stage[] = [
     who: 'Monitoramento (viagem e entrega)',
     icon: Truck,
     tone: 'green',
-    section: 'fretes_ativos',
-    pageLabel: 'Fretes Ativos',
+    section: 'monitora_2xr',
+    pageLabel: 'MONITORA 2XR',
     status: ['Em transporte (viagem liberada)', 'No local de entrega', 'Entregue', 'Finalizado'],
     does: [
-      '"Em transporte" só é liberado com CT-e, MDF-e e CIOT prontos: o sistema bloqueia antes disso.',
-      'Atualiza a localização, registra ocorrências com anexo e avisa o cliente pelo rastreio.',
+      'Baixa os documentos prontos (CT-e, MDF-e, CIOT e RPA) no quadro "Documentos da viagem" e confirma o envio ao motorista.',
+      '"Em transporte" só é liberado com os documentos prontos: o sistema bloqueia antes disso.',
+      'Acompanha o caminhão ao vivo no Mapa inteligente (o mapa segue o veículo) e registra ocorrências com anexo.',
       'Na entrega, anexa e confere o comprovante (canhoto) e finaliza o frete.',
     ],
     handoff: 'Ao marcar "Entregue", a Emissão é chamada para a baixa; ao finalizar com o comprovante conferido, o frete segue para o Financeiro.',
@@ -122,7 +125,9 @@ export const MACRO_FLOW_STAGES: Stage[] = [
 
 const GOLDEN_RULES = [
   'Cada setor só vê e altera a sua etapa; quem passa adiante é sempre o setor atual.',
-  'Sem os 3 documentos (CT-e, MDF-e e CIOT, ou dispensa com motivo) a viagem não sai.',
+  'Sem os 4 documentos (CT-e, MDF-e, CIOT e RPA, ou dispensa com motivo) a viagem não sai.',
+  'O frete nunca pula etapa: cada tela só deixa avançar para a etapa seguinte.',
+  'O GPS do motorista só liga com a autorização dele, pelo link: ele vê o que será compartilhado e pode parar quando quiser.',
   'Sem comprovante de entrega conferido o frete não é finalizado.',
   'Quem emite o CT-e e o MDF-e é quem encerra o manifesto e dá a baixa, depois da entrega.',
   'Viagem consolidada: cada vendedor continua dono do seu frete e do seu valor; só o motorista é compartilhado.',
@@ -131,6 +136,16 @@ const GOLDEN_RULES = [
 ];
 
 export const HELP_NEWS = [
+  {
+    date: '13/12/2026',
+    title: 'Novo: Mapa inteligente no MONITORA 2XR',
+    text: 'Ao tocar no frete aparece a rota inteira pela estrada, o clima em cada parada e no caminho, chapa e munk em cada ponto e o caminhão ao vivo pelo GPS do motorista, com efeito de aproximação. A equipe do frete (Comercial, Expedição e quem acompanha) aparece em foto.',
+  },
+  {
+    date: '13/12/2026',
+    title: 'Novo: Emissão lê os documentos sozinha',
+    text: 'Anexe o PDF ou XML do CT-e, MDF-e, CIOT e RPA: número, série, chave e valores são preenchidos e conferidos com o frete. O RPA entrou como 4º documento (do sistema ou de fora).',
+  },
   {
     date: '02/12/2026',
     title: 'Novo: Centro Logístico (galpões BA e SP)',
@@ -144,7 +159,7 @@ export const HELP_NEWS = [
   {
     date: '01/12/2026',
     title: 'Novo setor: Emissão de Documentos',
-    text: 'Etapa entre os dois Monitoramentos. Fila com cronômetro, botão "Assumir" e registro de CT-e, MDF-e e CIOT. A viagem só é liberada com os 3 prontos.',
+    text: 'Etapa entre os dois Monitoramentos. Fila com cronômetro, botão "Assumir" e registro de CT-e, MDF-e, CIOT e RPA. A viagem só é liberada com os 4 prontos.',
   },
   {
     date: '01/12/2026',

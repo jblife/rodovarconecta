@@ -179,7 +179,7 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
         if (targetStage === 'NOVO_PARA_CARREGAR') break;
         if (st === 'CARREGADO_EM_TRANSPORTE') {
           // Emissão (CT-e, MDF-e, CIOT) antes de liberar a viagem
-          for (const doc of ['CTE', 'MDFE', 'CIOT']) {
+          for (const doc of ['CTE', 'MDFE', 'CIOT', 'RPA']) {
             const r = await fetch(`${base}/api/emissao/${id}/documento`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'x-test-user': 'adm1' },
@@ -187,6 +187,10 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
             });
             assert.equal(r.status, 200);
           }
+        }
+        if (st === 'AGUARDANDO_EMISSAO') {
+          const nf = await call(monOwner, `/${id}/attachments`, { category: 'NOTA_FISCAL', label: 'NF', fileName: `nf-${idx}.pdf`, dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') });
+          assert.equal(nf.status, 201);
         }
         if (st === 'FINALIZADO') {
           const att = await call(monOwner, `/${id}/attachments`, {
@@ -317,7 +321,7 @@ test('Fretes Ativos: separação de Finalizados, paginação 12/pág, DTO compac
     const prevAttachmentsCount = beforeReopenDetail.body.anexos.length;
     const prevFinancialStatus = beforeReopenDetail.body.freight.situacaoFinanceira;
     assert.ok(prevHistoryCount >= 6);
-    assert.equal(prevAttachmentsCount, 6); // CT-e, MDF-e, RPA, CNH, foto da videochamada e canhoto
+    assert.equal(prevAttachmentsCount, 7); // CT-e, MDF-e, RPA, CNH, foto da videochamada, nota fiscal e canhoto
 
     // 5. Reopening rules: unauthorized blocked (403), short reason blocked (400), authorized succeeds & preserves history
     const reopenDeniedCom = await call('com1', `/${finId1}/reopen`, {

@@ -123,7 +123,10 @@ test('Viagem consolidada: 2 vendedores, 1 motorista, rateio, MDF-e único e bloq
     // Coleta e carregamento dos dois
     for (const f of [a, b]) {
       ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'REGISTRAR_LOCALIZACAO_ORIENTACAO', enderecoEntrega: 'Av. Entrega, 100, Recife' }));
-      for (const targetStage of ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']) ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage, notasFiscais: 'NF 1' }));
+      for (const targetStage of ['EM_DESLOCAMENTO_COLETA', 'NO_LOCAL_COLETA', 'AGUARDANDO_EMISSAO']) {
+        if (targetStage === 'AGUARDANDO_EMISSAO') ok(await call('mon', `/api/meus-fretes/${f.id}/attachments`, { category: 'NOTA_FISCAL', label: 'NF 1', fileName: 'nf-1.pdf', dataUrl: 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nNota fiscal de teste\n%%EOF').toString('base64') }));
+        ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage, notasFiscais: 'NF 1' }));
+      }
     }
     assert.equal(ok(await call('mon', '/api/viagens')).rows.find((r: any) => r.id === trip.id).status, 'COLETA');
 
@@ -139,6 +142,8 @@ test('Viagem consolidada: 2 vendedores, 1 motorista, rateio, MDF-e único e bloq
     assert.equal(rowB.viagemProtocolo, 'VG-001');
     ok(await emit(a.id, { doc: 'CIOT', acao: 'DISPENSAR', motivo: 'Contrato sem CIOT' }));
     ok(await emit(b.id, { doc: 'CIOT', acao: 'DISPENSAR', motivo: 'Contrato sem CIOT' }));
+    ok(await emit(a.id, { doc: 'RPA', acao: 'EMITIR', numero: 'SISTEMA', origem: 'SISTEMA' }));
+    ok(await emit(b.id, { doc: 'RPA', acao: 'EMITIR', numero: 'SISTEMA', origem: 'SISTEMA' }));
 
     // Viagem sai; cada frete entrega e finaliza sozinho
     for (const f of [a, b]) ok(await call('mon', `/api/meus-fretes/${f.id}/monitoramento-action`, { action: 'AVANCAR_ETAPA', targetStage: 'CARREGADO_EM_TRANSPORTE' }));
